@@ -1,0 +1,141 @@
+@import "tailwindcss";
+@import "@festita/design-tokens/theme.css";
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-going: var(--going);
+  --color-going-foreground: var(--going-foreground);
+  --color-going-tint: var(--going-tint);
+  --color-fiesta-tint: var(--fiesta-tint);
+  --color-fiesta-deep: var(--fiesta-deep);
+  --color-marigold-tint: var(--marigold-tint);
+  --color-marigold-ink: var(--marigold-ink);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --radius-control: var(--radius-control);
+  --radius-poster: var(--radius-poster);
+  --radius-ticket: var(--radius-ticket);
+
+  --font-display: var(--font-display);
+  --font-sans: var(--font-sans);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--background);
+    color: var(--foreground);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.025em;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.festita-press {
+  border: 1.5px solid var(--border-strong);
+  box-shadow: var(--shadow-press);
+  transition: transform 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+}
+
+.festita-press:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: var(--shadow-press-lg);
+}
+
+.festita-press:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0px var(--border-strong);
+}
+
+.festita-ticket {
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-ticket);
+  background-color: var(--card);
+  box-shadow: var(--shadow-press-lg);
+}
+
+.festita-perforation {
+  border-top: 1.5px dashed var(--border);
+  position: relative;
+}
+
+/* Custom MapLibre popup override so mapcn popups wear Festita ticket geometry */
+.festita-map-popup .maplibregl-popup-content {
+  padding: 0;
+  border-radius: 14px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: var(--shadow-press-lg);
+  overflow: hidden;
+}
+
+.festita-map-popup .maplibregl-popup-tip {
+  border-top-color: var(--border-strong);
+}
+
+.festita-map-popup .maplibregl-popup-close-button {
+  color: var(--foreground);
+  font-size: 16px;
+  padding: 4px 8px;
+  right: 4px;
+  top: 4px;
+}
+
+@keyframes festita-beacon-pulse {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.75;
+  }
+  70% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+.festita-beacon-ring {
+  animation: festita-beacon-pulse 1.8s cubic-bezier(0.2, 0.7, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .festita-beacon-ring {
+    animation: none;
+  }
+}
