@@ -1,0 +1,382 @@
+import os from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createDatabase, type DatabaseBundle } from "../src/db/client.js";
+import { createApp } from "../src/app.js";
+
+describe("Festita API integration & security invariants", () => {
+  let bundle: DatabaseBundle;
+  let app: ReturnType<typeof createApp>;
+
+  beforeAll(async () => {
+    bundle = await createDatabase({ inMemory: true });
+    app = createApp({
+      db: bundle.db,
+      jwtSecret: "test-secret-key-for-festita-api-tests-32b",
+      publicWebUrl: "http://localhost:3000",
+      publicApiUrl: "http://localhost:4000",
+      uploadsDir: path.join(os.tmpdir(), "festita-test-uploads"),
+    });
+  });
+
+  afterAll(async () => {
+    await bundle.close();
+  });
+
+  async function req(
+    url: string,
+    options: { method?: string; token?: string; body?: unknown } = {},
+  ) {
+    const headers: Record<string, string> = {};
+    if (options.token) headers.Authorization = `Bearer ${options.token}`;
+    if (options.body !== undefined) headers["Content-Type"] = "application/json";
+    return app.request(url, {
+      method: options.method ?? "GET",
+      headers,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    });
+  }
+
+  async function registerUser(email: string, displayName: string) {
+    const res = await req("/api/v1/auth/register", {
+      method: "POST",
+      body: { email, password: "password123", displayName },
+    });
+    expect(res.status).toBe(201);
+    return (await res.json()) as { accessToken: string; refreshToken: string; user: { id: string; calendarToken: string; email: string } };
+  }
+
+  it("enforces reveal-on-RSVP privacy: hides exact address & rounds coords until confirmed going", async () => {
+    const host = await registerUser("host-priv@festita.com", "Host Privacy");
+    const viewer = await registerUser("viewer-priv@festita.com", "Viewer Privacy");
+
+    const createRes = await req("/api/v1/events", {
+      method: "POST",
+      token: host.accessToken,
+      body: {
+        title: "Secret Loft Listening Session",
+        startsAt: "2026-12-20T22:00:00.000Z",
+        venueName: "Apt 904 Loft",
+        address: "Rua Secreta, 904",
+        neighborhood: "Pinheiros",
+        accessInstructions: "Door code #4821",
+        revealAddressOnRsvp: true,
+        latitude: -23.56684,
+        longitude: -46.69173,
+        visibility: "public",
+      },
+    });
+    expect(createRes.status).toBe(201);
+    const { event: created } = (await createRes.json()) as { event: { slug: string; address: string; accessInstructions: string } };
+    expect(created.address).toBe("Rua Secreta, 904");
+    expect(created.accessInstructions).toBe("Door code #4821");
+
+    // Unauthenticated viewer MUST NOT see exact address, code, or exact coords
+    const anonRes = await req(`/api/v1/events/${created.slug}`);
+    const { event: anonEvt } = (await anonRes.json()) as { event: { address: string | null; accessInstructions: string | null; addressHidden: boolean; latitude: number; longitude: number } };
+    expect(anonEvt.addressHidden).toBe(true);
+    expect(anonEvt.address).toBeNull();
+    expect(anonEvt.accessInstructions).toBeNull();
+    expect(anonEvt.latitude).toBe(-23.565);
+    expect(anonEvt.longitude).toBe(-46.69);
+
+    // "maybe" RSVP still MUST NOT reveal address
+    await req(`/api/v1/events/${created.slug}/rsvp`, {
+      method: "POST",
+      token: viewer.accessToken,
+      body: { status: "maybe", plusOnes: 0 },
+    });
+    const maybeRes = await req(`/api/v1/events/${created.slug}`, { token: viewer.accessToken });
+    const { event: maybeEvt } = (await maybeRes.json()) as { event: { address: string | null; addressHidden: boolean } };
+    expect(maybeEvt.addressHidden).toBe(true);
+    expect(maybeEvt.address).toBeNull();
+
+    // Switching to "going" MUST reveal exact address & door code
+    await req(`/api/v1/events/${created.slug}/rsvp`, {
+      method: "POST",
+      token: viewer.accessToken,
+      body: { status: "going", plusOnes: 0 },
+    });
+    const goingRes = await req(`/api/v1/events/${created.slug}`, { token: viewer.accessToken });
+    const { event: goingEvt } = (await goingRes.json()) as { event: { address: string | null; accessInstructions: string | null; addressHidden: boolean; latitude: number } };
+    expect(goingEvt.addressHidden).toBe(false);
+    expect(goingEvt.address).toBe("Rua Secreta, 904");
+    expect(goingEvt.accessInstructions).toBe("Door code #4821");
+    expect(goingEvt.latitude).toBe(-23.56684);
+  });
+
+  it("enforces capacity and automatically promotes earliest waitlisted guest on cancellation", async () => {
+    const host = await registerUser("host-cap@festita.com", "Host Cap");
+    const guest1 = await registerUser("guest1-cap@festita.com", "Guest One");
+    const guest2 = await registerUser("guest2-cap@festita.com", "Guest Two");
+
+    // Host auto-takes 1 seat; capacity=2 leaves 1 seat open
+    const createRes = await req("/api/v1/events", {
+      method: "POST",
+      token: host.accessToken,
+      body: {
+        title: "Tiny Pasta Supper",
+        startsAt: "2026-12-21T20:00:00.000Z",
+        venueName: "Kitchen Table",
+        neighborhood: "Vila Madalena",
+        latitude: -23.555,
+        longitude: -46.69,
+        capacity: 2,
+      },
+    });
+    const { event: evt } = (await createRes.json()) as { event: { slug: string } };
+
+    // Guest 1 takes seat #2 -> going
+    const r1 = await req(`/api/v1/events/${evt.slug}/rsvp`, {
+      method: "POST",
+      token: guest1.accessToken,
+      body: { status: "going", plusOnes: 0 },
+    });
+    const d1 = (await r1.json()) as { rsvp: { status: string } };
+    expect(d1.rsvp.status).toBe("going");
+
+    // Guest 2 tries to go -> waitlisted at position 1
+    const r2 = await req(`/api/v1/events/${evt.slug}/rsvp`, {
+      method: "POST",
+      token: guest2.accessToken,
+      body: { status: "going", plusOnes: 0 },
+    });
+    const d2 = (await r2.json()) as { rsvp: { status: string; waitlistPosition: number } };
+    expect(d2.rsvp.status).toBe("waitlisted");
+    expect(d2.rsvp.waitlistPosition).toBe(1);
+
+    // Guest 1 cancels -> Guest 2 MUST auto-promote to going
+    const cancelRes = await req(`/api/v1/events/${evt.slug}/rsvp`, {
+      method: "POST",
+      token: guest1.accessToken,
+      body: { status: "cant_go", plusOnes: 0 },
+    });
+    const cancelBody = (await cancelRes.json()) as {
+      promotedWaitlist: boolean;
+      event: { attendees: { userId: string | null; status: string }[] };
+    };
+    expect(cancelBody.promotedWaitlist).toBe(true);
+    const g2 = cancelBody.event.attendees.find((a) => a.userId === guest2.user.id);
+    expect(g2?.status).toBe("going");
+  });
+
+  it("claims guest RSVPs cleanly when the guest later creates an account with the same email", async () => {
+    const host = await registerUser("host-claim@festita.com", "Host Claim");
+    const createRes = await req("/api/v1/events", {
+      method: "POST",
+      token: host.accessToken,
+      body: {
+        title: "Open Park Hang",
+        startsAt: "2026-12-22T17:00:00.000Z",
+        venueName: "Praça",
+        neighborhood: "Jardins",
+        latitude: -23.56,
+        longitude: -46.66,
+      },
+    });
+    const { event: evt } = (await createRes.json()) as { event: { slug: string } };
+
+    // Anonymous guest RSVPs without account
+    const guestRsvpRes = await req(`/api/v1/events/${evt.slug}/rsvp`, {
+      method: "POST",
+      body: {
+        status: "going",
+        plusOnes: 0,
+        guestName: "Alex Guest",
+        guestEmail: "alex-claim@festita.com",
+      },
+    });
+    expect(guestRsvpRes.status).toBe(200);
+
+    // Later, Alex registers with alex-claim@festita.com
+    const alex = await registerUser("alex-claim@festita.com", "Alex Claimed");
+
+    // Alex's schedule MUST immediately contain the event with zero duplicate RSVPs
+    const calRes = await req("/api/v1/calendar/me", { token: alex.accessToken });
+    const cal = (await calRes.json()) as { upcoming: { slug: string }[] };
+    expect(cal.upcoming.some((e) => e.slug === evt.slug)).toBe(true);
+
+    const detailRes = await req(`/api/v1/events/${evt.slug}`, { token: alex.accessToken });
+    const { event: detail } = (await detailRes.json()) as {
+      event: { myRsvpStatus: string; attendees: { userId: string | null }[] };
+    };
+    expect(detail.myRsvpStatus).toBe("going");
+    expect(detail.attendees.filter((a) => a.userId === alex.user.id).length).toBe(1);
+  });
+
+  it("generates valid RFC 5545 .ics files and personal webcal feeds containing only active going events", async () => {
+    const host = await registerUser("host-cal@festita.com", "Host Cal");
+    const createGoing = await req("/api/v1/events", {
+      method: "POST",
+      token: host.accessToken,
+      body: {
+        title: "Vinyl, Drinks; & Sunset",
+        description: "First line\nSecond line",
+        startsAt: "2026-12-23T21:00:00.000Z",
+        venueName: "Rooftop",
+        address: "Av Paulista, 100",
+        neighborhood: "Paulista",
+        latitude: -23.561,
+        longitude: -46.655,
+      },
+    });
+    const { event: goingEvt } = (await createGoing.json()) as { event: { slug: string } };
+
+    // Create a second event then cancel it — must NOT appear in personal feed
+    const createCancelled = await req("/api/v1/events", {
+      method: "POST",
+      token: host.accessToken,
+      body: {
+        title: "Cancelled Rainy Hike",
+        startsAt: "2026-12-24T10:00:00.000Z",
+        venueName: "Trailhead",
+        neighborhood: "Cantareira",
+        latitude: -23.45,
+        longitude: -46.63,
+      },
+    });
+    const { event: cancelledEvt } = (await createCancelled.json()) as { event: { slug: string } };
+    await req(`/api/v1/events/${cancelledEvt.slug}`, {
+      method: "PATCH",
+      token: host.accessToken,
+      body: { status: "cancelled" },
+    });
+
+    const singleIcsRes = await req(`/api/v1/calendar/event/${goingEvt.slug}.ics`, { token: host.accessToken });
+    expect(singleIcsRes.status).toBe(200);
+    const singleIcs = await singleIcsRes.text();
+    expect(singleIcs).toContain("BEGIN:VCALENDAR");
+    expect(singleIcs).toContain("SUMMARY:Vinyl\\, Drinks\\; & Sunset");
+
+    const feedRes = await req(`/api/v1/calendar/feed/${host.user.calendarToken}.ics`);
+    expect(feedRes.status).toBe(200);
+    const feedText = await feedRes.text();
+    expect(feedText).toContain("Vinyl\\, Drinks\\; & Sunset");
+    expect(feedText).not.toContain("Cancelled Rainy Hike");
+  });
+
+  it("filters map bounding boxes accurately and never leaks invite_only events onto public discovery", async () => {
+    const host = await registerUser("host-geo@festita.com", "Host Geo");
+
+    await req("/api/v1/events", {
+      method: "POST",
+      token: host.accessToken,
+      body: {
+        title: "Public Pinheiros Acoustic",
+        category: "music",
+        startsAt: "2026-12-25T20:00:00.000Z",
+        venueName: "Bar Acoustic",
+        neighborhood: "Pinheiros",
+        latitude: -23.566,
+        longitude: -46.692,
+        visibility: "public",
+      },
+    });
+
+    await req("/api/v1/events", {
+      method: "POST",
+      token: host.accessToken,
+      body: {
+        title: "Secret Invite-Only Birthday",
+        category: "music",
+        startsAt: "2026-12-25T21:00:00.000Z",
+        venueName: "Hidden Terrace",
+        neighborhood: "Pinheiros",
+        latitude: -23.5662,
+        longitude: -46.6921,
+        visibility: "invite_only",
+      },
+    });
+
+    const publicMapRes = await req(
+      "/api/v1/events?north=-23.55&south=-23.58&east=-46.68&west=-46.71&category=music",
+    );
+    expect(publicMapRes.status).toBe(200);
+    const { events: visible } = (await publicMapRes.json()) as { events: { title: string }[] };
+    expect(visible.some((e) => e.title === "Public Pinheiros Acoustic")).toBe(true);
+    expect(visible.some((e) => e.title === "Secret Invite-Only Birthday")).toBe(false);
+  });
+
+  it("supports Event Hub (broadcasts, polls, bring list, comments), friend circles, and Run-it-back cloning", async () => {
+    const host = await registerUser("host-hub@festita.com", "Host Hub");
+    const friend = await registerUser("friend-hub@festita.com", "Friend Hub");
+
+    // Friend circle
+    const cirRes = await req("/api/v1/circles", {
+      method: "POST",
+      token: host.accessToken,
+      body: { name: "Dinner Squad", memberIds: [friend.user.id] },
+    });
+    expect(cirRes.status).toBe(201);
+    const { circle } = (await cirRes.json()) as { circle: { id: string; members: { id: string }[] } };
+    expect(circle.members.length).toBe(1);
+
+    // Event with initial bring item + circle invite
+    const evtRes = await req("/api/v1/events", {
+      method: "POST",
+      token: host.accessToken,
+      body: {
+        title: "Taco Fiesta",
+        startsAt: "2026-12-26T20:00:00.000Z",
+        venueName: "Casa Sol",
+        neighborhood: "Jardins",
+        latitude: -23.563,
+        longitude: -46.662,
+        initialBringItems: [{ label: "Fresh limes", quantity: "12" }],
+        inviteCircleIds: [circle.id],
+      },
+    });
+    const { event } = (await evtRes.json()) as {
+      event: { slug: string; bringItems: { id: string }[] };
+    };
+
+    // Broadcast
+    const bcRes = await req(`/api/v1/events/${event.slug}/broadcasts`, {
+      method: "POST",
+      token: host.accessToken,
+      body: { message: "Bring appetite!", pinned: true },
+    });
+    expect(bcRes.status).toBe(201);
+
+    // Poll + vote
+    const pollRes = await req(`/api/v1/events/${event.slug}/polls`, {
+      method: "POST",
+      token: host.accessToken,
+      body: { question: "Salsa spice level?", options: ["Mild", "Fire"] },
+    });
+    const { poll } = (await pollRes.json()) as { poll: { id: string; options: { id: string }[] } };
+    const voteRes = await req(`/api/v1/events/${event.slug}/polls/${poll.id}/vote`, {
+      method: "POST",
+      token: friend.accessToken,
+      body: { optionId: poll.options[1]!.id },
+    });
+    expect(voteRes.status).toBe(200);
+
+    // Claim bring item
+    const claimRes = await req(
+      `/api/v1/events/${event.slug}/bring-items/${event.bringItems[0]!.id}/claim`,
+      { method: "POST", token: friend.accessToken, body: {} },
+    );
+    const { item } = (await claimRes.json()) as { item: { claimedByName: string } };
+    expect(item.claimedByName).toBe("Friend Hub");
+
+    // Comment
+    const cmtRes = await req(`/api/v1/events/${event.slug}/comments`, {
+      method: "POST",
+      token: friend.accessToken,
+      body: { body: "On my way with limes!" },
+    });
+    expect(cmtRes.status).toBe(201);
+
+    // Clone ("Run it back")
+    const cloneRes = await req(`/api/v1/events/${event.slug}/clone`, {
+      method: "POST",
+      token: host.accessToken,
+      body: { startsAt: "2027-01-02T20:00:00.000Z", title: "Taco Fiesta Vol. 2" },
+    });
+    expect(cloneRes.status).toBe(201);
+    const { event: cloned } = (await cloneRes.json()) as { event: { title: string; slug: string } };
+    expect(cloned.title).toBe("Taco Fiesta Vol. 2");
+    expect(cloned.slug).not.toBe(event.slug);
+  });
+});

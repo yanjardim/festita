@@ -1,0 +1,1460 @@
+import { Hono, type Context } from "hono";
+import { cors } from "hono/cors";
+import { getCookie, setCookie, deleteCookie } from "hono/cookie";
+import { streamSSE } from "hono/streaming";
+import { and, asc, desc, eq, ilike, inArray, ne, or } from "drizzle-orm";
+import {
+  buildCalendarFeedIcs,
+  buildEventIcs,
+  claimBringItemSchema,
+  cloneEventSchema,
+  createBringItemSchema,
+  createBroadcastSchema,
+  createCircleSchema,
+  createCommentSchema,
+  createEventSchema,
+  createEventSlug,
+  createPollSchema,
+  discoveryQuerySchema,
+  friendRequestSchema,
+  loginSchema,
+  refreshSchema,
+  registerSchema,
+  respondFriendSchema,
+  sanitizeHandle,
+  sendInvitesSchema,
+  updateCircleSchema,
+  updateEventSchema,
+  updateProfileSchema,
+  upsertRsvpSchema,
+  votePollSchema,
+  type AuthUser,
+  type FriendCircleDto,
+  type FriendshipDto,
+} from "@festita/shared";
+import type { AppDb } from "./db/client.js";
+import {
+  eventBringItems,
+  eventBroadcasts,
+  eventCohosts,
+  eventComments,
+  eventInvites,
+  eventPollOptions,
+  eventPolls,
+  eventPollVotes,
+  events,
+  friendCircleMembers,
+  friendCircles,
+  friendships,
+  refreshTokens,
+  rsvps,
+  users,
+} from "./db/schema.js";
+import {
+  generateOpaqueToken,
+  hashPassword,
+  hashToken,
+  newId,
+  signAccessToken,
+  verifyAccessToken,
+  verifyPassword,
+} from "./lib/auth.js";
+import { EventRealtimeHub } from "./lib/sse.js";
+import { createLocalStorage } from "./lib/storage.js";
+import {
+  buildEventCards,
+  claimGuestRecordsForUser,
+  discoverEventsList,
+  getAcceptedFriendIds,
+  getEventDetailBySlug,
+  reconcileWaitlist,
+  toUserSummary,
+} from "./services/events.js";
+
+export interface AppConfig {
+  db: AppDb;
+  jwtSecret: string;
+  publicWebUrl: string;
+  publicApiUrl: string;
+  uploadsDir: string;
+}
+
+function toAuthUser(u: typeof users.$inferSelect): AuthUser {
+  return {
+    id: u.id,
+    email: u.email,
+    handle: u.handle,
+    displayName: u.displayName,
+    avatarUrl: u.avatarUrl,
+    bio: u.bio,
+    homeCity: u.homeCity,
+    calendarToken: u.calendarToken,
+    createdAt: u.createdAt.toISOString(),
+  };
+}
+
+export function createApp(config: AppConfig) {
+  const { db, jwtSecret, publicWebUrl, publicApiUrl, uploadsDir } = config;
+  const sseHub = new EventRealtimeHub();
+  const storage = createLocalStorage(uploadsDir);
+  const app = new Hono();
+
+  app.use(
+    "*",
+    cors({
+      origin: (origin) => origin || publicWebUrl,
+      credentials: true,
+      allowHeaders: ["Content-Type", "Authorization"],
+      allowMethods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+    }),
+  );
+
+  async function resolveSession(c: Context) {
+    const authHeader = c.req.header("Authorization");
+    const bearer = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
+    const cookieToken = getCookie(c, "festita_access");
+    const token = bearer || cookieToken;
+    if (!token) return null;
+    return verifyAccessToken(token, jwtSecret);
+  }
+
+  async function requireSession(c: Context) {
+    const session = await resolveSession(c);
+    if (!session) return null;
+    return session;
+  }
+
+  async function issueAuthSession(c: Context, user: typeof users.$inferSelect) {
+    const accessToken = await signAccessToken(
+      { sub: user.id, email: user.email, handle: user.handle },
+      jwtSecret,
+    );
+    const rawRefresh = generateOpaqueToken(36);
+    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+
+    await db.insert(refreshTokens).values({
+      id: newId("rt"),
+      userId: user.id,
+      tokenHash: hashToken(rawRefresh),
+      expiresAt,
+    });
+
+    const isProd = process.env.NODE_ENV === "production";
+    setCookie(c, "festita_access", accessToken, {
+      httpOnly: true,
+      sameSite: "Lax",
+      secure: isProd,
+      path: "/",
+      maxAge: 15 * 60,
+    });
+    setCookie(c, "festita_refresh", rawRefresh, {
+      httpOnly: true,
+      sameSite: "Lax",
+      secure: isProd,
+      path: "/",
+      maxAge: 30 * 24 * 60 * 60,
+    });
+
+    return {
+      user: toAuthUser(user),
+      accessToken,
+      refreshToken: rawRefresh,
+    };
+  }
+
+  // --- Health ---
+  app.get("/health", (c) => c.json({ ok: true, service: "festita-api", timestamp: new Date().toISOString() }));
+
+  // --- Auth Routes ---
+  app.post("/api/v1/auth/register", async (c) => {
+    const raw = await c.req.json().catch(() => null);
+    const parsed = registerSchema.safeParse(raw);
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid registration details", details: parsed.error.flatten() }, 400);
+    }
+
+    const email = parsed.data.email.toLowerCase();
+    const existingEmail = await db.select().from(users).where(eq(users.email, email)).limit(1);
+    if (existingEmail.length > 0) {
+      return c.json({ error: "An account with this email already exists. Try signing in instead." }, 409);
+    }
+
+    let handle = parsed.data.handle ?? sanitizeHandle(parsed.data.displayName);
+    const existingHandle = await db.select().from(users).where(eq(users.handle, handle)).limit(1);
+    if (existingHandle.length > 0) {
+      handle = `${handle}_${Math.floor(100 + Math.random() * 899)}`;
+    }
+
+    const id = newId("usr");
+    const passwordHash = await hashPassword(parsed.data.password);
+    const calendarToken = generateOpaqueToken(24);
+
+    const [created] = await db
+      .insert(users)
+      .values({
+        id,
+        email,
+        handle,
+        displayName: parsed.data.displayName,
+        passwordHash,
+        homeCity: parsed.data.homeCity ?? null,
+        calendarToken,
+      })
+      .returning();
+
+    if (!created) return c.json({ error: "Could not create account." }, 500);
+
+    // Automatically attach any prior guest RSVPs & email invites to this new account
+    await claimGuestRecordsForUser(db, created.id, email);
+
+    const session = await issueAuthSession(c, created);
+    return c.json(session, 201);
+  });
+
+  app.post("/api/v1/auth/login", async (c) => {
+    const raw = await c.req.json().catch(() => null);
+    const parsed = loginSchema.safeParse(raw);
+    if (!parsed.success) {
+      return c.json({ error: "Enter a valid email and password." }, 400);
+    }
+
+    const email = parsed.data.email.toLowerCase();
+    const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
+    if (!user || !(await verifyPassword(parsed.data.password, user.passwordHash))) {
+      return c.json({ error: "Email or password did not match." }, 401);
+    }
+
+    const session = await issueAuthSession(c, user);
+    return c.json(session);
+  });
+
+  app.post("/api/v1/auth/refresh", async (c) => {
+    const raw = await c.req.json().catch(() => ({}));
+    const parsed = refreshSchema.safeParse(raw);
+    const rawToken = (parsed.success ? parsed.data.refreshToken : undefined) ?? getCookie(c, "festita_refresh");
+    if (!rawToken) {
+      return c.json({ error: "Missing refresh token." }, 401);
+    }
+
+    const hashed = hashToken(rawToken);
+    const [stored] = await db
+      .select()
+      .from(refreshTokens)
+      .where(eq(refreshTokens.tokenHash, hashed))
+      .limit(1);
+
+    if (!stored || stored.revokedAt || stored.expiresAt.getTime() < Date.now()) {
+      return c.json({ error: "Session expired. Please sign in again." }, 401);
+    }
+
+    await db
+      .update(refreshTokens)
+      .set({ revokedAt: new Date() })
+      .where(eq(refreshTokens.id, stored.id));
+
+    const [user] = await db.select().from(users).where(eq(users.id, stored.userId)).limit(1);
+    if (!user) return c.json({ error: "Account not found." }, 401);
+
+    const session = await issueAuthSession(c, user);
+    return c.json(session);
+  });
+
+  app.post("/api/v1/auth/logout", async (c) => {
+    const raw = await c.req.json().catch(() => ({}));
+    const rawToken =
+      (typeof raw?.refreshToken === "string" ? raw.refreshToken : undefined) ??
+      getCookie(c, "festita_refresh");
+    if (rawToken) {
+      await db
+        .update(refreshTokens)
+        .set({ revokedAt: new Date() })
+        .where(eq(refreshTokens.tokenHash, hashToken(rawToken)));
+    }
+    deleteCookie(c, "festita_access", { path: "/" });
+    deleteCookie(c, "festita_refresh", { path: "/" });
+    return c.json({ ok: true });
+  });
+
+  app.get("/api/v1/auth/me", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to continue." }, 401);
+    const [user] = await db.select().from(users).where(eq(users.id, session.userId)).limit(1);
+    if (!user) return c.json({ error: "Account not found." }, 401);
+    return c.json({ user: toAuthUser(user) });
+  });
+
+  app.patch("/api/v1/auth/me", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to update your profile." }, 401);
+    const raw = await c.req.json().catch(() => null);
+    const parsed = updateProfileSchema.safeParse(raw);
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid profile update." }, 400);
+    }
+
+    const updates: Partial<typeof users.$inferInsert> = {};
+    if (parsed.data.displayName !== undefined) updates.displayName = parsed.data.displayName;
+    if (parsed.data.bio !== undefined) updates.bio = parsed.data.bio;
+    if (parsed.data.homeCity !== undefined) updates.homeCity = parsed.data.homeCity;
+    if (parsed.data.avatarUrl !== undefined) updates.avatarUrl = parsed.data.avatarUrl;
+
+    const [updated] = await db
+      .update(users)
+      .set(updates)
+      .where(eq(users.id, session.userId))
+      .returning();
+    if (!updated) return c.json({ error: "Account not found." }, 404);
+    return c.json({ user: toAuthUser(updated) });
+  });
+
+  // --- Events & Geospatial Map Discovery ---
+  app.get("/api/v1/events", async (c) => {
+    const session = await resolveSession(c);
+    const parsed = discoveryQuerySchema.safeParse(c.req.query());
+    if (!parsed.success) {
+      return c.json({ error: "Invalid discovery query parameters.", details: parsed.error.flatten() }, 400);
+    }
+    const list = await discoverEventsList(db, parsed.data, session?.userId ?? null);
+    return c.json({ events: list });
+  });
+
+  app.post("/api/v1/events", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to create an event." }, 401);
+
+    const raw = await c.req.json().catch(() => null);
+    const parsed = createEventSchema.safeParse(raw);
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? "Check your event details.", details: parsed.error.flatten() }, 400);
+    }
+
+    const d = parsed.data;
+    const startsAt = new Date(d.startsAt);
+    const endsAt = d.endsAt ? new Date(d.endsAt) : null;
+    if (endsAt && endsAt.getTime() <= startsAt.getTime()) {
+      return c.json({ error: "End time must be after the start time." }, 400);
+    }
+
+    const eventId = newId("evt");
+    const slug = createEventSlug(d.title);
+
+    await db.insert(events).values({
+      id: eventId,
+      slug,
+      hostId: session.userId,
+      title: d.title,
+      description: d.description,
+      category: d.category,
+      coverUrl: d.coverUrl ?? null,
+      coverPreset: d.coverPreset,
+      startsAt,
+      endsAt,
+      timezone: d.timezone,
+      venueName: d.venueName,
+      address: d.address,
+      neighborhood: d.neighborhood,
+      accessInstructions: d.accessInstructions ?? null,
+      revealAddressOnRsvp: d.revealAddressOnRsvp,
+      latitude: d.latitude,
+      longitude: d.longitude,
+      visibility: d.visibility,
+      capacity: d.capacity ?? null,
+      status: "published",
+    });
+
+    // Host automatically RSVPs Going
+    await db.insert(rsvps).values({
+      id: newId("rsvp"),
+      eventId,
+      userId: session.userId,
+      status: "going",
+      plusOnes: 0,
+      checkInToken: generateOpaqueToken(12),
+    });
+
+    if (d.cohostIds.length > 0) {
+      const uniqueCohosts = [...new Set(d.cohostIds)].filter((uid) => uid !== session.userId);
+      if (uniqueCohosts.length > 0) {
+        await db.insert(eventCohosts).values(uniqueCohosts.map((userId) => ({ eventId, userId })));
+      }
+    }
+
+    if (d.initialBringItems.length > 0) {
+      await db.insert(eventBringItems).values(
+        d.initialBringItems.map((item) => ({
+          id: newId("bi"),
+          eventId,
+          label: item.label,
+          quantity: item.quantity,
+        })),
+      );
+    }
+
+    const inviteeSet = new Set<string>(d.inviteUserIds);
+    if (d.inviteCircleIds.length > 0) {
+      const circleMembers = await db
+        .select()
+        .from(friendCircleMembers)
+        .where(inArray(friendCircleMembers.circleId, d.inviteCircleIds));
+      for (const cm of circleMembers) inviteeSet.add(cm.memberUserId);
+    }
+    inviteeSet.delete(session.userId);
+    if (inviteeSet.size > 0) {
+      await db.insert(eventInvites).values(
+        [...inviteeSet].map((inviteeUserId) => ({
+          id: newId("inv"),
+          eventId,
+          inviterId: session.userId,
+          inviteeUserId,
+          status: "sent",
+        })),
+      );
+    }
+
+    const detail = await getEventDetailBySlug(db, slug, session.userId);
+    return c.json({ event: detail }, 201);
+  });
+
+  app.get("/api/v1/events/:slug", async (c) => {
+    const session = await resolveSession(c);
+    const slug = c.req.param("slug");
+    const guestEmail = c.req.query("guestEmail");
+    const detail = await getEventDetailBySlug(db, slug, session?.userId ?? null, guestEmail);
+    if (!detail) return c.json({ error: "Event not found." }, 404);
+    return c.json({ event: detail });
+  });
+
+  app.patch("/api/v1/events/:slug", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to edit this event." }, 401);
+    const slug = c.req.param("slug");
+    const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
+    if (!evt) return c.json({ error: "Event not found." }, 404);
+
+    const cohosts = await db.select().from(eventCohosts).where(eq(eventCohosts.eventId, evt.id));
+    const canManage = evt.hostId === session.userId || cohosts.some((ch) => ch.userId === session.userId);
+    if (!canManage) return c.json({ error: "Only the host or co-hosts can edit this event." }, 403);
+
+    const raw = await c.req.json().catch(() => null);
+    const parsed = updateEventSchema.safeParse(raw);
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid event update." }, 400);
+    }
+
+    const d = parsed.data;
+    const updates: Partial<typeof events.$inferInsert> = { updatedAt: new Date() };
+    if (d.title !== undefined) updates.title = d.title;
+    if (d.description !== undefined) updates.description = d.description;
+    if (d.category !== undefined) updates.category = d.category;
+    if (d.coverUrl !== undefined) updates.coverUrl = d.coverUrl;
+    if (d.coverPreset !== undefined) updates.coverPreset = d.coverPreset;
+    if (d.startsAt !== undefined) updates.startsAt = new Date(d.startsAt);
+    if (d.endsAt !== undefined) updates.endsAt = d.endsAt ? new Date(d.endsAt) : null;
+    if (d.timezone !== undefined) updates.timezone = d.timezone;
+    if (d.venueName !== undefined) updates.venueName = d.venueName;
+    if (d.address !== undefined) updates.address = d.address;
+    if (d.neighborhood !== undefined) updates.neighborhood = d.neighborhood;
+    if (d.accessInstructions !== undefined) updates.accessInstructions = d.accessInstructions;
+    if (d.revealAddressOnRsvp !== undefined) updates.revealAddressOnRsvp = d.revealAddressOnRsvp;
+    if (d.latitude !== undefined) updates.latitude = d.latitude;
+    if (d.longitude !== undefined) updates.longitude = d.longitude;
+    if (d.visibility !== undefined) updates.visibility = d.visibility;
+    if (d.capacity !== undefined) updates.capacity = d.capacity;
+    if (d.status !== undefined) updates.status = d.status;
+
+    await db.update(events).set(updates).where(eq(events.id, evt.id));
+    if (d.capacity !== undefined) {
+      await reconcileWaitlist(db, evt.id, d.capacity ?? null);
+    }
+
+    sseHub.publish(slug, "event_updated");
+    const detail = await getEventDetailBySlug(db, slug, session.userId);
+    return c.json({ event: detail });
+  });
+
+  app.delete("/api/v1/events/:slug", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to delete this event." }, 401);
+    const slug = c.req.param("slug");
+    const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
+    if (!evt) return c.json({ error: "Event not found." }, 404);
+    if (evt.hostId !== session.userId) {
+      return c.json({ error: "Only the event host can delete this event." }, 403);
+    }
+    await db.delete(events).where(eq(events.id, evt.id));
+    return c.body(null, 204);
+  });
+
+  // "Run it back" — Clone event for a new date & optionally pre-invite previous attendees
+  app.post("/api/v1/events/:slug/clone", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to run this plan back." }, 401);
+    const slug = c.req.param("slug");
+    const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
+    if (!evt) return c.json({ error: "Event not found." }, 404);
+
+    const raw = await c.req.json().catch(() => null);
+    const parsed = cloneEventSchema.safeParse(raw);
+    if (!parsed.success) {
+      return c.json({ error: "Pick a valid date and time for the new event." }, 400);
+    }
+
+    const newEventId = newId("evt");
+    const newTitle = parsed.data.title ?? evt.title;
+    const newSlug = createEventSlug(newTitle);
+
+    await db.insert(events).values({
+      id: newEventId,
+      slug: newSlug,
+      hostId: session.userId,
+      title: newTitle,
+      description: evt.description,
+      category: evt.category,
+      coverUrl: evt.coverUrl,
+      coverPreset: evt.coverPreset,
+      startsAt: new Date(parsed.data.startsAt),
+      endsAt: parsed.data.endsAt ? new Date(parsed.data.endsAt) : null,
+      timezone: evt.timezone,
+      venueName: evt.venueName,
+      address: evt.address,
+      neighborhood: evt.neighborhood,
+      accessInstructions: evt.accessInstructions,
+      revealAddressOnRsvp: evt.revealAddressOnRsvp,
+      latitude: evt.latitude,
+      longitude: evt.longitude,
+      visibility: evt.visibility,
+      capacity: evt.capacity,
+      status: "published",
+    });
+
+    await db.insert(rsvps).values({
+      id: newId("rsvp"),
+      eventId: newEventId,
+      userId: session.userId,
+      status: "going",
+      plusOnes: 0,
+      checkInToken: generateOpaqueToken(12),
+    });
+
+    if (parsed.data.invitePreviousAttendees) {
+      const prevRsvps = await db
+        .select()
+        .from(rsvps)
+        .where(and(eq(rsvps.eventId, evt.id), eq(rsvps.status, "going")));
+      const inviteRows = prevRsvps
+        .filter((r) => r.userId !== session.userId && (r.userId || r.guestEmail))
+        .map((r) => ({
+          id: newId("inv"),
+          eventId: newEventId,
+          inviterId: session.userId,
+          inviteeUserId: r.userId,
+          inviteeEmail: r.userId ? null : r.guestEmail,
+          status: "sent",
+        }));
+      if (inviteRows.length > 0) {
+        await db.insert(eventInvites).values(inviteRows);
+      }
+    }
+
+    const detail = await getEventDetailBySlug(db, newSlug, session.userId);
+    return c.json({ event: detail }, 201);
+  });
+
+  // --- Realtime SSE Stream ---
+  app.get("/api/v1/events/:slug/stream", (c) => {
+    const slug = c.req.param("slug");
+    return streamSSE(c, async (stream) => {
+      await stream.writeSSE({ event: "connected", data: JSON.stringify({ slug }) });
+      const unsubscribe = sseHub.subscribe(slug, (packet) => {
+        void stream.writeSSE({ event: "update", data: JSON.stringify(packet) });
+      });
+      const heartbeat = setInterval(() => {
+        void stream.writeSSE({ event: "ping", data: "ok" });
+      }, 25000);
+      stream.onAbort(() => {
+        clearInterval(heartbeat);
+        unsubscribe();
+      });
+      await new Promise<void>(() => {
+        // Keep stream open until client disconnects
+      });
+    });
+  });
+
+  // --- RSVPs (Authenticated + Zero-Friction Guest + Capacity & Auto-Waitlist) ---
+  app.post("/api/v1/events/:slug/rsvp", async (c) => {
+    const session = await resolveSession(c);
+    const slug = c.req.param("slug");
+    const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
+    if (!evt) return c.json({ error: "Event not found." }, 404);
+    if (evt.status === "cancelled") {
+      return c.json({ error: "This event has been cancelled." }, 400);
+    }
+
+    const raw = await c.req.json().catch(() => null);
+    const parsed = upsertRsvpSchema.safeParse(raw);
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid RSVP payload." }, 400);
+    }
+
+    const { status: requestedStatus, plusOnes, note, guestName, guestEmail } = parsed.data;
+    const normalizedGuestEmail = guestEmail?.trim().toLowerCase() ?? null;
+
+    if (!session && (!guestName || !normalizedGuestEmail)) {
+      return c.json({ error: "Enter your name and email to RSVP as a guest." }, 400);
+    }
+
+    const allEventRsvps = await db
+      .select()
+      .from(rsvps)
+      .where(eq(rsvps.eventId, evt.id))
+      .orderBy(asc(rsvps.createdAt));
+
+    const existing = session
+      ? allEventRsvps.find((r) => r.userId === session.userId)
+      : allEventRsvps.find((r) => r.guestEmail?.toLowerCase() === normalizedGuestEmail);
+
+    const otherGoingSeats = allEventRsvps
+      .filter((r) => r.status === "going" && r.id !== existing?.id)
+      .reduce((sum, r) => sum + 1 + r.plusOnes, 0);
+
+    const requestedSeats = 1 + plusOnes;
+    let finalStatus: "going" | "maybe" | "cant_go" | "waitlisted" = requestedStatus;
+    let waitlistPosition: number | null = null;
+
+    if (requestedStatus === "going" && evt.capacity !== null) {
+      if (otherGoingSeats + requestedSeats > evt.capacity) {
+        finalStatus = "waitlisted";
+        const maxPos = allEventRsvps.reduce((m, r) => Math.max(m, r.waitlistPosition ?? 0), 0);
+        waitlistPosition = existing?.status === "waitlisted" && existing.waitlistPosition
+          ? existing.waitlistPosition
+          : maxPos + 1;
+      }
+    }
+
+    let rsvpId: string;
+    if (existing) {
+      rsvpId = existing.id;
+      await db
+        .update(rsvps)
+        .set({
+          status: finalStatus,
+          plusOnes: finalStatus === "cant_go" ? 0 : plusOnes,
+          note: note ?? existing.note,
+          guestName: session ? existing.guestName : (guestName ?? existing.guestName),
+          waitlistPosition,
+          updatedAt: new Date(),
+        })
+        .where(eq(rsvps.id, existing.id));
+    } else {
+      rsvpId = newId("rsvp");
+      await db.insert(rsvps).values({
+        id: rsvpId,
+        eventId: evt.id,
+        userId: session?.userId ?? null,
+        guestName: session ? null : guestName,
+        guestEmail: session ? null : normalizedGuestEmail,
+        status: finalStatus,
+        plusOnes: finalStatus === "cant_go" ? 0 : plusOnes,
+        note: note ?? null,
+        waitlistPosition,
+        checkInToken: generateOpaqueToken(12),
+      });
+    }
+
+    // Mark any pending invite as accepted/declined
+    if (session) {
+      await db
+        .update(eventInvites)
+        .set({ status: finalStatus === "cant_go" ? "declined" : "accepted" })
+        .where(and(eq(eventInvites.eventId, evt.id), eq(eventInvites.inviteeUserId, session.userId)));
+    }
+
+    // Auto-promote waitlisted guests if seats freed up
+    const promotedWaitlist = await reconcileWaitlist(db, evt.id, evt.capacity);
+
+    sseHub.publish(slug, "rsvp_updated");
+    const detail = await getEventDetailBySlug(db, slug, session?.userId ?? null, normalizedGuestEmail);
+    const updatedAttendee = detail?.attendees.find((a) => a.id === rsvpId);
+    return c.json({
+      rsvp: updatedAttendee,
+      promotedWaitlist,
+      event: detail,
+    });
+  });
+
+  // --- Invites ---
+  app.post("/api/v1/events/:slug/invites", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to send invites." }, 401);
+    const slug = c.req.param("slug");
+    const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
+    if (!evt) return c.json({ error: "Event not found." }, 404);
+
+    const raw = await c.req.json().catch(() => null);
+    const parsed = sendInvitesSchema.safeParse(raw);
+    if (!parsed.success) return c.json({ error: "Invalid invite list." }, 400);
+
+    const targetUserIds = new Set<string>(parsed.data.userIds);
+    if (parsed.data.circleIds.length > 0) {
+      const members = await db
+        .select()
+        .from(friendCircleMembers)
+        .where(inArray(friendCircleMembers.circleId, parsed.data.circleIds));
+      for (const m of members) targetUserIds.add(m.memberUserId);
+    }
+    targetUserIds.delete(session.userId);
+
+    const existingInvites = await db.select().from(eventInvites).where(eq(eventInvites.eventId, evt.id));
+    const alreadyInvitedUsers = new Set(existingInvites.map((i) => i.inviteeUserId).filter(Boolean));
+    const alreadyInvitedEmails = new Set(existingInvites.map((i) => i.inviteeEmail?.toLowerCase()).filter(Boolean));
+
+    const toInsert: (typeof eventInvites.$inferInsert)[] = [];
+    for (const uid of targetUserIds) {
+      if (!alreadyInvitedUsers.has(uid)) {
+        toInsert.push({
+          id: newId("inv"),
+          eventId: evt.id,
+          inviterId: session.userId,
+          inviteeUserId: uid,
+          status: "sent",
+        });
+      }
+    }
+    for (const rawEmail of parsed.data.emails) {
+      const email = rawEmail.toLowerCase();
+      if (!alreadyInvitedEmails.has(email)) {
+        const [matchedUser] = await db.select().from(users).where(eq(users.email, email)).limit(1);
+        toInsert.push({
+          id: newId("inv"),
+          eventId: evt.id,
+          inviterId: session.userId,
+          inviteeUserId: matchedUser?.id ?? null,
+          inviteeEmail: matchedUser ? null : email,
+          status: "sent",
+        });
+      }
+    }
+
+    if (toInsert.length > 0) {
+      await db.insert(eventInvites).values(toInsert);
+    }
+
+    return c.json({ sentCount: toInsert.length });
+  });
+
+  // --- Event Hub: Broadcasts, Polls, Bring List, Comments ---
+  app.post("/api/v1/events/:slug/broadcasts", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to post a host broadcast." }, 401);
+    const slug = c.req.param("slug");
+    const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
+    if (!evt) return c.json({ error: "Event not found." }, 404);
+
+    const cohosts = await db.select().from(eventCohosts).where(eq(eventCohosts.eventId, evt.id));
+    const canManage = evt.hostId === session.userId || cohosts.some((ch) => ch.userId === session.userId);
+    if (!canManage) return c.json({ error: "Only the host or co-hosts can pin broadcasts." }, 403);
+
+    const raw = await c.req.json().catch(() => null);
+    const parsed = createBroadcastSchema.safeParse(raw);
+    if (!parsed.success) return c.json({ error: "Write a short update message." }, 400);
+
+    const id = newId("bc");
+    const [inserted] = await db
+      .insert(eventBroadcasts)
+      .values({
+        id,
+        eventId: evt.id,
+        authorId: session.userId,
+        message: parsed.data.message,
+        pinned: parsed.data.pinned,
+      })
+      .returning();
+
+    const [author] = await db.select().from(users).where(eq(users.id, session.userId)).limit(1);
+    sseHub.publish(slug, "broadcast_added");
+    return c.json(
+      {
+        broadcast: {
+          id: inserted!.id,
+          message: inserted!.message,
+          pinned: inserted!.pinned,
+          author: toUserSummary(author!),
+          createdAt: inserted!.createdAt.toISOString(),
+        },
+      },
+      201,
+    );
+  });
+
+  app.post("/api/v1/events/:slug/polls", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to create a poll." }, 401);
+    const slug = c.req.param("slug");
+    const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
+    if (!evt) return c.json({ error: "Event not found." }, 404);
+
+    const raw = await c.req.json().catch(() => null);
+    const parsed = createPollSchema.safeParse(raw);
+    if (!parsed.success) return c.json({ error: "Add a question and at least 2 options." }, 400);
+
+    const pollId = newId("poll");
+    const [poll] = await db
+      .insert(eventPolls)
+      .values({
+        id: pollId,
+        eventId: evt.id,
+        authorId: session.userId,
+        question: parsed.data.question,
+        allowMultiple: parsed.data.allowMultiple,
+      })
+      .returning();
+
+    const optValues = parsed.data.options.map((label, idx) => ({
+      id: newId("popt"),
+      pollId,
+      label,
+      sortOrder: idx,
+    }));
+    await db.insert(eventPollOptions).values(optValues);
+
+    sseHub.publish(slug, "poll_updated");
+    return c.json(
+      {
+        poll: {
+          id: poll!.id,
+          question: poll!.question,
+          allowMultiple: poll!.allowMultiple,
+          totalVotes: 0,
+          options: optValues.map((o) => ({
+            id: o.id,
+            label: o.label,
+            voteCount: 0,
+            votedByMe: false,
+          })),
+          createdAt: poll!.createdAt.toISOString(),
+        },
+      },
+      201,
+    );
+  });
+
+  app.post("/api/v1/events/:slug/polls/:pollId/vote", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to vote in polls." }, 401);
+    const slug = c.req.param("slug");
+    const pollId = c.req.param("pollId");
+    const [poll] = await db.select().from(eventPolls).where(eq(eventPolls.id, pollId)).limit(1);
+    if (!poll) return c.json({ error: "Poll not found." }, 404);
+
+    const raw = await c.req.json().catch(() => null);
+    const parsed = votePollSchema.safeParse(raw);
+    if (!parsed.success) return c.json({ error: "Select a poll option." }, 400);
+
+    const [opt] = await db
+      .select()
+      .from(eventPollOptions)
+      .where(and(eq(eventPollOptions.id, parsed.data.optionId), eq(eventPollOptions.pollId, pollId)))
+      .limit(1);
+    if (!opt) return c.json({ error: "Poll option not found." }, 404);
+
+    const existingVote = await db
+      .select()
+      .from(eventPollVotes)
+      .where(
+        and(
+          eq(eventPollVotes.pollId, pollId),
+          eq(eventPollVotes.optionId, opt.id),
+          eq(eventPollVotes.userId, session.userId),
+        ),
+      )
+      .limit(1);
+
+    if (existingVote.length > 0) {
+      await db
+        .delete(eventPollVotes)
+        .where(
+          and(
+            eq(eventPollVotes.pollId, pollId),
+            eq(eventPollVotes.optionId, opt.id),
+            eq(eventPollVotes.userId, session.userId),
+          ),
+        );
+    } else {
+      if (!poll.allowMultiple) {
+        await db
+          .delete(eventPollVotes)
+          .where(and(eq(eventPollVotes.pollId, pollId), eq(eventPollVotes.userId, session.userId)));
+      }
+      await db.insert(eventPollVotes).values({
+        pollId,
+        optionId: opt.id,
+        userId: session.userId,
+      });
+    }
+
+    sseHub.publish(slug, "poll_updated");
+    const detail = await getEventDetailBySlug(db, slug, session.userId);
+    const updatedPoll = detail?.polls.find((p) => p.id === pollId);
+    return c.json({ poll: updatedPoll });
+  });
+
+  app.post("/api/v1/events/:slug/bring-items", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to add items to the bring list." }, 401);
+    const slug = c.req.param("slug");
+    const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
+    if (!evt) return c.json({ error: "Event not found." }, 404);
+
+    const raw = await c.req.json().catch(() => null);
+    const parsed = createBringItemSchema.safeParse(raw);
+    if (!parsed.success) return c.json({ error: "Enter an item name." }, 400);
+
+    const [item] = await db
+      .insert(eventBringItems)
+      .values({
+        id: newId("bi"),
+        eventId: evt.id,
+        label: parsed.data.label,
+        quantity: parsed.data.quantity,
+      })
+      .returning();
+
+    sseHub.publish(slug, "bring_updated");
+    return c.json(
+      {
+        item: {
+          id: item!.id,
+          label: item!.label,
+          quantity: item!.quantity,
+          claimedByUserId: item!.claimedByUserId,
+          claimedByName: item!.claimedByName,
+        },
+      },
+      201,
+    );
+  });
+
+  app.post("/api/v1/events/:slug/bring-items/:itemId/claim", async (c) => {
+    const session = await resolveSession(c);
+    const slug = c.req.param("slug");
+    const itemId = c.req.param("itemId");
+    const raw = await c.req.json().catch(() => ({}));
+    const parsed = claimBringItemSchema.safeParse(raw);
+    const guestName = parsed.success ? parsed.data.guestName : undefined;
+
+    if (!session && !guestName) {
+      return c.json({ error: "Sign in or enter your name to claim this item." }, 400);
+    }
+
+    const [item] = await db
+      .select()
+      .from(eventBringItems)
+      .where(eq(eventBringItems.id, itemId))
+      .limit(1);
+    if (!item) return c.json({ error: "Item not found." }, 404);
+
+    let claimerName = guestName ?? "Guest";
+    if (session) {
+      const [u] = await db.select().from(users).where(eq(users.id, session.userId)).limit(1);
+      claimerName = u?.displayName ?? session.handle;
+    }
+
+    const isUnclaiming =
+      (session && item.claimedByUserId === session.userId) ||
+      (!session && item.claimedByName === guestName);
+
+    if (item.claimedByName && !isUnclaiming) {
+      return c.json({ error: `Already claimed by ${item.claimedByName}.` }, 409);
+    }
+
+    const [updated] = await db
+      .update(eventBringItems)
+      .set({
+        claimedByUserId: isUnclaiming ? null : (session?.userId ?? null),
+        claimedByName: isUnclaiming ? null : claimerName,
+      })
+      .where(eq(eventBringItems.id, item.id))
+      .returning();
+
+    sseHub.publish(slug, "bring_updated");
+    return c.json({
+      item: {
+        id: updated!.id,
+        label: updated!.label,
+        quantity: updated!.quantity,
+        claimedByUserId: updated!.claimedByUserId,
+        claimedByName: updated!.claimedByName,
+      },
+    });
+  });
+
+  app.post("/api/v1/events/:slug/comments", async (c) => {
+    const session = await resolveSession(c);
+    const slug = c.req.param("slug");
+    const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
+    if (!evt) return c.json({ error: "Event not found." }, 404);
+
+    const raw = await c.req.json().catch(() => null);
+    const parsed = createCommentSchema.safeParse(raw);
+    if (!parsed.success) return c.json({ error: "Write a message before posting." }, 400);
+
+    if (!session && !parsed.data.guestName) {
+      return c.json({ error: "Sign in or add your name to comment." }, 400);
+    }
+
+    const [inserted] = await db
+      .insert(eventComments)
+      .values({
+        id: newId("cmt"),
+        eventId: evt.id,
+        authorId: session?.userId ?? null,
+        guestName: session ? null : (parsed.data.guestName ?? null),
+        body: parsed.data.body,
+      })
+      .returning();
+
+    let author = null;
+    if (session) {
+      const [u] = await db.select().from(users).where(eq(users.id, session.userId)).limit(1);
+      if (u) author = toUserSummary(u);
+    }
+
+    sseHub.publish(slug, "comment_added");
+    return c.json(
+      {
+        comment: {
+          id: inserted!.id,
+          author,
+          guestName: inserted!.guestName,
+          body: inserted!.body,
+          createdAt: inserted!.createdAt.toISOString(),
+        },
+      },
+      201,
+    );
+  });
+
+  // --- Calendar Integration (.ics + Personal Live webcal:// Feed + Schedule) ---
+  app.get("/api/v1/calendar/me", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to view your calendar." }, 401);
+
+    const [user] = await db.select().from(users).where(eq(users.id, session.userId)).limit(1);
+    if (!user) return c.json({ error: "Account not found." }, 404);
+
+    const friendIds = await getAcceptedFriendIds(db, session.userId);
+    const [myRsvps, myHosted, myCohosted, myInvites] = await Promise.all([
+      db.select().from(rsvps).where(eq(rsvps.userId, session.userId)),
+      db.select().from(events).where(eq(events.hostId, session.userId)),
+      db.select().from(eventCohosts).where(eq(eventCohosts.userId, session.userId)),
+      db.select().from(eventInvites).where(eq(eventInvites.inviteeUserId, session.userId)),
+    ]);
+
+    const allIds = new Set<string>([
+      ...myRsvps.map((r) => r.eventId),
+      ...myHosted.map((e) => e.id),
+      ...myCohosted.map((ch) => ch.eventId),
+      ...myInvites.map((inv) => inv.eventId),
+    ]);
+
+    const eventRows =
+      allIds.size > 0
+        ? await db
+            .select()
+            .from(events)
+            .where(inArray(events.id, [...allIds]))
+            .orderBy(asc(events.startsAt))
+        : [];
+
+    const cards = await buildEventCards(db, eventRows, session.userId, friendIds);
+    const cardMap = new Map(cards.map((card) => [card.id, card]));
+    const nowMs = Date.now();
+
+    const hostingIds = new Set([...myHosted.map((e) => e.id), ...myCohosted.map((ch) => ch.eventId)]);
+    const activeRsvpIds = new Set(
+      myRsvps.filter((r) => r.status === "going" || r.status === "maybe" || r.status === "waitlisted").map((r) => r.eventId),
+    );
+    const invitedOnlyIds = new Set(
+      myInvites.filter((inv) => !activeRsvpIds.has(inv.eventId)).map((inv) => inv.eventId),
+    );
+
+    const upcoming = cards.filter(
+      (e) => activeRsvpIds.has(e.id) && e.status === "published" && new Date(e.startsAt).getTime() >= nowMs - 3 * 3600 * 1000,
+    );
+    const hosting = cards.filter((e) => hostingIds.has(e.id));
+    const invited = [...invitedOnlyIds]
+      .map((id) => cardMap.get(id))
+      .filter((e): e is NonNullable<typeof e> => Boolean(e && e.status === "published"));
+    const past = cards.filter(
+      (e) => (activeRsvpIds.has(e.id) || hostingIds.has(e.id)) && new Date(e.startsAt).getTime() < nowMs - 3 * 3600 * 1000,
+    );
+
+    const feedPath = `/api/v1/calendar/feed/${user.calendarToken}.ics`;
+    const calendarFeedUrl = `${publicApiUrl.replace(/\/+$/, "")}${feedPath}`;
+    const webcalUrl = calendarFeedUrl.replace(/^https?:\/\//, "webcal://");
+
+    return c.json({
+      upcoming,
+      hosting,
+      invited,
+      past,
+      calendarFeedUrl,
+      webcalUrl,
+    });
+  });
+
+  app.get("/api/v1/calendar/event/:slugIcs", async (c) => {
+    const rawParam = c.req.param("slugIcs");
+    const slug = rawParam.endsWith(".ics") ? rawParam.slice(0, -4) : rawParam;
+    const session = await resolveSession(c);
+    const guestEmail = c.req.query("guestEmail");
+    const detail = await getEventDetailBySlug(db, slug, session?.userId ?? null, guestEmail);
+    if (!detail) return c.json({ error: "Event not found." }, 404);
+
+    const location = detail.addressHidden
+      ? `${detail.neighborhood} (RSVP Going on Festita for exact address)`
+      : [detail.venueName, detail.address].filter(Boolean).join(" — ");
+
+    const ics = buildEventIcs({
+      id: detail.id,
+      slug: detail.slug,
+      title: detail.title,
+      description: detail.description,
+      startsAt: detail.startsAt,
+      endsAt: detail.endsAt,
+      location,
+      url: `${publicWebUrl.replace(/\/+$/, "")}/e/${detail.slug}`,
+    });
+
+    return new Response(ics, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/calendar; charset=utf-8",
+        "Content-Disposition": `attachment; filename="${detail.slug}.ics"`,
+      },
+    });
+  });
+
+  app.get("/api/v1/calendar/feed/:tokenIcs", async (c) => {
+    const rawParam = c.req.param("tokenIcs");
+    const token = rawParam.endsWith(".ics") ? rawParam.slice(0, -4) : rawParam;
+    const [user] = await db.select().from(users).where(eq(users.calendarToken, token)).limit(1);
+    if (!user) return c.json({ error: "Calendar feed not found." }, 404);
+
+    const goingRsvps = await db
+      .select()
+      .from(rsvps)
+      .where(and(eq(rsvps.userId, user.id), eq(rsvps.status, "going")));
+    const eventIds = goingRsvps.map((r) => r.eventId);
+
+    const goingEvents =
+      eventIds.length > 0
+        ? await db
+            .select()
+            .from(events)
+            .where(and(inArray(events.id, eventIds), eq(events.status, "published")))
+            .orderBy(asc(events.startsAt))
+        : [];
+
+    const ics = buildCalendarFeedIcs(
+      goingEvents.map((e) => ({
+        id: e.id,
+        slug: e.slug,
+        title: e.title,
+        description: e.description,
+        startsAt: e.startsAt,
+        endsAt: e.endsAt,
+        location: [e.venueName, e.address].filter(Boolean).join(" — "),
+        url: `${publicWebUrl.replace(/\/+$/, "")}/e/${e.slug}`,
+      })),
+      `${user.displayName}'s Festita`,
+    );
+
+    return new Response(ics, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/calendar; charset=utf-8",
+        "Cache-Control": "no-cache",
+      },
+    });
+  });
+
+  // --- Friends & Circles ---
+  app.get("/api/v1/friends", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to view your friends." }, 401);
+
+    const rows = await db
+      .select()
+      .from(friendships)
+      .where(or(eq(friendships.requesterId, session.userId), eq(friendships.addresseeId, session.userId)))
+      .orderBy(desc(friendships.createdAt));
+
+    const otherIds = rows.map((r) => (r.requesterId === session.userId ? r.addresseeId : r.requesterId));
+    const userRows =
+      otherIds.length > 0 ? await db.select().from(users).where(inArray(users.id, otherIds)) : [];
+    const userMap = new Map(userRows.map((u) => [u.id, toUserSummary(u)]));
+
+    const friends: FriendshipDto[] = rows
+      .map((r) => {
+        const otherId = r.requesterId === session.userId ? r.addresseeId : r.requesterId;
+        const friend = userMap.get(otherId);
+        if (!friend) return null;
+        return {
+          id: r.id,
+          status: r.status as "pending" | "accepted",
+          direction: r.requesterId === session.userId ? ("outgoing" as const) : ("incoming" as const),
+          friend,
+          createdAt: r.createdAt.toISOString(),
+        };
+      })
+      .filter((x): x is FriendshipDto => x !== null);
+
+    const connectedSet = new Set([session.userId, ...otherIds]);
+    const allUsers = await db.select().from(users).limit(20);
+    const suggestions = allUsers.filter((u) => !connectedSet.has(u.id)).slice(0, 6).map(toUserSummary);
+
+    return c.json({ friends, suggestions });
+  });
+
+  app.get("/api/v1/friends/search", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to search people." }, 401);
+    const q = (c.req.query("q") ?? "").trim();
+    if (!q) return c.json({ users: [] });
+
+    const pattern = `%${q}%`;
+    const matched = await db
+      .select()
+      .from(users)
+      .where(
+        and(
+          ne(users.id, session.userId),
+          or(ilike(users.handle, pattern), ilike(users.displayName, pattern)),
+        ),
+      )
+      .limit(12);
+
+    return c.json({ users: matched.map(toUserSummary) });
+  });
+
+  app.post("/api/v1/friends/request", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to add friends." }, 401);
+    const raw = await c.req.json().catch(() => null);
+    const parsed = friendRequestSchema.safeParse(raw);
+    if (!parsed.success || (!parsed.data.targetUserId && !parsed.data.handle)) {
+      return c.json({ error: "Specify a friend to invite." }, 400);
+    }
+
+    const [target] = parsed.data.targetUserId
+      ? await db.select().from(users).where(eq(users.id, parsed.data.targetUserId)).limit(1)
+      : await db.select().from(users).where(eq(users.handle, parsed.data.handle!)).limit(1);
+
+    if (!target) return c.json({ error: "Person not found." }, 404);
+    if (target.id === session.userId) return c.json({ error: "You cannot add yourself." }, 400);
+
+    const [existing] = await db
+      .select()
+      .from(friendships)
+      .where(
+        or(
+          and(eq(friendships.requesterId, session.userId), eq(friendships.addresseeId, target.id)),
+          and(eq(friendships.requesterId, target.id), eq(friendships.addresseeId, session.userId)),
+        ),
+      )
+      .limit(1);
+
+    if (existing) {
+      return c.json({
+        friendship: {
+          id: existing.id,
+          status: existing.status,
+          direction: existing.requesterId === session.userId ? "outgoing" : "incoming",
+          friend: toUserSummary(target),
+          createdAt: existing.createdAt.toISOString(),
+        },
+      });
+    }
+
+    const [created] = await db
+      .insert(friendships)
+      .values({
+        id: newId("fr"),
+        requesterId: session.userId,
+        addresseeId: target.id,
+        status: "pending",
+      })
+      .returning();
+
+    return c.json(
+      {
+        friendship: {
+          id: created!.id,
+          status: "pending",
+          direction: "outgoing",
+          friend: toUserSummary(target),
+          createdAt: created!.createdAt.toISOString(),
+        },
+      },
+      201,
+    );
+  });
+
+  app.post("/api/v1/friends/:id/respond", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to respond." }, 401);
+    const id = c.req.param("id");
+    const raw = await c.req.json().catch(() => null);
+    const parsed = respondFriendSchema.safeParse(raw);
+    if (!parsed.success) return c.json({ error: "Choose accept or decline." }, 400);
+
+    const [row] = await db.select().from(friendships).where(eq(friendships.id, id)).limit(1);
+    if (!row || row.addresseeId !== session.userId) {
+      return c.json({ error: "Friend request not found." }, 404);
+    }
+
+    if (parsed.data.action === "decline") {
+      await db.delete(friendships).where(eq(friendships.id, id));
+    } else {
+      await db.update(friendships).set({ status: "accepted" }).where(eq(friendships.id, id));
+    }
+    return c.json({ ok: true });
+  });
+
+  // --- Friend Circles ---
+  async function hydrateCircles(ownerId: string): Promise<FriendCircleDto[]> {
+    const circleRows = await db
+      .select()
+      .from(friendCircles)
+      .where(eq(friendCircles.ownerId, ownerId))
+      .orderBy(asc(friendCircles.createdAt));
+    if (circleRows.length === 0) return [];
+
+    const memberRows = await db
+      .select()
+      .from(friendCircleMembers)
+      .where(inArray(friendCircleMembers.circleId, circleRows.map((c) => c.id)));
+    const memberIds = [...new Set(memberRows.map((m) => m.memberUserId))];
+    const userRows =
+      memberIds.length > 0 ? await db.select().from(users).where(inArray(users.id, memberIds)) : [];
+    const userMap = new Map(userRows.map((u) => [u.id, toUserSummary(u)]));
+
+    return circleRows.map((circle) => ({
+      id: circle.id,
+      name: circle.name,
+      members: memberRows
+        .filter((m) => m.circleId === circle.id)
+        .map((m) => userMap.get(m.memberUserId))
+        .filter((u): u is NonNullable<typeof u> => Boolean(u)),
+      createdAt: circle.createdAt.toISOString(),
+    }));
+  }
+
+  app.get("/api/v1/circles", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to manage circles." }, 401);
+    const circles = await hydrateCircles(session.userId);
+    return c.json({ circles });
+  });
+
+  app.post("/api/v1/circles", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to create a circle." }, 401);
+    const raw = await c.req.json().catch(() => null);
+    const parsed = createCircleSchema.safeParse(raw);
+    if (!parsed.success) return c.json({ error: "Give your circle a name." }, 400);
+
+    const circleId = newId("cir");
+    await db.insert(friendCircles).values({
+      id: circleId,
+      ownerId: session.userId,
+      name: parsed.data.name,
+    });
+
+    const uniqueMembers = [...new Set(parsed.data.memberIds)].filter((id) => id !== session.userId);
+    if (uniqueMembers.length > 0) {
+      await db.insert(friendCircleMembers).values(
+        uniqueMembers.map((memberUserId) => ({ circleId, memberUserId })),
+      );
+    }
+
+    const circles = await hydrateCircles(session.userId);
+    return c.json({ circle: circles.find((cir) => cir.id === circleId) }, 201);
+  });
+
+  app.patch("/api/v1/circles/:id", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to update circles." }, 401);
+    const circleId = c.req.param("id");
+    const [existing] = await db
+      .select()
+      .from(friendCircles)
+      .where(and(eq(friendCircles.id, circleId), eq(friendCircles.ownerId, session.userId)))
+      .limit(1);
+    if (!existing) return c.json({ error: "Circle not found." }, 404);
+
+    const raw = await c.req.json().catch(() => null);
+    const parsed = updateCircleSchema.safeParse(raw);
+    if (!parsed.success) return c.json({ error: "Invalid circle update." }, 400);
+
+    if (parsed.data.name !== undefined) {
+      await db.update(friendCircles).set({ name: parsed.data.name }).where(eq(friendCircles.id, circleId));
+    }
+    if (parsed.data.memberIds !== undefined) {
+      await db.delete(friendCircleMembers).where(eq(friendCircleMembers.circleId, circleId));
+      const uniqueMembers = [...new Set(parsed.data.memberIds)].filter((id) => id !== session.userId);
+      if (uniqueMembers.length > 0) {
+        await db.insert(friendCircleMembers).values(
+          uniqueMembers.map((memberUserId) => ({ circleId, memberUserId })),
+        );
+      }
+    }
+
+    const circles = await hydrateCircles(session.userId);
+    return c.json({ circle: circles.find((cir) => cir.id === circleId) });
+  });
+
+  app.delete("/api/v1/circles/:id", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to delete circles." }, 401);
+    const circleId = c.req.param("id");
+    await db
+      .delete(friendCircles)
+      .where(and(eq(friendCircles.id, circleId), eq(friendCircles.ownerId, session.userId)));
+    return c.body(null, 204);
+  });
+
+  // --- Media Uploads ---
+  app.post("/api/v1/uploads/cover", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to upload cover art." }, 401);
+
+    const body = await c.req.parseBody();
+    const file = body.file;
+    if (!(file instanceof File)) {
+      return c.json({ error: "Select a JPEG, PNG, or WebP image file." }, 400);
+    }
+    try {
+      const { filename } = await storage.saveCover(file);
+      return c.json({ url: `${publicApiUrl.replace(/\/+$/, "")}/uploads/${filename}` }, 201);
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : "Upload failed." }, 400);
+    }
+  });
+
+  app.get("/uploads/:filename", async (c) => {
+    const result = await storage.readCover(c.req.param("filename"));
+    if (!result) return c.json({ error: "File not found." }, 404);
+    return new Response(new Uint8Array(result.buffer), {
+      status: 200,
+      headers: {
+        "Content-Type": result.contentType,
+        "Cache-Control": "public, max-age=31536000, immutable",
+      },
+    });
+  });
+
+  return app;
+}
