@@ -1,0 +1,193 @@
+import * as React from "react";
+import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { festitaColors, festitaRadii } from "@festita/design-tokens";
+import { mobileApi, useMobileAuth } from "@/lib/auth";
+import { Button } from "@/components/ui/button";
+import { Badge, Input, TicketCard, TicketDivider } from "@/components/ui/card";
+import { FestitaWordmark } from "@/components/ui/FestitaMark";
+
+const C = festitaColors.light;
+
+export default function ProfileScreen() {
+  const { user, login, register, logout } = useMobileAuth();
+  const queryClient = useQueryClient();
+
+  const [mode, setMode] = React.useState<"signin" | "register">("signin");
+  const [email, setEmail] = React.useState("");
+  const [password, setPassword] = React.useState("");
+  const [displayName, setDisplayName] = React.useState("");
+  const [circleName, setCircleName] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+
+  const friendsQuery = useQuery({
+    queryKey: ["mobile-friends", user?.id],
+    queryFn: () => mobileApi.listFriends(),
+    enabled: Boolean(user),
+  });
+
+  const circlesQuery = useQuery({
+    queryKey: ["mobile-circles", user?.id],
+    queryFn: () => mobileApi.listCircles(),
+    enabled: Boolean(user),
+  });
+
+  const handleAuth = async () => {
+    setBusy(true);
+    try {
+      if (mode === "signin") {
+        await login({ email: email.trim(), password });
+      } else {
+        await register({ email: email.trim(), password, displayName: displayName.trim() });
+      }
+    } catch (err) {
+      Alert.alert("Auth error", err instanceof Error ? err.message : "Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDemo = async () => {
+    setBusy(true);
+    try {
+      await login({ email: "marina@festita.com", password: "festita1234" });
+    } catch (err) {
+      Alert.alert("Couldn't connect", err instanceof Error ? err.message : "Make sure API is running.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateCircle = async () => {
+    if (!circleName.trim()) return;
+    try {
+      const friendIds = (friendsQuery.data?.friends ?? [])
+        .filter((f) => f.status === "accepted")
+        .map((f) => f.friend.id);
+      await mobileApi.createCircle({ name: circleName.trim(), memberIds: friendIds });
+      setCircleName("");
+      await queryClient.invalidateQueries({ queryKey: ["mobile-circles"] });
+    } catch (err) {
+      Alert.alert("Couldn't create circle", err instanceof Error ? err.message : "Try again.");
+    }
+  };
+
+  if (!user) {
+    return (
+      <SafeAreaView style={styles.screen} edges={["top"]}>
+        <ScrollView contentContainerStyle={styles.content}>
+          <FestitaWordmark />
+          <TicketCard style={{ gap: 10 }}>
+            <Text style={styles.heading}>
+              {mode === "signin" ? "Sign in to Festita" : "Create your account"}
+            </Text>
+            {mode === "register" && (
+              <Input placeholder="Display name" value={displayName} onChangeText={setDisplayName} />
+            )}
+            <Input
+              autoCapitalize="none"
+              keyboardType="email-address"
+              placeholder="Email"
+              value={email}
+              onChangeText={setEmail}
+            />
+            <Input
+              secureTextEntry
+              placeholder="Password"
+              value={password}
+              onChangeText={setPassword}
+            />
+            <Button
+              label={mode === "signin" ? "Sign in" : "Create account"}
+              disabled={busy}
+              onPress={() => void handleAuth()}
+            />
+            <Button
+              label={mode === "signin" ? "Need an account? Sign up" : "Already have an account? Sign in"}
+              variant="secondary"
+              compact
+              onPress={() => setMode((m) => (m === "signin" ? "register" : "signin"))}
+            />
+            <TicketDivider />
+            <Button
+              label="Try demo account (marina@festita.com)"
+              variant="outline"
+              disabled={busy}
+              onPress={() => void handleDemo()}
+            />
+          </TicketCard>
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
+  const accepted = (friendsQuery.data?.friends ?? []).filter((f) => f.status === "accepted");
+  const circles = circlesQuery.data?.circles ?? [];
+
+  return (
+    <SafeAreaView style={styles.screen} edges={["top"]}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <TicketCard style={{ gap: 6 }}>
+          <Text style={styles.heading}>{user.displayName}</Text>
+          <Text style={styles.sub}>
+            @{user.handle} {user.homeCity ? `— ${user.homeCity}` : ""}
+          </Text>
+          {user.bio && <Text style={styles.bio}>{user.bio}</Text>}
+          <View style={{ marginTop: 10 }}>
+            <Button label="Sign out" variant="outline" compact onPress={() => void logout()} />
+          </View>
+        </TicketCard>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Friend circles ({circles.length})</Text>
+          {circles.map((c) => (
+            <View key={c.id} style={styles.box}>
+              <Text style={styles.boxTitle}>{c.name}</Text>
+              <Text style={styles.sub}>
+                {c.members.map((m) => m.displayName).join(", ") || "No members yet"}
+              </Text>
+            </View>
+          ))}
+          <View style={{ gap: 8 }}>
+            <Input
+              placeholder="New circle name (e.g. Friday Crew)"
+              value={circleName}
+              onChangeText={setCircleName}
+            />
+            <Button label="Save friend circle" variant="going" compact onPress={() => void handleCreateCircle()} />
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Friends ({accepted.length})</Text>
+          <View style={styles.wrapRow}>
+            {accepted.map((f) => (
+              <Badge key={f.id} label={f.friend.displayName} />
+            ))}
+          </View>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: C.canvas },
+  content: { padding: 16, gap: 16, paddingBottom: 40 },
+  heading: { fontSize: 22, fontWeight: "800", color: C.ink },
+  sub: { fontSize: 13, color: C.graphite },
+  bio: { fontSize: 14, color: C.ink, marginTop: 4 },
+  section: { gap: 10 },
+  sectionTitle: { fontSize: 17, fontWeight: "800", color: C.ink },
+  box: {
+    backgroundColor: C.surface,
+    borderRadius: festitaRadii.poster,
+    borderWidth: 1,
+    borderColor: C.hairline,
+    padding: 12,
+    gap: 4,
+  },
+  boxTitle: { fontSize: 14, fontWeight: "700", color: C.ink },
+  wrapRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+});

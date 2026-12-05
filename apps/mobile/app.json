@@ -1,0 +1,55 @@
+{
+  "expo": {
+    "name": "Festita",
+    "slug": "festita",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "festita",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.festita.app",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Festita uses your location to show events happening nearby on the map.",
+        "NSCalendarsUsageDescription": "Festita adds events you RSVP to directly into your calendar.",
+        "NSCalendarsFullAccessUsageDescription": "Festita adds events you RSVP to directly into your calendar."
+      }
+    },
+    "android": {
+      "package": "com.festita.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#E84225"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "READ_CALENDAR",
+        "WRITE_CALENDAR"
+      ]
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Festita shows events happening near you on the map."
+        }
+      ],
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Festita saves your events directly to your device calendar."
+        }
+      ],
+      "@maplibre/maplibre-react-native"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
