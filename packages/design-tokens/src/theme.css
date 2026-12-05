@@ -1,0 +1,74 @@
+/* Festita Brand Theme — deeply customized shadcn/ui token layer */
+:root {
+  --background: #f5f6f8;
+  --foreground: #12141a;
+  --card: #ffffff;
+  --card-foreground: #12141a;
+  --popover: #ffffff;
+  --popover-foreground: #12141a;
+  --primary: #e84225;
+  --primary-foreground: #ffffff;
+  --secondary: #eceff3;
+  --secondary-foreground: #12141a;
+  --muted: #eceff3;
+  --muted-foreground: #525c6c;
+  --accent: #f5b301;
+  --accent-foreground: #12141a;
+  --going: #0d8a6a;
+  --going-foreground: #ffffff;
+  --going-tint: #e3f6f0;
+  --fiesta-tint: #fdece8;
+  --fiesta-deep: #a6250e;
+  --marigold-tint: #fef6db;
+  --marigold-ink: #5c4200;
+  --destructive: #c92a2a;
+  --destructive-foreground: #ffffff;
+  --border: #dce1e8;
+  --border-strong: #12141a;
+  --input: #dce1e8;
+  --ring: #e84225;
+
+  --radius-control: 6px;
+  --radius-poster: 10px;
+  --radius-ticket: 16px;
+  --radius: 10px;
+
+  --shadow-press: 2px 2px 0px #12141a;
+  --shadow-press-lg: 4px 4px 0px #12141a;
+
+  --font-display: "Bricolage Grotesque", system-ui, -apple-system, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+}
+
+.dark {
+  --background: #0e1117;
+  --foreground: #f5f6f8;
+  --card: #161b24;
+  --card-foreground: #f5f6f8;
+  --popover: #161b24;
+  --popover-foreground: #f5f6f8;
+  --primary: #ff5c3d;
+  --primary-foreground: #12141a;
+  --secondary: #1f2633;
+  --secondary-foreground: #f5f6f8;
+  --muted: #1f2633;
+  --muted-foreground: #94a0b4;
+  --accent: #ffca2c;
+  --accent-foreground: #12141a;
+  --going: #22c49a;
+  --going-foreground: #0e1117;
+  --going-tint: #102e27;
+  --fiesta-tint: #351b18;
+  --fiesta-deep: #ffb4a6;
+  --marigold-tint: #332910;
+  --marigold-ink: #ffe28a;
+  --destructive: #f04438;
+  --destructive-foreground: #ffffff;
+  --border: #273040;
+  --border-strong: #f5f6f8;
+  --input: #273040;
+  --ring: #ff5c3d;
+
+  --shadow-press: 2px 2px 0px #000000;
+  --shadow-press-lg: 4px 4px 0px #000000;
+}

@@ -1,0 +1,14 @@
+node_modules/
+.turbo/
+dist/
+.output/
+.vinxi/
+.nitro/
+.expo/
+.data/
+uploads/
+*.log
+.env
+.env.local
+.DS_Store
+coverage/
