@@ -36,4 +36,5 @@ max_restarts = 5
 readiness_timeout_secs = 40
 stop_timeout_secs = 10
 stop_signal = "TERM"
+env_file = "apps/mobile/.env.local"
 env = { REACT_NATIVE_PACKAGER_HOSTNAME = "192.168.15.105", EXPO_PUBLIC_API_URL = "http://192.168.15.105:4000" }
