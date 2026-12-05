@@ -1,3 +1,3 @@
-export * from "./tokens.js";
-export * from "./presets.js";
-export * from "./logo.js";
+export * from "./tokens";
+export * from "./presets";
+export * from "./logo";
