@@ -1,0 +1,31 @@
+{
+  "name": "@festita/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc --noEmit",
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "seed": "tsx src/db/seed.ts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@festita/shared": "workspace:*",
+    "@hono/node-server": "^2.1.11",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.23",
+    "jose": "^6.3.0",
+    "postgres": "^4.2.0",
+    "tsx": "^4.23.15",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "drizzle-kit": "^0.31.11",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  }
+}
