@@ -5,12 +5,14 @@ const REFRESH_KEY = "festita_refresh_token";
 
 export function getPublicApiUrl(): string {
   if (typeof window !== "undefined") {
-    return (import.meta.env.VITE_PUBLIC_API_URL as string | undefined) || "http://localhost:4000";
+    const configured = import.meta.env.VITE_PUBLIC_API_URL as string | undefined;
+    if (configured && configured.trim().length > 0) return configured;
+    return `${window.location.protocol}//${window.location.hostname}:4000`;
   }
   return (
     process.env.API_INTERNAL_URL ||
     process.env.VITE_PUBLIC_API_URL ||
-    "http://localhost:4000"
+    "http://127.0.0.1:4000"
   );
 }
 

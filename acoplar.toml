@@ -1,0 +1,39 @@
+app = "festita"
+
+[services.api]
+command = "pnpm --filter @festita/api dev"
+port = 4000
+health_url = "http://127.0.0.1:4000/health"
+mode = "dev"
+auto_restart = true
+max_restarts = 5
+readiness_timeout_secs = 25
+stop_timeout_secs = 10
+stop_signal = "TERM"
+env = { PORT = "4000", PUBLIC_API_URL = "http://192.168.15.105:4000", PUBLIC_WEB_URL = "http://192.168.15.105:3000" }
+
+[services.web]
+command = "pnpm --filter @festita/web dev"
+port = 3000
+health_url = "http://127.0.0.1:3000/"
+depends_on = ["api"]
+mode = "dev"
+auto_restart = true
+max_restarts = 5
+readiness_timeout_secs = 30
+stop_timeout_secs = 10
+stop_signal = "TERM"
+env = { PORT = "3000", API_INTERNAL_URL = "http://127.0.0.1:4000" }
+
+[services.mobile]
+command = "pnpm --filter @festita/mobile exec expo start --lan --port 8081"
+port = 8081
+health_url = "http://127.0.0.1:8081/status"
+depends_on = ["api"]
+mode = "dev"
+auto_restart = true
+max_restarts = 5
+readiness_timeout_secs = 40
+stop_timeout_secs = 10
+stop_signal = "TERM"
+env = { REACT_NATIVE_PACKAGER_HOSTNAME = "192.168.15.105", EXPO_PUBLIC_API_URL = "http://192.168.15.105:4000" }

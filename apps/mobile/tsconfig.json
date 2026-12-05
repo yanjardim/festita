@@ -5,8 +5,18 @@
     "noEmit": true,
     "moduleResolution": "Bundler",
     "paths": {
-      "@/*": ["./*"]
+      "@/*": [
+        "./*"
+      ]
     }
   },
-  "include": ["app", "components", "lib", "tests", "nativewind-env.d.ts"]
+  "include": [
+    "app",
+    "components",
+    "lib",
+    "tests",
+    "nativewind-env.d.ts",
+    ".expo/types/**/*.ts",
+    "expo-env.d.ts"
+  ]
 }

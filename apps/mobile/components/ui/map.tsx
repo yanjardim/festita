@@ -6,6 +6,7 @@
  */
 import * as React from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import Constants, { ExecutionEnvironment } from "expo-constants";
 import { MapPin } from "lucide-react-native";
 import { festitaColors, festitaMapStyles, festitaRadii } from "@festita/design-tokens";
 import type { EventCardDto } from "@festita/shared";
@@ -23,6 +24,9 @@ export interface FestitaNativeMapProps {
 type MapLibreModule = typeof import("@maplibre/maplibre-react-native");
 
 function tryLoadMapLibre(): MapLibreModule | null {
+  if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) {
+    return null;
+  }
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const mod = require("@maplibre/maplibre-react-native") as MapLibreModule;
