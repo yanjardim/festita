@@ -89,176 +89,205 @@ function ExplorePage() {
   };
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6">
-      {/* Compact Cultural Header + Filter Ribbon */}
-      <div className="flex flex-col gap-4 border-b border-[var(--border)] pb-5">
-        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-          <div>
-            <h1 className="font-display text-3xl font-extrabold tracking-tight text-[var(--foreground)] sm:text-4xl">
-              Real plans, off the group chat.
-            </h1>
-            <p className="mt-1 text-sm text-[var(--muted-foreground)] sm:text-base">
-              See what friends and neighbors are hosting nearby, RSVP in two taps, and keep your calendar synced.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 lg:hidden">
-            <Button
-              size="sm"
-              variant={mobileMode === "list" ? "ink" : "outline"}
-              onClick={() => setMobileMode("list")}
-            >
-              <List className="h-4 w-4" />
-              List ({events.length})
-            </Button>
-            <Button
-              size="sm"
-              variant={mobileMode === "map" ? "ink" : "outline"}
-              onClick={() => setMobileMode("map")}
-            >
-              <MapIcon className="h-4 w-4" />
-              Map
-            </Button>
-          </div>
-        </div>
-
-        {/* Search + Time Filters */}
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <div className="relative w-full md:max-w-sm">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted-foreground)]" />
-            <Input
-              placeholder="Search neighborhood, vinyl, run, dinner..."
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              className="pl-9"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            {TIME_CHIPS.map((chip) => {
-              const active = timeFilter === chip.value;
-              return (
-                <button
-                  key={chip.value}
-                  type="button"
-                  onClick={() => setTimeFilter(chip.value)}
-                  className={cn(
-                    "rounded-[var(--radius-control)] px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
-                    active
-                      ? "border-[1.5px] border-[var(--border-strong)] bg-[var(--accent)] text-[var(--accent-foreground)]"
-                      : "border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)]",
-                  )}
-                >
-                  {chip.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Category Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-          <button
-            type="button"
-            onClick={() => setCategory(undefined)}
-            className={cn(
-              "shrink-0 rounded-[var(--radius-control)] px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
-              !category
-                ? "bg-[var(--foreground)] text-[var(--background)]"
-                : "bg-[var(--secondary)] text-[var(--foreground)] hover:bg-[var(--border)]/60",
-            )}
-          >
-            Everything
-          </button>
-          {EVENT_CATEGORIES.map((cat) => {
-            const active = category === cat;
-            return (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setCategory(active ? undefined : cat)}
-                className={cn(
-                  "shrink-0 rounded-[var(--radius-control)] px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
-                  active
-                    ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
-                    : "bg-[var(--secondary)] text-[var(--foreground)] hover:bg-[var(--border)]/60",
-                )}
-              >
-                {EVENT_CATEGORY_LABELS[cat]}
-              </button>
-            );
-          })}
-          {hasCustomFilters && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-[var(--radius-control)] px-2.5 py-1.5 text-xs font-semibold text-[var(--primary)] hover:bg-[var(--fiesta-tint)] cursor-pointer"
-            >
-              <X className="h-3.5 w-3.5" />
-              Reset filters
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Asymmetric Split Stage: 58% Scrollable Feed + 42% Sticky mapcn Map */}
-      <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <section
-          className={cn(
-            "space-y-4 lg:col-span-7",
-            mobileMode === "map" ? "hidden lg:block" : "block",
-          )}
-        >
-          <div className="flex items-center justify-between">
-            <p className="tabular-nums text-sm font-semibold text-[var(--muted-foreground)]">
-              {isFetching ? "Updating plans..." : `${events.length} plans on the board`}
-            </p>
-            {bounds && (
-              <button
-                type="button"
-                onClick={() => setBounds(null)}
-                className="text-xs font-semibold text-[var(--primary)] hover:underline cursor-pointer"
-              >
-                Show full city
-              </button>
-            )}
-          </div>
-
-          {events.length === 0 ? (
-            <div className="rounded-[var(--radius-ticket)] border-[1.5px] border-dashed border-[var(--border-strong)] bg-[var(--card)] p-10 text-center">
-              <h2 className="font-display text-xl font-bold text-[var(--foreground)]">
-                Quiet around here right now.
-              </h2>
-              <p className="mx-auto mt-1.5 max-w-md text-sm text-[var(--muted-foreground)]">
-                Zoom out on the map, clear your filters, or kick off the first plan in this neighborhood.
+    <div>
+      {/* Signature Selo & Velvet Nocturnal Pine-Teal Hospitality Stage */}
+      <section className="festita-stage border-b border-white/10">
+        <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:py-10">
+          <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
+            <div className="lg:col-span-5">
+              <h1 className="font-display text-4xl font-extrabold leading-[1.05] tracking-tight text-[var(--stage-foreground)] sm:text-5xl">
+                Real plans, off the group chat.
+              </h1>
+              <p className="mt-3 max-w-md text-sm leading-relaxed text-[var(--stage-muted)] sm:text-base">
+                Discover house parties, rooftop sets, and neighborhood dinners nearby. RSVP in two taps and keep your calendar synced.
               </p>
-              <div className="mt-5 flex flex-wrap justify-center gap-2">
-                {hasCustomFilters && (
-                  <Button variant="outline" onClick={clearFilters}>
-                    Reset filters
-                  </Button>
-                )}
-                <Button asChild>
+
+              <div className="mt-6 flex flex-wrap items-center gap-3">
+                <Button asChild size="lg">
                   <Link to="/create">
                     <Plus className="h-4 w-4" />
-                    Host a Festita
+                    Host an event
                   </Link>
                 </Button>
+                <span className="tabular-nums text-xs font-semibold text-[var(--stage-muted)]">
+                  {isFetching ? "Refreshing lineup..." : `${events.length} upcoming gatherings`}
+                </span>
               </div>
             </div>
-          ) : (
-            <>
-              {featured && (
+
+            <div className="lg:col-span-7">
+              {featured ? (
                 <EventCard
                   event={featured}
                   featured
+                  onDarkStage
                   isHighlighted={hoveredId === featured.id || selectedEvent?.id === featured.id}
                   onHover={setHoveredId}
                 />
+              ) : (
+                <div className="rounded-[22px] border border-white/15 bg-white/6 p-8 text-center">
+                  <p className="font-display text-xl font-bold text-white">
+                    Be the first to host tonight.
+                  </p>
+                  <p className="mt-1 text-sm text-[var(--stage-muted)]">
+                    Launch an invite link in under a minute and share it anywhere.
+                  </p>
+                </div>
               )}
+            </div>
+          </div>
+        </div>
+      </section>
 
-              <div className="grid grid-cols-1 gap-3">
-                {rest.map((evt) => (
+      {/* Airy Porcelain Linen Discovery Canvas */}
+      <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
+        {/* Search + Filter Ribbon */}
+        <div className="flex flex-col gap-3.5 border-b border-[var(--border)] pb-5">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <div className="relative w-full md:max-w-sm">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted-foreground)]" />
+              <Input
+                placeholder="Search neighborhood, vinyl, run, dinner..."
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+                className="pl-10"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {TIME_CHIPS.map((chip) => {
+                const active = timeFilter === chip.value;
+                return (
+                  <button
+                    key={chip.value}
+                    type="button"
+                    onClick={() => setTimeFilter(chip.value)}
+                    className={cn(
+                      "rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer",
+                      active
+                        ? "bg-[var(--accent)] text-[var(--accent-foreground)] shadow-xs"
+                        : "border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)]",
+                    )}
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
+
+              <div className="ml-auto flex items-center gap-1.5 lg:hidden">
+                <Button
+                  size="sm"
+                  variant={mobileMode === "list" ? "ink" : "outline"}
+                  onClick={() => setMobileMode("list")}
+                >
+                  <List className="h-3.5 w-3.5" />
+                  List
+                </Button>
+                <Button
+                  size="sm"
+                  variant={mobileMode === "map" ? "ink" : "outline"}
+                  onClick={() => setMobileMode("map")}
+                >
+                  <MapIcon className="h-3.5 w-3.5" />
+                  Map
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          {/* Category Pills */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            <button
+              type="button"
+              onClick={() => setCategory(undefined)}
+              className={cn(
+                "shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
+                !category
+                  ? "bg-[var(--stage)] text-[var(--stage-foreground)]"
+                  : "bg-[var(--secondary)] text-[var(--foreground)] hover:bg-[var(--border)]/70",
+              )}
+            >
+              Everything
+            </button>
+            {EVENT_CATEGORIES.map((cat) => {
+              const active = category === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setCategory(active ? undefined : cat)}
+                  className={cn(
+                    "shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
+                    active
+                      ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+                      : "bg-[var(--secondary)] text-[var(--foreground)] hover:bg-[var(--border)]/70",
+                  )}
+                >
+                  {EVENT_CATEGORY_LABELS[cat]}
+                </button>
+              );
+            })}
+            {hasCustomFilters && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold text-[var(--primary)] hover:bg-[var(--fiesta-tint)] cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+                Reset
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Asymmetric Split Stage: Curated Feed + Sticky mapcn City Map */}
+        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <section
+            className={cn(
+              "space-y-4 lg:col-span-7",
+              mobileMode === "map" ? "hidden lg:block" : "block",
+            )}
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-xl font-bold text-[var(--foreground)]">
+                Curated this week
+              </h2>
+              {bounds && (
+                <button
+                  type="button"
+                  onClick={() => setBounds(null)}
+                  className="text-xs font-semibold text-[var(--primary)] hover:underline cursor-pointer"
+                >
+                  Show full city
+                </button>
+              )}
+            </div>
+
+            {events.length === 0 ? (
+              <div className="rounded-[var(--radius-ticket)] border border-dashed border-[var(--border-strong)] bg-[var(--card)] p-10 text-center">
+                <h3 className="font-display text-xl font-bold text-[var(--foreground)]">
+                  Quiet around here right now.
+                </h3>
+                <p className="mx-auto mt-1.5 max-w-md text-sm text-[var(--muted-foreground)]">
+                  Zoom out on the map, clear your filters, or kick off the first plan in this neighborhood.
+                </p>
+                <div className="mt-5 flex flex-wrap justify-center gap-2">
+                  {hasCustomFilters && (
+                    <Button variant="outline" onClick={clearFilters}>
+                      Reset filters
+                    </Button>
+                  )}
+                  <Button asChild>
+                    <Link to="/create">
+                      <Plus className="h-4 w-4" />
+                      Host a Festita
+                    </Link>
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3.5">
+                {(rest.length > 0 ? rest : featured ? [featured] : []).map((evt) => (
                   <EventCard
                     key={evt.id}
                     event={evt}
@@ -267,30 +296,30 @@ function ExplorePage() {
                   />
                 ))}
               </div>
-            </>
-          )}
-        </section>
+            )}
+          </section>
 
-        <aside
-          className={cn(
-            "lg:col-span-5",
-            mobileMode === "list" ? "hidden lg:block" : "block",
-          )}
-        >
-          <div className="sticky top-20 h-[72vh] min-h-[480px] lg:h-[calc(100vh-6.5rem)]">
-            <DiscoveryMap
-              events={events}
-              hoveredEventId={hoveredId}
-              selectedEvent={selectedEvent}
-              onSelectEvent={setSelectedEvent}
-              onSearchArea={(b) => setBounds(b)}
-              onLocateUser={(coords) => {
-                setBounds(null);
-                setUserCoords(coords);
-              }}
-            />
-          </div>
-        </aside>
+          <aside
+            className={cn(
+              "lg:col-span-5",
+              mobileMode === "list" ? "hidden lg:block" : "block",
+            )}
+          >
+            <div className="sticky top-20 h-[70vh] min-h-[480px] lg:h-[calc(100vh-6.5rem)]">
+              <DiscoveryMap
+                events={events}
+                hoveredEventId={hoveredId}
+                selectedEvent={selectedEvent}
+                onSelectEvent={setSelectedEvent}
+                onSearchArea={(b) => setBounds(b)}
+                onLocateUser={(coords) => {
+                  setBounds(null);
+                  setUserCoords(coords);
+                }}
+              />
+            </div>
+          </aside>
+        </div>
       </div>
     </div>
   );

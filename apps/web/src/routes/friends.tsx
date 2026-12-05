@@ -161,7 +161,7 @@ function FriendsPage() {
           </Card>
 
           {incoming.length > 0 && (
-            <Card className="border-[1.5px] border-[var(--border-strong)] p-4">
+            <Card className="p-4">
               <h2 className="font-display text-base font-bold">Pending requests</h2>
               <div className="mt-3 space-y-2">
                 {incoming.map((req) => (

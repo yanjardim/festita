@@ -89,7 +89,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         {toasts.map((item) => (
           <div
             key={item.id}
-            className={`pointer-events-auto rounded-[var(--radius-control)] border-[1.5px] border-[var(--border-strong)] px-4 py-2.5 text-sm font-semibold shadow-[var(--shadow-press)] ${
+            className={`pointer-events-auto rounded-full border border-[var(--border)] px-4 py-2.5 text-sm font-semibold shadow-[var(--shadow-ticket)] ${
               item.tone === "success"
                 ? "bg-[var(--going)] text-[var(--going-foreground)]"
                 : item.tone === "error"

@@ -1,11 +1,33 @@
-import { FESTITA_MARK_VIEWBOX, FESTITA_PIN_PATH, FESTITA_SPARK_PATH } from "@festita/design-tokens";
+import {
+  FESTITA_LOGO_ARCH_PATH,
+  FESTITA_LOGO_COLORS,
+  FESTITA_LOGO_CROSS_LEFT_PATH,
+  FESTITA_LOGO_CROSS_RIGHT_PATH,
+  FESTITA_LOGO_SPARK_PATH,
+  FESTITA_LOGO_STEM_PATH,
+  FESTITA_MARK_VIEWBOX,
+} from "@festita/design-tokens";
 import { cn } from "@/lib/utils";
 
-export function FestitaPinMark({ className = "h-7 w-6" }: { className?: string }) {
+export function FestitaPinMark({
+  className = "h-8 w-8",
+  monoColor,
+  showSpark = true,
+}: {
+  className?: string;
+  monoColor?: string;
+  showSpark?: boolean;
+}) {
+  const mainFill = monoColor ?? FESTITA_LOGO_COLORS.hibiscus;
+  const crossFill = monoColor ?? FESTITA_LOGO_COLORS.marigold;
+
   return (
     <svg viewBox={FESTITA_MARK_VIEWBOX} fill="none" className={className} aria-hidden="true">
-      <path d={FESTITA_PIN_PATH} fill="var(--primary)" stroke="var(--border-strong)" strokeWidth="2" />
-      <path d={FESTITA_SPARK_PATH} fill="var(--accent)" />
+      <path d={FESTITA_LOGO_ARCH_PATH} fill={mainFill} />
+      <path d={FESTITA_LOGO_STEM_PATH} fill={mainFill} />
+      <path d={FESTITA_LOGO_CROSS_LEFT_PATH} fill={crossFill} />
+      <path d={FESTITA_LOGO_CROSS_RIGHT_PATH} fill={crossFill} />
+      {showSpark && <path d={FESTITA_LOGO_SPARK_PATH} fill={crossFill} />}
     </svg>
   );
 }
@@ -13,17 +35,22 @@ export function FestitaPinMark({ className = "h-7 w-6" }: { className?: string }
 export function FestitaLogo({
   className,
   showWordmark = true,
+  onDark = false,
 }: {
   className?: string;
   showWordmark?: boolean;
+  onDark?: boolean;
 }) {
   return (
     <span className={cn("inline-flex items-center gap-2 select-none", className)}>
-      <FestitaPinMark className="h-7 w-6 shrink-0" />
+      <FestitaPinMark className="h-8 w-8 shrink-0" />
       {showWordmark && (
         <span
-          className="font-display text-[22px] font-extrabold leading-none text-[var(--foreground)]"
-          style={{ letterSpacing: "-0.04em" }}
+          className={cn(
+            "font-sans text-[23px] font-extrabold leading-none",
+            onDark ? "text-[var(--stage-foreground)]" : "text-[var(--foreground)]",
+          )}
+          style={{ letterSpacing: "-0.045em" }}
         >
           festita
         </span>

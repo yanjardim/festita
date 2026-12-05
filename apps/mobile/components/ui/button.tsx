@@ -28,7 +28,7 @@ export function Button({
       : variant === "going"
         ? C.verdigris
         : variant === "ink"
-          ? C.ink
+          ? C.stage
           : variant === "destructive"
             ? C.crimson
             : variant === "secondary"
@@ -38,7 +38,12 @@ export function Button({
   const fg =
     variant === "outline" || variant === "secondary" ? C.ink : "#FFFFFF";
 
-  const strongBorder = variant !== "secondary";
+  const borderColor =
+    variant === "outline"
+      ? C.hairline
+      : variant === "secondary"
+        ? C.hairline
+        : "transparent";
 
   return (
     <Pressable
@@ -48,8 +53,8 @@ export function Button({
         compact ? styles.compact : styles.regular,
         {
           backgroundColor: bg,
-          borderColor: strongBorder ? C.ink : C.hairline,
-          borderWidth: strongBorder ? 1.5 : 1,
+          borderColor,
+          borderWidth: variant === "outline" || variant === "secondary" ? 1 : 0,
           opacity: disabled ? 0.5 : state.pressed ? 0.88 : 1,
         },
         typeof style === "function" ? style(state) : style,
@@ -64,7 +69,7 @@ export function Button({
 
 const styles = StyleSheet.create({
   base: {
-    borderRadius: festitaRadii.control,
+    borderRadius: festitaRadii.pill,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -72,11 +77,11 @@ const styles = StyleSheet.create({
   },
   regular: {
     paddingVertical: 12,
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
   },
   compact: {
     paddingVertical: 8,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
   },
   label: {
     fontSize: 14,

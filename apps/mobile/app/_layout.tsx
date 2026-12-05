@@ -17,11 +17,11 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
         <MobileAuthProvider>
-          <StatusBar style="dark" />
+          <StatusBar style="light" />
           <Stack
             screenOptions={{
-              headerStyle: { backgroundColor: festitaColors.light.canvas },
-              headerTintColor: festitaColors.light.ink,
+              headerStyle: { backgroundColor: festitaColors.light.stage },
+              headerTintColor: festitaColors.light.stageInk,
               headerTitleStyle: { fontWeight: "800" },
               contentStyle: { backgroundColor: festitaColors.light.canvas },
             }}

@@ -112,7 +112,7 @@ function EventDetailPage() {
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
         {/* Left Editorial Column (62%) */}
         <div className="space-y-6 lg:col-span-7 xl:col-span-8">
-          <div className="relative aspect-[16/9] w-full overflow-hidden rounded-[var(--radius-ticket)] border-[1.5px] border-[var(--border-strong)] shadow-[var(--shadow-press)]">
+          <div className="relative aspect-[16/9] w-full overflow-hidden rounded-[var(--radius-ticket)] border border-[var(--border)] shadow-[var(--shadow-ticket)]">
             <EventPosterArt
               coverUrl={event.coverUrl}
               coverPreset={event.coverPreset}
@@ -201,7 +201,7 @@ function EventDetailPage() {
             <div className="h-52 w-full">
               <Map center={[event.longitude, event.latitude]} zoom={event.addressHidden ? 13 : 15}>
                 <MapMarker longitude={event.longitude} latitude={event.latitude}>
-                  <div className="flex h-8 w-8 items-center justify-center rounded-full border-[1.5px] border-[var(--border-strong)] bg-[var(--primary)] text-[var(--primary-foreground)] shadow-[var(--shadow-press)]">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-[var(--primary)] text-[var(--primary-foreground)] shadow-md">
                     <MapPin className="h-4 w-4" />
                   </div>
                 </MapMarker>

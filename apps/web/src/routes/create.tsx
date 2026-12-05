@@ -191,7 +191,7 @@ function CreateEventPage() {
       <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left: Cover Artwork Preview + Presets */}
         <div className="space-y-4 lg:col-span-5">
-          <div className="overflow-hidden rounded-[var(--radius-ticket)] border-[1.5px] border-[var(--border-strong)] shadow-[var(--shadow-press)]">
+          <div className="overflow-hidden rounded-[var(--radius-ticket)] border border-[var(--border)] shadow-[var(--shadow-card)]">
             <div className="aspect-[16/10] w-full">
               <EventPosterArt
                 coverUrl={coverUrl}
@@ -279,7 +279,7 @@ function CreateEventPage() {
               >
                 <PickerCameraSync lat={latitude} lng={longitude} />
                 <MapMarker longitude={longitude} latitude={latitude}>
-                  <div className="flex h-8 w-8 items-center justify-center rounded-full border-[1.5px] border-[var(--border-strong)] bg-[var(--primary)] text-[var(--primary-foreground)] shadow-[var(--shadow-press)]">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-[var(--primary)] text-[var(--primary-foreground)] shadow-md">
                     <MapPin className="h-4 w-4" />
                   </div>
                 </MapMarker>
@@ -336,7 +336,7 @@ function CreateEventPage() {
                     onClick={() => setCategory(cat)}
                     className={`rounded-[var(--radius-control)] px-3 py-1.5 text-xs font-semibold cursor-pointer ${
                       category === cat
-                        ? "border-[1.5px] border-[var(--border-strong)] bg-[var(--primary)] text-[var(--primary-foreground)]"
+                        ? "border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs"
                         : "border border-[var(--border)] bg-[var(--secondary)] text-[var(--foreground)]"
                     }`}
                   >

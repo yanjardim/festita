@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Calendar, Lock, MapPin, Users } from "lucide-react";
+import { Calendar, Lock, MapPin, Sparkles, Users } from "lucide-react";
 import type { EventCardDto } from "@festita/shared";
 import { EVENT_CATEGORY_LABELS } from "@festita/shared";
 import { EventPosterArt } from "./EventPosterArt";
@@ -14,14 +14,30 @@ import {
 export interface EventCardProps {
   event: EventCardDto;
   featured?: boolean;
+  onDarkStage?: boolean;
   isHighlighted?: boolean;
   onHover?: (id: string | null) => void;
 }
 
-export function EventCard({ event, featured = false, isHighlighted = false, onHover }: EventCardProps) {
+function getDateBadgeParts(iso: string): { weekday: string; day: string } {
+  const d = new Date(iso);
+  return {
+    weekday: d.toLocaleDateString("en-US", { weekday: "short" }),
+    day: String(d.getDate()),
+  };
+}
+
+export function EventCard({
+  event,
+  featured = false,
+  onDarkStage = false,
+  isHighlighted = false,
+  onHover,
+}: EventCardProps) {
   const tonight = isHappeningTonight(event.startsAt);
   const spotsLeft =
     event.capacity !== null ? Math.max(0, event.capacity - event.goingCount) : null;
+  const dateParts = getDateBadgeParts(event.startsAt);
 
   if (featured) {
     return (
@@ -31,82 +47,103 @@ export function EventCard({ event, featured = false, isHighlighted = false, onHo
         onMouseEnter={() => onHover?.(event.id)}
         onMouseLeave={() => onHover?.(null)}
         className={cn(
-          "group block overflow-hidden rounded-[var(--radius-ticket)] border-[1.5px] bg-[var(--card)] transition-all",
-          isHighlighted
-            ? "border-[var(--primary)] shadow-[var(--shadow-press-lg)]"
-            : "border-[var(--border-strong)] shadow-[var(--shadow-press)] hover:-translate-y-0.5",
+          "group relative flex flex-col overflow-hidden rounded-[22px] bg-[#FFFDF9] text-[#0B1F1E] shadow-[0_20px_50px_rgba(0,0,0,0.28)] transition-all duration-200 hover:-translate-y-0.5 sm:flex-row",
+          isHighlighted && "ring-2 ring-[var(--primary)]",
         )}
       >
-        <div className="relative aspect-[16/9] w-full overflow-hidden">
+        {/* Left Ticket Poster Panel */}
+        <div className="relative min-h-[190px] flex-1 overflow-hidden sm:min-h-[214px]">
           <EventPosterArt
             coverUrl={event.coverUrl}
             coverPreset={event.coverPreset}
             title={event.title}
-            className="transition-transform duration-300 group-hover:scale-[1.02]"
+            className="transition-transform duration-500 group-hover:scale-[1.03]"
           />
-          <div className="absolute left-3 top-3 flex flex-wrap items-center gap-2">
-            {tonight && <Badge variant="marigold">Tonight</Badge>}
-            <Badge variant="outline" className="bg-[var(--card)]/95">
-              {EVENT_CATEGORY_LABELS[event.category]}
-            </Badge>
-          </div>
-          {event.myRsvpStatus === "going" && (
-            <Badge variant="going" className="absolute right-3 top-3 bg-[var(--going)] text-[var(--going-foreground)]">
-              You're going
-            </Badge>
-          )}
-        </div>
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B1F1E]/85 via-[#0B1F1E]/25 to-transparent" />
 
-        <div className="p-4 sm:p-5">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-[var(--primary)]">
-            <span className="tabular-nums inline-flex items-center gap-1.5">
-              <Calendar className="h-3.5 w-3.5" />
+          {/* Top Badges */}
+          <div className="absolute left-3.5 top-3.5 flex flex-wrap items-center gap-2">
+            <span className="inline-flex h-11 w-11 flex-col items-center justify-center rounded-full bg-[var(--accent)] text-[#0B1F1E] shadow-md">
+              <span className="text-[9px] font-bold leading-none">{dateParts.weekday}</span>
+              <span className="tabular-nums text-sm font-extrabold leading-tight">{dateParts.day}</span>
+            </span>
+            {tonight && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#12B886] px-2.5 py-1 text-xs font-bold text-white shadow-xs">
+                <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                Live tonight
+              </span>
+            )}
+          </div>
+
+          {/* Bottom Poster Copy */}
+          <div className="absolute inset-x-0 bottom-0 p-4 text-white">
+            <p className="tabular-nums text-xs font-semibold text-[#FFE082]">
               {formatEventDateShort(event.startsAt)} at {formatEventTime(event.startsAt)}
-            </span>
-            {event.distanceKm !== null && (
-              <span className="tabular-nums text-[var(--muted-foreground)]">
-                {event.distanceKm.toFixed(1)} km away
+            </p>
+            <h2 className="mt-0.5 line-clamp-2 font-display text-xl font-bold leading-tight text-white sm:text-2xl">
+              {event.title}
+            </h2>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/85">
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-[#FFB800]" />
+                {event.venueName} ({event.neighborhood})
               </span>
-            )}
-          </div>
-
-          <h2 className="mt-1.5 font-display text-xl font-bold leading-snug text-[var(--foreground)] group-hover:text-[var(--primary)]">
-            {event.title}
-          </h2>
-
-          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-[var(--muted-foreground)]">
-            <span className="inline-flex items-center gap-1.5">
-              <MapPin className="h-4 w-4 shrink-0" />
-              {event.venueName} ({event.neighborhood})
-            </span>
-            {event.isApproximateLocation && (
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--foreground)]">
-                <Lock className="h-3 w-3" />
-                Exact address on RSVP
-              </span>
-            )}
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
-            <div className="flex items-center gap-2.5">
-              <span className="tabular-nums inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--foreground)]">
-                <Users className="h-4 w-4 text-[var(--going)]" />
-                {event.goingCount} going
-              </span>
-              {event.friendsGoing.length > 0 && (
-                <Badge variant="marigold" className="text-[11px]">
-                  {event.friendsGoing.length}{" "}
-                  {event.friendsGoing.length === 1 ? "friend" : "friends"} going
-                </Badge>
+              {event.isApproximateLocation && (
+                <span className="inline-flex items-center gap-1 text-white/80">
+                  <Lock className="h-3 w-3" />
+                  Address on RSVP
+                </span>
               )}
             </div>
+          </div>
+        </div>
 
+        {/* Die-cut Perforated VIP Stub (Right on Desktop, Bottom on Mobile) */}
+        <div className="relative flex flex-row items-center justify-between gap-3 border-t border-dashed border-[#D8D1C3] bg-[#FFFDF9] px-4 py-3.5 sm:w-[178px] sm:flex-col sm:justify-between sm:border-l sm:border-t-0 sm:px-4 sm:py-4">
+          {/* Die-cut punch notches */}
+          <span
+            aria-hidden="true"
+            className={cn(
+              "hidden h-5 w-5 rounded-full sm:block sm:absolute sm:-left-2.5 sm:-top-2.5",
+              onDarkStage ? "bg-[#0B1F1E]" : "bg-[var(--background)]",
+            )}
+          />
+          <span
+            aria-hidden="true"
+            className={cn(
+              "hidden h-5 w-5 rounded-full sm:block sm:absolute sm:-left-2.5 sm:-bottom-2.5",
+              onDarkStage ? "bg-[#0B1F1E]" : "bg-[var(--background)]",
+            )}
+          />
+
+          <div className="sm:w-full sm:text-center">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#0B1F1E] px-2.5 py-1 text-[11px] font-bold text-[#F8F6F1]">
+              <Sparkles className="h-3 w-3 text-[#FFB800]" />
+              Featured pass
+            </span>
+            <p className="mt-2 text-xs font-semibold text-[#556461]">
+              {EVENT_CATEGORY_LABELS[event.category]}
+            </p>
+            <p className="tabular-nums mt-0.5 text-sm font-bold text-[#0B1F1E]">
+              {event.goingCount} going
+            </p>
             {spotsLeft !== null && (
-              <span className="tabular-nums text-xs font-semibold text-[var(--muted-foreground)]">
+              <p className="tabular-nums text-[11px] font-medium text-[#556461]">
                 {spotsLeft === 0 ? "Waitlist open" : `${spotsLeft} spots left`}
-              </span>
+              </p>
             )}
           </div>
+
+          <span
+            className={cn(
+              "inline-flex h-9 shrink-0 items-center justify-center rounded-full px-4 text-xs font-bold shadow-xs transition-colors sm:w-full",
+              event.myRsvpStatus === "going"
+                ? "bg-[#12B886] text-white"
+                : "bg-[#F22E5B] text-white group-hover:bg-[#D9214D]",
+            )}
+          >
+            {event.myRsvpStatus === "going" ? "You're going" : "RSVP Going"}
+          </span>
         </div>
       </Link>
     );
@@ -119,70 +156,87 @@ export function EventCard({ event, featured = false, isHighlighted = false, onHo
       onMouseEnter={() => onHover?.(event.id)}
       onMouseLeave={() => onHover?.(null)}
       className={cn(
-        "group flex gap-3.5 rounded-[var(--radius-poster)] border bg-[var(--card)] p-3 transition-colors",
+        "group flex flex-col overflow-hidden rounded-[var(--radius-poster)] border bg-[var(--card)] shadow-[var(--shadow-card)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-press-lg)] sm:flex-row",
         isHighlighted
-          ? "border-[var(--primary)] ring-1 ring-[var(--primary)]"
+          ? "border-[var(--primary)] ring-2 ring-[var(--primary)]/20"
           : "border-[var(--border)] hover:border-[var(--border-strong)]",
       )}
     >
-      <div className="relative h-24 w-28 shrink-0 overflow-hidden rounded-[var(--radius-control)] border border-[var(--border)] sm:h-28 sm:w-36">
+      <div className="relative h-44 w-full shrink-0 overflow-hidden sm:h-auto sm:w-44">
         <EventPosterArt
           coverUrl={event.coverUrl}
           coverPreset={event.coverPreset}
           title={event.title}
+          className="transition-transform duration-300 group-hover:scale-[1.03]"
         />
+        <div className="absolute left-2.5 top-2.5 flex h-10 w-10 flex-col items-center justify-center rounded-full bg-[#FFFDF9]/95 text-[#0B1F1E] shadow-sm backdrop-blur-xs">
+          <span className="text-[9px] font-bold leading-none text-[#556461]">
+            {dateParts.weekday}
+          </span>
+          <span className="tabular-nums text-xs font-extrabold leading-tight">
+            {dateParts.day}
+          </span>
+        </div>
         {tonight && (
-          <span className="absolute left-1.5 top-1.5 rounded bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--accent-foreground)]">
+          <span className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-[#12B886] px-2.5 py-0.5 text-[11px] font-bold text-white shadow-xs">
+            <span className="h-1.5 w-1.5 rounded-full bg-white" />
             Tonight
           </span>
         )}
       </div>
 
-      <div className="flex min-w-0 flex-1 flex-col justify-between">
+      <div className="flex min-w-0 flex-1 flex-col justify-between p-4">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="tabular-nums text-xs font-bold text-[var(--primary)]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="tabular-nums inline-flex items-center gap-1.5 text-xs font-bold text-[var(--primary)]">
+              <Calendar className="h-3.5 w-3.5" />
               {formatEventDateShort(event.startsAt)} at {formatEventTime(event.startsAt)}
             </span>
-            <span className="text-xs text-[var(--muted-foreground)]">
+            <Badge variant="default" className="text-[11px]">
               {EVENT_CATEGORY_LABELS[event.category]}
-            </span>
+            </Badge>
           </div>
 
-          <h3 className="mt-1 line-clamp-2 font-display text-base font-bold leading-snug text-[var(--foreground)] group-hover:text-[var(--primary)] sm:text-lg">
+          <h3 className="mt-1.5 line-clamp-2 font-display text-lg font-bold leading-snug text-[var(--foreground)] group-hover:text-[var(--primary)]">
             {event.title}
           </h3>
 
           <p className="mt-1 flex items-center gap-1.5 truncate text-xs text-[var(--muted-foreground)]">
             <MapPin className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">
-              {event.venueName} — {event.neighborhood}
+              {event.venueName} ({event.neighborhood})
             </span>
           </p>
         </div>
 
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="tabular-nums inline-flex items-center gap-1 text-xs font-semibold text-[var(--foreground)]">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="tabular-nums inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--foreground)]">
               <Users className="h-3.5 w-3.5 text-[var(--going)]" />
               {event.goingCount} going
             </span>
             {event.friendsGoing.length > 0 && (
-              <span className="inline-flex items-center gap-1 rounded bg-[var(--marigold-tint)] px-2 py-0.5 text-[11px] font-semibold text-[var(--marigold-ink)]">
+              <span className="inline-flex items-center rounded-full bg-[var(--marigold-tint)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--marigold-ink)]">
                 {event.friendsGoing.length} {event.friendsGoing.length === 1 ? "friend" : "friends"}
               </span>
             )}
             {event.myRsvpStatus === "going" && (
-              <span className="rounded bg-[var(--going-tint)] px-2 py-0.5 text-[11px] font-semibold text-[var(--going)]">
+              <span className="rounded-full bg-[var(--going-tint)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--going)]">
                 Going
               </span>
             )}
           </div>
-          {event.distanceKm !== null && (
-            <span className="tabular-nums text-xs text-[var(--muted-foreground)]">
-              {event.distanceKm.toFixed(1)} km
+
+          <div className="flex items-center gap-2">
+            {event.distanceKm !== null && (
+              <span className="tabular-nums text-xs text-[var(--muted-foreground)]">
+                {event.distanceKm.toFixed(1)} km
+              </span>
+            )}
+            <span className="inline-flex items-center rounded-full border border-[var(--border)] bg-[var(--secondary)] px-3 py-1 text-xs font-semibold text-[var(--foreground)] transition-colors group-hover:border-[var(--primary)] group-hover:bg-[var(--primary)] group-hover:text-white">
+              RSVP
             </span>
-          )}
+          </div>
         </div>
       </div>
     </Link>

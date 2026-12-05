@@ -14,8 +14,8 @@ export default function TabsLayout() {
         tabBarInactiveTintColor: C.graphite,
         tabBarStyle: {
           backgroundColor: C.surface,
-          borderTopColor: C.ink,
-          borderTopWidth: 1.5,
+          borderTopColor: C.hairline,
+          borderTopWidth: 1,
           height: 64,
           paddingBottom: 8,
           paddingTop: 6,
@@ -29,7 +29,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: "Explore",
+          title: "Discover",
           tabBarIcon: ({ color, size }) => <Compass size={size} color={color} />,
         }}
       />

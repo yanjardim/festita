@@ -34,7 +34,7 @@ export function Badge({
         styles.badge,
         {
           backgroundColor: bg,
-          borderColor: tone === "marigold" ? C.ink : C.hairline,
+          borderColor: tone === "default" ? C.hairline : "transparent",
         },
       ]}
     >
@@ -64,9 +64,9 @@ export function Input({ style, ...props }: TextInputProps) {
 const styles = StyleSheet.create({
   badge: {
     alignSelf: "flex-start",
-    paddingHorizontal: 9,
+    paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: festitaRadii.control,
+    borderRadius: festitaRadii.pill,
     borderWidth: 1,
   },
   badgeText: {
@@ -76,9 +76,14 @@ const styles = StyleSheet.create({
   ticket: {
     backgroundColor: C.surface,
     borderRadius: festitaRadii.ticket,
-    borderWidth: 1.5,
-    borderColor: C.ink,
+    borderWidth: 1,
+    borderColor: C.hairline,
     padding: 16,
+    shadowColor: "#0B1F1E",
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
   },
   divider: {
     borderTopWidth: 1.5,
@@ -88,11 +93,11 @@ const styles = StyleSheet.create({
   },
   input: {
     backgroundColor: C.surface,
-    borderRadius: festitaRadii.poster,
+    borderRadius: festitaRadii.pill,
     borderWidth: 1,
     borderColor: C.hairline,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
     fontSize: 14,
     color: C.ink,
   },

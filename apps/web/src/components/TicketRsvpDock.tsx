@@ -493,7 +493,7 @@ export function TicketRsvpDock({
           </DialogHeader>
           <div className="flex flex-col items-center gap-4">
             {qrDataUrl && (
-              <div className="rounded-[var(--radius-poster)] border-[1.5px] border-[var(--border-strong)] bg-white p-3">
+              <div className="rounded-[var(--radius-poster)] border border-[var(--border)] bg-white p-3 shadow-xs">
                 <img src={qrDataUrl} alt="Event QR code" className="h-48 w-48" />
               </div>
             )}

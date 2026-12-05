@@ -52,7 +52,7 @@ export function DiscoveryMap({
     events.find((e) => e.id === (selectedEvent?.id ?? hoveredEventId)) ?? null;
 
   return (
-    <div className="relative h-full w-full overflow-hidden rounded-[var(--radius-ticket)] border-[1.5px] border-[var(--border-strong)] bg-[var(--secondary)]">
+    <div className="relative h-full w-full overflow-hidden rounded-[var(--radius-ticket)] border border-[var(--border)] bg-[var(--secondary)] shadow-[var(--shadow-card)]">
       <Map
         center={initialCenter}
         zoom={12.4}
@@ -76,28 +76,34 @@ export function DiscoveryMap({
             >
               <div className="relative flex flex-col items-center">
                 {isActive && (
-                  <span className="festita-beacon-ring pointer-events-none absolute -inset-1.5 rounded-full bg-[var(--accent)]" />
+                  <span className="festita-beacon-ring pointer-events-none absolute -inset-1.5 rounded-full bg-[var(--primary)]/45" />
                 )}
                 <div
                   className={cn(
-                    "relative flex items-center gap-1.5 rounded-full border-[1.5px] border-[var(--border-strong)] px-2.5 py-1 text-xs font-bold shadow-[var(--shadow-press)] transition-transform",
+                    "relative flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold shadow-[0_6px_16px_rgba(11,31,30,0.22)] transition-transform",
                     isActive
-                      ? "scale-110 bg-[var(--primary)] text-[var(--primary-foreground)]"
-                      : "bg-[var(--card)] text-[var(--foreground)] hover:scale-105",
+                      ? "scale-110 bg-[var(--primary)] text-white ring-2 ring-white"
+                      : hasFriends
+                        ? "bg-[#0B1F1E] text-[#F8F6F1] ring-2 ring-white/90 hover:scale-105"
+                        : "bg-white text-[#0B1F1E] ring-1 ring-[#0B1F1E]/15 hover:scale-105",
                   )}
                 >
                   <span className="tabular-nums">{formatEventTime(evt.startsAt)}</span>
                   {hasFriends && (
                     <span
                       title={`${evt.friendsGoing.length} friends going`}
-                      className="h-2 w-2 rounded-full bg-[var(--accent)] ring-1 ring-[var(--border-strong)]"
+                      className="h-2 w-2 rounded-full bg-[var(--accent)]"
                     />
                   )}
                 </div>
                 <div
                   className={cn(
-                    "-mt-1 h-2.5 w-2.5 rotate-45 border-b-[1.5px] border-r-[1.5px] border-[var(--border-strong)]",
-                    isActive ? "bg-[var(--primary)]" : "bg-[var(--card)]",
+                    "-mt-1 h-2.5 w-2.5 rotate-45",
+                    isActive
+                      ? "bg-[var(--primary)]"
+                      : hasFriends
+                        ? "bg-[#0B1F1E]"
+                        : "bg-white",
                   )}
                 />
               </div>
@@ -111,19 +117,19 @@ export function DiscoveryMap({
             latitude={selectedEvent.latitude}
             onClose={() => onSelectEvent(null)}
           >
-            <div className="w-[260px]">
+            <div className="w-[268px]">
               <div className="relative h-28 w-full">
                 <EventPosterArt
                   coverUrl={selectedEvent.coverUrl}
                   coverPreset={selectedEvent.coverPreset}
                   title={selectedEvent.title}
                 />
-                <Badge variant="marigold" className="absolute bottom-2 left-2 text-[11px]">
+                <Badge variant="marigold" className="absolute bottom-2 left-2.5 text-[11px]">
                   {EVENT_CATEGORY_LABELS[selectedEvent.category]}
                 </Badge>
               </div>
-              <div className="p-3">
-                <p className="tabular-nums text-xs font-semibold text-[var(--primary)]">
+              <div className="p-3.5">
+                <p className="tabular-nums text-xs font-bold text-[var(--primary)]">
                   {formatEventDateShort(selectedEvent.startsAt)} at {formatEventTime(selectedEvent.startsAt)}
                 </p>
                 <h3 className="mt-0.5 line-clamp-2 font-display text-base font-bold leading-snug text-[var(--foreground)]">
@@ -138,9 +144,9 @@ export function DiscoveryMap({
                     <Users className="h-3.5 w-3.5 text-[var(--going)]" />
                     {selectedEvent.goingCount} going
                   </span>
-                  <Button asChild size="sm" className="h-8 px-3 text-xs">
+                  <Button asChild size="sm" className="h-8 px-3.5 text-xs">
                     <Link to="/e/$slug" params={{ slug: selectedEvent.slug }}>
-                      Open plan
+                      Open pass
                     </Link>
                   </Button>
                 </div>
@@ -161,7 +167,7 @@ export function DiscoveryMap({
               onSearchArea(pendingBounds);
               setMovedByUser(false);
             }}
-            className="rounded-full px-4"
+            className="rounded-full px-4 shadow-lg"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             Search this area

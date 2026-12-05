@@ -19,17 +19,17 @@ export function Header() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   const navItems = [
-    { to: "/", label: "Explore", icon: Compass },
+    { to: "/", label: "Discover", icon: Compass },
     { to: "/calendar", label: "Calendar", icon: CalendarDays },
     { to: "/friends", label: "Friends", icon: Users },
   ] as const;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--background)]/92 backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b border-[var(--stage-border)] bg-[var(--stage)]/95 text-[var(--stage-foreground)] backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6">
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-7">
           <Link to="/" className="focus-visible:outline-none">
-            <FestitaLogo />
+            <FestitaLogo onDark />
           </Link>
 
           <nav className="hidden items-center gap-1 md:flex" aria-label="Primary">
@@ -42,10 +42,10 @@ export function Header() {
                   key={item.to}
                   to={item.to}
                   className={cn(
-                    "inline-flex items-center gap-2 rounded-[var(--radius-control)] px-3 py-2 text-sm font-semibold transition-colors",
+                    "inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-sm font-semibold transition-colors",
                     active
-                      ? "bg-[var(--card)] text-[var(--foreground)] border border-[var(--border-strong)]"
-                      : "text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)]",
+                      ? "bg-white/14 text-[var(--stage-foreground)]"
+                      : "text-[var(--stage-muted)] hover:bg-white/8 hover:text-[var(--stage-foreground)]",
                   )}
                 >
                   <Icon className="h-4 w-4" />
@@ -61,12 +61,12 @@ export function Header() {
             type="button"
             onClick={toggleTheme}
             aria-label="Toggle color theme"
-            className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--muted)] cursor-pointer"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/6 text-[var(--stage-foreground)] transition-colors hover:bg-white/14 cursor-pointer"
           >
             {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
 
-          <Button asChild size="sm" className="h-9 px-3.5">
+          <Button asChild size="sm" className="h-9 rounded-full px-4">
             <Link to="/create">
               <Plus className="h-4 w-4" />
               <span>Create event</span>
@@ -78,9 +78,9 @@ export function Header() {
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className="flex h-9 items-center gap-2 rounded-[var(--radius-control)] border-[1.5px] border-[var(--border-strong)] bg-[var(--card)] px-2.5 text-sm font-semibold text-[var(--foreground)] hover:bg-[var(--muted)] cursor-pointer"
+                  className="flex h-9 items-center gap-2 rounded-full border border-white/18 bg-white/10 px-2.5 text-sm font-semibold text-[var(--stage-foreground)] transition-colors hover:bg-white/16 cursor-pointer"
                 >
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--accent)] text-xs font-bold text-[var(--accent-foreground)]">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--accent)] text-xs font-extrabold text-[var(--accent-foreground)]">
                     {getInitials(user.displayName)}
                   </span>
                   <span className="hidden sm:inline">{user.displayName.split(" ")[0]}</span>
@@ -101,7 +101,7 @@ export function Header() {
                 <DropdownMenuItem asChild>
                   <Link to="/friends" className="w-full">
                     <Users className="h-4 w-4" />
-                    Friends & circles
+                    Friends &amp; circles
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
@@ -112,15 +112,18 @@ export function Header() {
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (
-            <Button asChild variant="outline" size="sm" className="h-9">
-              <Link to="/auth">Sign in</Link>
-            </Button>
+            <Link
+              to="/auth"
+              className="inline-flex h-9 items-center justify-center rounded-full border border-white/20 bg-white/8 px-4 text-xs font-semibold text-[var(--stage-foreground)] transition-colors hover:bg-white/16"
+            >
+              Sign in
+            </Link>
           )}
         </div>
       </div>
 
       {/* Mobile secondary nav bar */}
-      <div className="flex items-center justify-around border-t border-[var(--border)] bg-[var(--card)] px-2 py-1.5 md:hidden">
+      <div className="flex items-center justify-around border-t border-white/10 bg-[var(--stage-elevated)] px-2 py-1.5 md:hidden">
         {navItems.map((item) => {
           const Icon = item.icon;
           const active = item.to === "/" ? pathname === "/" : pathname.startsWith(item.to);
@@ -129,8 +132,10 @@ export function Header() {
               key={item.to}
               to={item.to}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-[var(--radius-control)] px-3 py-1.5 text-xs font-semibold",
-                active ? "bg-[var(--fiesta-tint)] text-[var(--fiesta-deep)]" : "text-[var(--muted-foreground)]",
+                "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors",
+                active
+                  ? "bg-[var(--primary)] text-white"
+                  : "text-[var(--stage-muted)] hover:text-white",
               )}
             >
               <Icon className="h-3.5 w-3.5" />

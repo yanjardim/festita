@@ -4,7 +4,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[var(--radius-control)] text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--background)] disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--background)] disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
   {
     variants: {
       variant: {
@@ -12,19 +12,19 @@ const buttonVariants = cva(
           "festita-press bg-[var(--primary)] text-[var(--primary-foreground)] hover:brightness-95",
         going:
           "festita-press bg-[var(--going)] text-[var(--going-foreground)] hover:brightness-95",
-        ink: "festita-press bg-[var(--foreground)] text-[var(--background)] hover:opacity-95",
+        ink: "bg-[var(--stage)] text-[var(--stage-foreground)] shadow-[var(--shadow-card)] hover:bg-[var(--stage-elevated)]",
         outline:
-          "border-[1.5px] border-[var(--border-strong)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--muted)]",
+          "border border-[var(--border-strong)] bg-[var(--card)] text-[var(--foreground)] shadow-[0_1px_2px_rgba(11,31,30,0.04)] hover:bg-[var(--secondary)]",
         secondary:
-          "border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:bg-[var(--border)]/50",
+          "border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:bg-[var(--border)]/60",
         ghost: "text-[var(--foreground)] hover:bg-[var(--muted)]",
         destructive:
-          "festita-press bg-[var(--destructive)] text-[var(--destructive-foreground)] hover:brightness-95",
+          "bg-[var(--destructive)] text-[var(--destructive-foreground)] shadow-sm hover:brightness-95",
       },
       size: {
-        default: "h-10 px-4 py-2",
-        sm: "h-8 px-3 text-xs",
-        lg: "h-11 px-5 text-[15px]",
+        default: "h-10 px-5 py-2",
+        sm: "h-8 px-3.5 text-xs",
+        lg: "h-11 px-6 text-[15px]",
         icon: "h-9 w-9",
       },
     },

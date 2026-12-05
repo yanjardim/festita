@@ -255,7 +255,7 @@ export function MapControls({ onLocate, className }: MapControlsProps) {
 
   return (
     <div className={cn("absolute bottom-4 right-4 z-10 flex flex-col gap-1.5", className)}>
-      <div className="flex flex-col overflow-hidden rounded-[var(--radius-control)] border-[1.5px] border-[var(--border-strong)] bg-[var(--card)] shadow-[var(--shadow-press)]">
+      <div className="flex flex-col overflow-hidden rounded-full border border-[var(--border)] bg-[var(--card)]/95 shadow-[var(--shadow-card)] backdrop-blur-xs">
         <button
           type="button"
           aria-label="Zoom in"

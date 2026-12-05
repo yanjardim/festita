@@ -5,8 +5,14 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "scheme": "festita",
+    "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0B1F1E"
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.festita.app",
@@ -19,7 +25,8 @@
     "android": {
       "package": "com.festita.app",
       "adaptiveIcon": {
-        "backgroundColor": "#E84225"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0B1F1E"
       },
       "permissions": [
         "ACCESS_COARSE_LOCATION",
@@ -29,7 +36,8 @@
       ]
     },
     "web": {
-      "bundler": "metro"
+      "bundler": "metro",
+      "favicon": "./assets/favicon.png"
     },
     "plugins": [
       "expo-router",

@@ -23,11 +23,15 @@ export function EventPosterArt({
   }
 
   const preset = getCoverPreset(coverPreset);
+  const gradId = `festita-grad-${preset.id}`;
+  const glowId = `festita-glow-${preset.id}`;
 
   return (
     <div
       className={cn("relative h-full w-full overflow-hidden", className)}
-      style={{ backgroundColor: preset.bg }}
+      style={{
+        background: `linear-gradient(135deg, ${preset.bg} 0%, ${preset.bgEnd} 100%)`,
+      }}
       aria-label={title}
     >
       <svg
@@ -36,57 +40,82 @@ export function EventPosterArt({
         className="h-full w-full"
         aria-hidden="true"
       >
+        <defs>
+          <radialGradient id={gradId} cx="76%" cy="24%" r="65%">
+            <stop offset="0%" stopColor={preset.accent} stopOpacity="0.65" />
+            <stop offset="55%" stopColor={preset.secondary} stopOpacity="0.22" />
+            <stop offset="100%" stopColor={preset.bg} stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id={glowId} cx="20%" cy="82%" r="55%">
+            <stop offset="0%" stopColor={preset.secondary} stopOpacity="0.45" />
+            <stop offset="100%" stopColor={preset.bg} stopOpacity="0" />
+          </radialGradient>
+        </defs>
+
+        <rect width="400" height="240" fill={`url(#${gradId})`} />
+        <rect width="400" height="240" fill={`url(#${glowId})`} />
+
+        {/* Warm festive string-light bokeh & atmospheric hospitality motifs */}
         {preset.pattern === "sunburst" && (
           <>
-            <circle cx="320" cy="48" r="94" fill={preset.accent} />
-            <circle cx="320" cy="48" r="44" fill={preset.secondary} />
-            <path d="M0 190 Q140 130 280 185 T400 170 L400 240 L0 240 Z" fill={preset.secondary} opacity="0.22" />
-            <circle cx="64" cy="182" r="24" fill={preset.accent} opacity="0.85" />
+            <path d="M-10 42 Q200 96 410 34" stroke={preset.accent} strokeOpacity="0.35" strokeWidth="1.5" fill="none" />
+            <circle cx="72" cy="56" r="14" fill={preset.accent} opacity="0.24" />
+            <circle cx="72" cy="56" r="5" fill="#FFF7D6" opacity="0.88" />
+            <circle cx="195" cy="68" r="18" fill={preset.accent} opacity="0.22" />
+            <circle cx="195" cy="68" r="6" fill="#FFF7D6" opacity="0.92" />
+            <circle cx="322" cy="52" r="22" fill={preset.accent} opacity="0.26" />
+            <circle cx="322" cy="52" r="7" fill="#FFF7D6" opacity="0.95" />
+            <circle cx="338" cy="182" r="58" fill={preset.secondary} opacity="0.28" />
           </>
         )}
+
         {preset.pattern === "arch" && (
           <>
-            <path d="M40 240 L40 100 A80 80 0 0 1 200 100 L200 240 Z" fill={preset.secondary} opacity="0.22" />
-            <path d="M220 240 L220 120 A70 70 0 0 1 360 120 L360 240 Z" fill={preset.accent} />
-            <circle cx="120" cy="76" r="22" fill={preset.accent} />
+            <path d="M52 240 L52 104 A68 68 0 0 1 188 104 L188 240 Z" fill="#FFFFFF" opacity="0.08" />
+            <path d="M214 240 L214 126 A64 64 0 0 1 342 126 L342 240 Z" fill={preset.secondary} opacity="0.22" />
+            <circle cx="290" cy="58" r="24" fill={preset.accent} opacity="0.35" />
+            <circle cx="290" cy="58" r="9" fill="#FFF7D6" opacity="0.9" />
           </>
         )}
+
         {preset.pattern === "stripes" && (
           <>
-            <rect x="0" y="34" width="400" height="24" fill={preset.accent} opacity="0.88" />
-            <rect x="0" y="76" width="400" height="10" fill={preset.secondary} opacity="0.85" />
-            <circle cx="310" cy="166" r="56" fill={preset.accent} />
-            <circle cx="310" cy="166" r="18" fill={preset.bg} />
+            <circle cx="304" cy="128" r="74" stroke="#FFFFFF" strokeOpacity="0.14" strokeWidth="1.5" fill="none" />
+            <circle cx="304" cy="128" r="54" stroke="#FFFFFF" strokeOpacity="0.18" strokeWidth="1.5" fill="none" />
+            <circle cx="304" cy="128" r="34" fill={preset.accent} opacity="0.82" />
+            <circle cx="304" cy="128" r="9" fill={preset.bg} />
+            <circle cx="88" cy="68" r="16" fill={preset.secondary} opacity="0.35" />
+            <circle cx="88" cy="68" r="5" fill="#FFF7D6" opacity="0.9" />
           </>
         )}
+
         {preset.pattern === "confetti" && (
           <>
-            <rect x="28" y="28" width="54" height="54" rx="8" fill={preset.accent} transform="rotate(-12 55 55)" />
-            <circle cx="318" cy="74" r="44" fill={preset.secondary} />
-            <polygon points="180,140 230,210 130,210" fill={preset.accent} />
-            <circle cx="290" cy="186" r="18" fill={preset.accent} />
+            <circle cx="84" cy="54" r="24" fill={preset.accent} opacity="0.26" />
+            <circle cx="84" cy="54" r="8" fill="#FFF7D6" opacity="0.92" />
+            <circle cx="212" cy="40" r="18" fill={preset.accent} opacity="0.22" />
+            <circle cx="212" cy="40" r="6" fill="#FFF7D6" opacity="0.88" />
+            <circle cx="328" cy="76" r="28" fill={preset.secondary} opacity="0.32" />
+            <circle cx="328" cy="76" r="9" fill="#FFF7D6" opacity="0.92" />
+            <circle cx="146" cy="176" r="42" fill={preset.accent} opacity="0.16" />
           </>
         )}
+
         {preset.pattern === "grid" && (
           <>
-            <g stroke={preset.ink} strokeOpacity="0.12" strokeWidth="1.5">
-              <line x1="80" y1="0" x2="80" y2="240" />
-              <line x1="160" y1="0" x2="160" y2="240" />
-              <line x1="240" y1="0" x2="240" y2="240" />
-              <line x1="320" y1="0" x2="320" y2="240" />
-              <line x1="0" y1="60" x2="400" y2="60" />
-              <line x1="0" y1="120" x2="400" y2="120" />
-              <line x1="0" y1="180" x2="400" y2="180" />
-            </g>
-            <circle cx="280" cy="120" r="62" fill={preset.accent} />
-            <rect x="44" y="88" width="96" height="96" rx="12" fill={preset.secondary} />
+            <circle cx="116" cy="164" r="62" fill={preset.secondary} opacity="0.22" />
+            <circle cx="292" cy="72" r="44" fill={preset.accent} opacity="0.28" />
+            <circle cx="292" cy="72" r="11" fill="#FFF7D6" opacity="0.92" />
+            <path d="M0 198 Q130 156 260 192 T400 176 L400 240 L0 240 Z" fill="#FFFFFF" opacity="0.06" />
           </>
         )}
+
         {preset.pattern === "wave" && (
           <>
-            <path d="M0 140 Q100 80 200 140 T400 140 L400 240 L0 240 Z" fill={preset.secondary} opacity="0.45" />
-            <path d="M0 182 Q120 132 240 182 T400 176 L400 240 L0 240 Z" fill={preset.accent} />
-            <circle cx="88" cy="68" r="32" fill={preset.accent} />
+            <path d="M0 150 Q110 100 220 148 T400 134 L400 240 L0 240 Z" fill={preset.secondary} opacity="0.25" />
+            <path d="M0 186 Q130 146 250 186 T400 174 L400 240 L0 240 Z" fill={preset.accent} opacity="0.18" />
+            <circle cx="96" cy="64" r="26" fill={preset.accent} opacity="0.3" />
+            <circle cx="96" cy="64" r="8" fill="#FFF7D6" opacity="0.9" />
           </>
         )}
       </svg>

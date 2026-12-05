@@ -33,6 +33,14 @@ const TIME_CHIPS: { value: TimeFilter; label: string }[] = [
   { value: "week", label: "This week" },
 ];
 
+function getDateParts(iso: string) {
+  const d = new Date(iso);
+  return {
+    weekday: d.toLocaleDateString("en-US", { weekday: "short" }),
+    day: String(d.getDate()),
+  };
+}
+
 export default function ExploreScreen() {
   const router = useRouter();
   const [search, setSearch] = React.useState("");
@@ -54,143 +62,196 @@ export default function ExploreScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={["top"]}>
-      <View style={styles.header}>
-        <FestitaWordmark />
-        <Text style={styles.tagline}>Real plans, off the group chat.</Text>
+      {/* Signature Selo & Velvet Nocturnal Pine-Teal Header Stage */}
+      <View style={styles.stageHeader}>
+        <FestitaWordmark onDark />
+        <Text style={styles.stageHeadline}>Real plans, off the group chat.</Text>
       </View>
 
-      <View style={styles.filters}>
-        <Input
-          placeholder="Search neighborhood, music, dinner..."
-          value={search}
-          onChangeText={setSearch}
-        />
+      <View style={styles.body}>
+        <View style={styles.filters}>
+          <Input
+            placeholder="Search neighborhood, music, dinner..."
+            value={search}
+            onChangeText={setSearch}
+          />
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-          {TIME_CHIPS.map((chip) => {
-            const active = time === chip.value;
-            return (
-              <Pressable
-                key={chip.value}
-                onPress={() => setTime(chip.value)}
-                style={[styles.chip, active && styles.chipMarigold]}
-              >
-                <Text style={styles.chipText}>{chip.label}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+            {TIME_CHIPS.map((chip) => {
+              const active = time === chip.value;
+              return (
+                <Pressable
+                  key={chip.value}
+                  onPress={() => setTime(chip.value)}
+                  style={[styles.chip, active && styles.chipMarigold]}
+                >
+                  <Text style={styles.chipText}>{chip.label}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-          <Pressable
-            onPress={() => setCategory(undefined)}
-            style={[styles.chip, !category && styles.chipInk]}
-          >
-            <Text style={[styles.chipText, !category && styles.chipTextLight]}>Everything</Text>
-          </Pressable>
-          {EVENT_CATEGORIES.map((cat) => {
-            const active = category === cat;
-            return (
-              <Pressable
-                key={cat}
-                onPress={() => setCategory(active ? undefined : cat)}
-                style={[styles.chip, active && styles.chipFiesta]}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextLight]}>
-                  {EVENT_CATEGORY_LABELS[cat]}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+            <Pressable
+              onPress={() => setCategory(undefined)}
+              style={[styles.chip, !category && styles.chipStage]}
+            >
+              <Text style={[styles.chipText, !category && styles.chipTextLight]}>Everything</Text>
+            </Pressable>
+            {EVENT_CATEGORIES.map((cat) => {
+              const active = category === cat;
+              return (
+                <Pressable
+                  key={cat}
+                  onPress={() => setCategory(active ? undefined : cat)}
+                  style={[styles.chip, active && styles.chipFiesta]}
+                >
+                  <Text style={[styles.chipText, active && styles.chipTextLight]}>
+                    {EVENT_CATEGORY_LABELS[cat]}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
 
-      <FlatList
-        data={events}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.list}
-        refreshControl={
-          <RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} tintColor={C.fiesta} />
-        }
-        ListEmptyComponent={
-          <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>Quiet around here right now.</Text>
-            <Text style={styles.emptySub}>Try another filter or create the first plan in your area.</Text>
-          </View>
-        }
-        renderItem={({ item }) => (
-          <Pressable
-            onPress={() => router.push({ pathname: "/event/[slug]", params: { slug: item.slug } })}
-            style={styles.card}
-          >
-            <View style={styles.posterWrap}>
-              <EventPosterArt coverUrl={item.coverUrl} coverPreset={item.coverPreset} height={156} />
-              <View style={styles.posterBadge}>
-                <Badge label={EVENT_CATEGORY_LABELS[item.category]} tone="marigold" />
-              </View>
+        <FlatList
+          data={events}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={styles.list}
+          refreshControl={
+            <RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} tintColor={C.fiesta} />
+          }
+          ListEmptyComponent={
+            <View style={styles.empty}>
+              <Text style={styles.emptyTitle}>Quiet around here right now.</Text>
+              <Text style={styles.emptySub}>Try another filter or create the first plan in your area.</Text>
             </View>
-            <View style={styles.cardBody}>
-              <Text style={styles.dateText}>
-                {formatShortDate(item.startsAt)} at {formatTime24(item.startsAt)}
-              </Text>
-              <Text style={styles.title} numberOfLines={2}>
-                {item.title}
-              </Text>
-              <View style={styles.metaRow}>
-                <MapPin size={14} color={C.graphite} />
-                <Text style={styles.metaText} numberOfLines={1}>
-                  {item.venueName} — {item.neighborhood}
-                </Text>
-              </View>
-              <View style={styles.footerRow}>
-                <View style={styles.metaRow}>
-                  <Users size={14} color={C.verdigris} />
-                  <Text style={styles.goingText}>{item.goingCount} going</Text>
+          }
+          renderItem={({ item }) => {
+            const dp = getDateParts(item.startsAt);
+            return (
+              <Pressable
+                onPress={() => router.push({ pathname: "/event/[slug]", params: { slug: item.slug } })}
+                style={styles.card}
+              >
+                <View style={styles.posterWrap}>
+                  <EventPosterArt coverUrl={item.coverUrl} coverPreset={item.coverPreset} height={164} />
+                  <View style={styles.dateSeal}>
+                    <Text style={styles.dateSealDay}>{dp.weekday}</Text>
+                    <Text style={styles.dateSealNum}>{dp.day}</Text>
+                  </View>
+                  <View style={styles.posterBadge}>
+                    <Badge label={EVENT_CATEGORY_LABELS[item.category]} tone="marigold" />
+                  </View>
                 </View>
-                {item.friendsGoing.length > 0 && (
-                  <Badge
-                    label={`${item.friendsGoing.length} ${item.friendsGoing.length === 1 ? "friend" : "friends"}`}
-                    tone="marigold"
-                  />
-                )}
-              </View>
-            </View>
-          </Pressable>
-        )}
-      />
+                <View style={styles.cardBody}>
+                  <Text style={styles.dateText}>
+                    {formatShortDate(item.startsAt)} at {formatTime24(item.startsAt)}
+                  </Text>
+                  <Text style={styles.title} numberOfLines={2}>
+                    {item.title}
+                  </Text>
+                  <View style={styles.metaRow}>
+                    <MapPin size={14} color={C.graphite} />
+                    <Text style={styles.metaText} numberOfLines={1}>
+                      {item.venueName} ({item.neighborhood})
+                    </Text>
+                  </View>
+                  <View style={styles.footerRow}>
+                    <View style={styles.metaRow}>
+                      <Users size={14} color={C.verdigris} />
+                      <Text style={styles.goingText}>{item.goingCount} going</Text>
+                    </View>
+                    {item.friendsGoing.length > 0 ? (
+                      <Badge
+                        label={`${item.friendsGoing.length} ${item.friendsGoing.length === 1 ? "friend" : "friends"}`}
+                        tone="marigold"
+                      />
+                    ) : (
+                      <View style={styles.rsvpPill}>
+                        <Text style={styles.rsvpPillText}>RSVP</Text>
+                      </View>
+                    )}
+                  </View>
+                </View>
+              </Pressable>
+            );
+          }}
+        />
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: C.canvas },
-  header: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 6 },
-  tagline: { fontSize: 13, color: C.graphite, marginTop: 2 },
-  filters: { paddingHorizontal: 16, gap: 8, paddingBottom: 8 },
+  screen: { flex: 1, backgroundColor: C.stage },
+  stageHeader: {
+    backgroundColor: C.stage,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    paddingBottom: 18,
+  },
+  stageHeadline: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: C.stageMuted,
+    marginTop: 6,
+  },
+  body: {
+    flex: 1,
+    backgroundColor: C.canvas,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    overflow: "hidden",
+  },
+  filters: { paddingHorizontal: 16, paddingTop: 16, gap: 8, paddingBottom: 8 },
   chipRow: { gap: 8, paddingVertical: 2 },
   chip: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     paddingVertical: 7,
-    borderRadius: festitaRadii.control,
+    borderRadius: festitaRadii.pill,
     borderWidth: 1,
     borderColor: C.hairline,
     backgroundColor: C.surface,
   },
-  chipMarigold: { backgroundColor: C.marigold, borderColor: C.ink, borderWidth: 1.5 },
-  chipInk: { backgroundColor: C.ink, borderColor: C.ink },
-  chipFiesta: { backgroundColor: C.fiesta, borderColor: C.ink },
+  chipMarigold: { backgroundColor: C.marigold, borderColor: C.marigold },
+  chipStage: { backgroundColor: C.stage, borderColor: C.stage },
+  chipFiesta: { backgroundColor: C.fiesta, borderColor: C.fiesta },
   chipText: { fontSize: 12, fontWeight: "700", color: C.ink },
   chipTextLight: { color: "#FFFFFF" },
   list: { padding: 16, gap: 14, paddingBottom: 40 },
   card: {
     backgroundColor: C.surface,
     borderRadius: festitaRadii.ticket,
-    borderWidth: 1.5,
-    borderColor: C.ink,
+    borderWidth: 1,
+    borderColor: C.hairline,
     overflow: "hidden",
+    shadowColor: "#0B1F1E",
+    shadowOpacity: 0.07,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
   },
   posterWrap: { position: "relative" },
-  posterBadge: { position: "absolute", top: 10, left: 10 },
+  dateSeal: {
+    position: "absolute",
+    top: 12,
+    left: 12,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: "rgba(255, 253, 249, 0.96)",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#0B1F1E",
+    shadowOpacity: 0.16,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  dateSealDay: { fontSize: 9, fontWeight: "700", color: C.graphite, lineHeight: 11 },
+  dateSealNum: { fontSize: 14, fontWeight: "800", color: C.ink, lineHeight: 16 },
+  posterBadge: { position: "absolute", top: 12, right: 12 },
   cardBody: { padding: 14, gap: 5 },
   dateText: { fontSize: 12, fontWeight: "700", color: C.fiesta },
   title: { fontSize: 18, fontWeight: "800", color: C.ink },
@@ -206,6 +267,13 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   goingText: { fontSize: 13, fontWeight: "700", color: C.ink },
+  rsvpPill: {
+    backgroundColor: C.surfaceMuted,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: festitaRadii.pill,
+  },
+  rsvpPillText: { fontSize: 12, fontWeight: "700", color: C.ink },
   empty: { paddingVertical: 48, alignItems: "center" },
   emptyTitle: { fontSize: 17, fontWeight: "800", color: C.ink },
   emptySub: { fontSize: 13, color: C.graphite, marginTop: 4, textAlign: "center" },

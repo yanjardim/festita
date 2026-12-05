@@ -163,7 +163,7 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
     <div className="space-y-6">
       {/* Pinned Host Broadcasts — always visible so key logistics never get buried */}
       {(event.broadcasts.length > 0 || event.canManage) && (
-        <Card className="border-[1.5px] border-[var(--border-strong)] bg-[var(--marigold-tint)]/45 p-4">
+        <Card className="border-[var(--accent)]/40 bg-[var(--marigold-tint)]/55 p-4">
           <div className="flex items-center gap-2">
             <Megaphone className="h-4 w-4 text-[var(--primary)]" />
             <h3 className="font-display text-base font-bold text-[var(--foreground)]">
