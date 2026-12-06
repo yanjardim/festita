@@ -327,6 +327,20 @@ export function createApp(config: AppConfig) {
     if (d.status !== undefined) updates.status = d.status;
 
     await db.update(events).set(updates).where(eq(events.id, evt.id));
+
+    if (d.cohostIds !== undefined) {
+      const nextCohostIds = [...new Set(d.cohostIds)].filter((uid) => uid !== evt.hostId);
+      await db.delete(eventCohosts).where(eq(eventCohosts.eventId, evt.id));
+      if (nextCohostIds.length > 0) {
+        await db.insert(eventCohosts).values(
+          nextCohostIds.map((userId) => ({
+            eventId: evt.id,
+            userId,
+          })),
+        );
+      }
+    }
+
     if (d.capacity !== undefined) {
       await reconcileWaitlist(db, evt.id, d.capacity ?? null);
     }
@@ -651,6 +665,28 @@ export function createApp(config: AppConfig) {
     );
   });
 
+  app.delete("/api/v1/events/:slug/broadcasts/:broadcastId", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to manage announcements." }, 401);
+    const slug = c.req.param("slug");
+    const broadcastId = c.req.param("broadcastId");
+    const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
+    if (!evt) return c.json({ error: "Event not found." }, 404);
+
+    const cohosts = await db.select().from(eventCohosts).where(eq(eventCohosts.eventId, evt.id));
+    const canManage = evt.hostId === session.userId || cohosts.some((ch) => ch.userId === session.userId);
+    if (!canManage) return c.json({ error: "Only the host or co-hosts can delete announcements." }, 403);
+
+    const deleted = await db
+      .delete(eventBroadcasts)
+      .where(and(eq(eventBroadcasts.id, broadcastId), eq(eventBroadcasts.eventId, evt.id)))
+      .returning();
+    if (deleted.length === 0) return c.json({ error: "Announcement not found." }, 404);
+
+    sseHub.publish(slug, "broadcast_added");
+    return c.body(null, 204);
+  });
+
   app.post("/api/v1/events/:slug/polls", async (c) => {
     const session = await requireSession(c);
     if (!session) return c.json({ error: "Sign in to create a poll." }, 401);
@@ -763,6 +799,33 @@ export function createApp(config: AppConfig) {
     return c.json({ poll: updatedPoll });
   });
 
+  app.delete("/api/v1/events/:slug/polls/:pollId", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to manage polls." }, 401);
+    const slug = c.req.param("slug");
+    const pollId = c.req.param("pollId");
+    const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
+    if (!evt) return c.json({ error: "Event not found." }, 404);
+
+    const [poll] = await db
+      .select()
+      .from(eventPolls)
+      .where(and(eq(eventPolls.id, pollId), eq(eventPolls.eventId, evt.id)))
+      .limit(1);
+    if (!poll) return c.json({ error: "Poll not found." }, 404);
+
+    const cohosts = await db.select().from(eventCohosts).where(eq(eventCohosts.eventId, evt.id));
+    const canManage =
+      evt.hostId === session.userId ||
+      cohosts.some((ch) => ch.userId === session.userId) ||
+      poll.authorId === session.userId;
+    if (!canManage) return c.json({ error: "Only the host, co-hosts, or poll author can delete this poll." }, 403);
+
+    await db.delete(eventPolls).where(eq(eventPolls.id, poll.id));
+    sseHub.publish(slug, "poll_updated");
+    return c.body(null, 204);
+  });
+
   app.post("/api/v1/events/:slug/bring-items", async (c) => {
     const session = await requireSession(c);
     if (!session) return c.json({ error: "Sign in to add items to the bring list." }, 401);
@@ -853,6 +916,28 @@ export function createApp(config: AppConfig) {
     });
   });
 
+  app.delete("/api/v1/events/:slug/bring-items/:itemId", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to manage bring list items." }, 401);
+    const slug = c.req.param("slug");
+    const itemId = c.req.param("itemId");
+    const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
+    if (!evt) return c.json({ error: "Event not found." }, 404);
+
+    const cohosts = await db.select().from(eventCohosts).where(eq(eventCohosts.eventId, evt.id));
+    const canManage = evt.hostId === session.userId || cohosts.some((ch) => ch.userId === session.userId);
+    if (!canManage) return c.json({ error: "Only the host or co-hosts can remove bring list items." }, 403);
+
+    const deleted = await db
+      .delete(eventBringItems)
+      .where(and(eq(eventBringItems.id, itemId), eq(eventBringItems.eventId, evt.id)))
+      .returning();
+    if (deleted.length === 0) return c.json({ error: "Item not found." }, 404);
+
+    sseHub.publish(slug, "bring_updated");
+    return c.body(null, 204);
+  });
+
   app.post("/api/v1/events/:slug/comments", async (c) => {
     const session = await resolveSession(c);
     const slug = c.req.param("slug");
@@ -897,6 +982,33 @@ export function createApp(config: AppConfig) {
       },
       201,
     );
+  });
+
+  app.delete("/api/v1/events/:slug/comments/:commentId", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to delete comments." }, 401);
+    const slug = c.req.param("slug");
+    const commentId = c.req.param("commentId");
+    const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
+    if (!evt) return c.json({ error: "Event not found." }, 404);
+
+    const [comment] = await db
+      .select()
+      .from(eventComments)
+      .where(and(eq(eventComments.id, commentId), eq(eventComments.eventId, evt.id)))
+      .limit(1);
+    if (!comment) return c.json({ error: "Comment not found." }, 404);
+
+    const cohosts = await db.select().from(eventCohosts).where(eq(eventCohosts.eventId, evt.id));
+    const canManage =
+      evt.hostId === session.userId ||
+      cohosts.some((ch) => ch.userId === session.userId) ||
+      comment.authorId === session.userId;
+    if (!canManage) return c.json({ error: "Only the host, co-hosts, or author can delete this comment." }, 403);
+
+    await db.delete(eventComments).where(eq(eventComments.id, comment.id));
+    sseHub.publish(slug, "comment_added");
+    return c.body(null, 204);
   });
 
   // --- Calendar Integration (.ics + Personal Live webcal:// Feed + Schedule) ---

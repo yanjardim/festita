@@ -5,17 +5,22 @@ import {
   Bell,
   CalendarDays,
   Camera,
+  ExternalLink,
   Eye,
   Globe,
   LogOut,
+  Plus,
   ShieldCheck,
+  SlidersHorizontal,
   Users,
 } from "lucide-react";
-import { useTranslation } from "@festita/i18n";
+import { formatShortDate, formatTime24, normalizeLocale, useTranslation } from "@festita/i18n";
 import { getApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAppLocale } from "@/lib/i18n";
+import { EventPosterArt } from "@/components/EventPosterArt";
 import { UserAvatar } from "@/components/UserAvatar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, TicketCard } from "@/components/ui/card";
 import { Input, Textarea } from "@/components/ui/input";
@@ -28,7 +33,8 @@ export const Route = createFileRoute("/profile")({
 });
 
 function ProfilePage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const activeLocale = normalizeLocale(i18n.language);
   const { locale, setLocale } = useAppLocale();
   const { user, updateProfile, uploadAvatar, logout, toast } = useAuth();
   const navigate = useNavigate();
@@ -155,8 +161,9 @@ function ProfilePage() {
     );
   }
 
+  const hostingEvents = scheduleQuery.data?.hosting ?? [];
   const goingCount = scheduleQuery.data?.upcoming.length ?? 0;
-  const hostingCount = scheduleQuery.data?.hosting.length ?? 0;
+  const hostingCount = hostingEvents.length;
   const pastCount = scheduleQuery.data?.past.length ?? 0;
 
   return (
@@ -228,8 +235,8 @@ function ProfilePage() {
                 {t("profile.goingStat")}
               </p>
             </Link>
-            <Link
-              to="/calendar"
+            <a
+              href="#meus-eventos"
               className="rounded-[var(--radius-poster)] border border-[var(--border)] bg-[var(--card)] p-4 text-center transition-colors hover:border-[var(--border-strong)]"
             >
               <p className="tabular-nums font-display text-2xl font-extrabold text-[var(--foreground)]">
@@ -238,7 +245,7 @@ function ProfilePage() {
               <p className="text-xs font-semibold text-[var(--muted-foreground)]">
                 {t("profile.hostingStat")}
               </p>
-            </Link>
+            </a>
             <div className="rounded-[var(--radius-poster)] border border-[var(--border)] bg-[var(--card)] p-4 text-center">
               <p className="tabular-nums font-display text-2xl font-extrabold text-[var(--foreground)]">
                 {pastCount}
@@ -248,6 +255,116 @@ function ProfilePage() {
               </p>
             </div>
           </div>
+
+          {/* My Created & Co-hosted Events */}
+          <section id="meus-eventos" className="mt-6">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h2 className="font-display text-xl font-extrabold text-[var(--foreground)]">
+                  {t("manage.myEventsTitle")}
+                </h2>
+                <p className="text-xs text-[var(--muted-foreground)]">
+                  {t("manage.myEventsSub")}
+                </p>
+              </div>
+              <Button asChild size="sm">
+                <Link to="/create">
+                  <Plus className="h-4 w-4" />
+                  {t("common.createEvent")}
+                </Link>
+              </Button>
+            </div>
+
+            {hostingEvents.length === 0 ? (
+              <Card className="mt-3 border-dashed p-6 text-center">
+                <p className="font-display text-base font-bold text-[var(--foreground)]">
+                  {t("manage.myEventsEmptyTitle")}
+                </p>
+                <p className="mx-auto mt-1 max-w-md text-xs text-[var(--muted-foreground)]">
+                  {t("manage.myEventsEmptySub")}
+                </p>
+                <Button asChild size="sm" className="mt-4">
+                  <Link to="/create">
+                    <Plus className="h-4 w-4" />
+                    {t("common.createEvent")}
+                  </Link>
+                </Button>
+              </Card>
+            ) : (
+              <div className="mt-3 divide-y divide-[var(--border)] overflow-hidden rounded-[var(--radius-poster)] border border-[var(--border)] bg-[var(--card)]">
+                {hostingEvents.map((evt) => {
+                  const isPast = new Date(evt.startsAt).getTime() < Date.now() - 3 * 3600 * 1000;
+                  const isPrimaryHost = evt.host.id === user.id;
+                  return (
+                    <div
+                      key={evt.id}
+                      className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="flex min-w-0 items-center gap-3.5">
+                        <Link
+                          to="/e/$slug/manage"
+                          params={{ slug: evt.slug }}
+                          className="h-14 w-20 shrink-0 overflow-hidden rounded-xl border border-[var(--border)]"
+                        >
+                          <EventPosterArt
+                            coverUrl={evt.coverUrl}
+                            coverPreset={evt.coverPreset}
+                            title={evt.title}
+                          />
+                        </Link>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="tabular-nums text-xs font-bold text-[var(--primary)]">
+                              {t("common.atTime", {
+                                date: formatShortDate(evt.startsAt, activeLocale),
+                                time: formatTime24(evt.startsAt, activeLocale),
+                              })}
+                            </span>
+                            {evt.status === "cancelled" ? (
+                              <Badge variant="destructive">{t("manage.statusCancelled")}</Badge>
+                            ) : isPast ? (
+                              <Badge variant="outline">{t("manage.statusPast")}</Badge>
+                            ) : (
+                              <Badge variant="going">{t("manage.statusLive")}</Badge>
+                            )}
+                            <Badge variant="default">
+                              {isPrimaryHost ? t("manage.roleHost") : t("manage.roleCohost")}
+                            </Badge>
+                          </div>
+                          <Link
+                            to="/e/$slug/manage"
+                            params={{ slug: evt.slug }}
+                            className="mt-0.5 block truncate font-display text-base font-bold text-[var(--foreground)] hover:text-[var(--primary)]"
+                          >
+                            {evt.title}
+                          </Link>
+                          <p className="tabular-nums truncate text-xs text-[var(--muted-foreground)]">
+                            {evt.venueName}, {evt.neighborhood},{" "}
+                            {t("common.goingCount", { count: evt.goingCount })}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2">
+                        <Button asChild size="sm" variant="outline">
+                          <Link to="/e/$slug" params={{ slug: evt.slug }}>
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            {t("manage.viewEventPage")}
+                          </Link>
+                        </Button>
+                        <Button asChild size="sm">
+                          <Link to="/e/$slug/manage" params={{ slug: evt.slug }}>
+                            <SlidersHorizontal className="h-3.5 w-3.5" />
+                            {t("manage.button")}
+                          </Link>
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
 
           <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Edit Profile Form */}

@@ -19,7 +19,11 @@ import {
   Lock,
   MapPin,
   Megaphone,
+  Plus,
+  Send,
   Share2,
+  SlidersHorizontal,
+  Trash2,
   Users,
 } from "lucide-react-native";
 import { festitaColors, festitaRadii } from "@festita/design-tokens";
@@ -52,6 +56,12 @@ export default function MobileEventDetailScreen() {
   const [guestName, setGuestName] = React.useState("");
   const [guestEmail, setGuestEmail] = React.useState("");
   const [commentText, setCommentText] = React.useState("");
+  const [broadcastText, setBroadcastText] = React.useState("");
+  const [newBringLabel, setNewBringLabel] = React.useState("");
+  const [newBringQty, setNewBringQty] = React.useState("1");
+  const [showPollForm, setShowPollForm] = React.useState(false);
+  const [pollQuestion, setPollQuestion] = React.useState("");
+  const [pollOptionsText, setPollOptionsText] = React.useState("");
   const [hubTab, setHubTab] = React.useState<"bring" | "polls" | "chat">("bring");
   const [busy, setBusy] = React.useState(false);
 
@@ -428,26 +438,81 @@ export default function MobileEventDetailScreen() {
             </View>
           )}
 
-          {/* Pinned Broadcasts */}
-          {event.broadcasts.length > 0 && (
+          {/* Pinned Broadcasts (visible to everyone when non-empty, and always to admins so they can post) */}
+          {(event.broadcasts.length > 0 || event.canManage) && (
             <View style={styles.broadcastCard}>
               <View style={styles.row}>
                 <Megaphone size={15} color={C.fiesta} />
                 <Text style={styles.sectionTitle}>{t("eventDetail.hostUpdates")}</Text>
               </View>
-              {event.broadcasts.map((b) => (
-                <View key={b.id} style={{ gap: 4 }}>
-                  <Text style={styles.desc}>{b.message}</Text>
-                  <View style={styles.row}>
-                    <UserAvatar
-                      name={b.author.displayName}
-                      avatarUrl={b.author.avatarUrl}
-                      size={18}
-                    />
-                    <Text style={styles.sub}>{b.author.displayName}</Text>
+              {event.broadcasts.length === 0 ? (
+                <Text style={styles.sub}>{t("eventDetail.hostUpdatesEmpty")}</Text>
+              ) : (
+                event.broadcasts.map((b) => (
+                  <View key={b.id} style={styles.broadcastItemRow}>
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <Text style={styles.desc}>{b.message}</Text>
+                      <View style={styles.row}>
+                        <UserAvatar
+                          name={b.author.displayName}
+                          avatarUrl={b.author.avatarUrl}
+                          size={18}
+                        />
+                        <Text style={styles.sub}>{b.author.displayName}</Text>
+                      </View>
+                    </View>
+                    {event.canManage && (
+                      <Pressable
+                        onPress={async () => {
+                          try {
+                            await mobileApi.deleteBroadcast(event.slug, b.id);
+                            await refetch();
+                          } catch (err) {
+                            Alert.alert(
+                              t("manage.deleteItemLabel"),
+                              err instanceof Error ? err.message : t("common.tryAgain"),
+                            );
+                          }
+                        }}
+                        style={styles.miniTrashBtn}
+                        accessibilityLabel={t("manage.deleteItemLabel")}
+                      >
+                        <Trash2 size={14} color={C.crimson} />
+                      </Pressable>
+                    )}
                   </View>
+                ))
+              )}
+
+              {event.canManage && (
+                <View style={styles.rsvpRow}>
+                  <View style={{ flex: 1 }}>
+                    <Input
+                      placeholder={t("eventDetail.pinUpdatePlaceholder")}
+                      value={broadcastText}
+                      onChangeText={setBroadcastText}
+                    />
+                  </View>
+                  <Button
+                    label={t("eventDetail.pinUpdateBtn")}
+                    compact
+                    icon={<Send size={13} color="#FFFFFF" />}
+                    onPress={async () => {
+                      if (!broadcastText.trim()) return;
+                      try {
+                        await mobileApi.addBroadcast(event.slug, broadcastText.trim(), true);
+                        setBroadcastText("");
+                        await refetch();
+                      } catch (err) {
+                        Alert.alert(
+                          t("eventDetail.hostUpdates"),
+                          err instanceof Error ? err.message : t("common.tryAgain"),
+                        );
+                      }
+                    }}
+                  />
                 </View>
-              ))}
+              )}
             </View>
           )}
 
@@ -478,6 +543,48 @@ export default function MobileEventDetailScreen() {
 
           {hubTab === "bring" && (
             <View style={styles.hubSection}>
+              {user && (
+                <View style={styles.rsvpRow}>
+                  <View style={{ flex: 1 }}>
+                    <Input
+                      placeholder={t("eventDetail.addBringPlaceholder")}
+                      value={newBringLabel}
+                      onChangeText={setNewBringLabel}
+                    />
+                  </View>
+                  <View style={{ width: 60 }}>
+                    <Input
+                      placeholder={t("create.qtyPlaceholder")}
+                      value={newBringQty}
+                      onChangeText={setNewBringQty}
+                    />
+                  </View>
+                  <Pressable
+                    onPress={async () => {
+                      if (!newBringLabel.trim()) return;
+                      try {
+                        await mobileApi.addBringItem(event.slug, {
+                          label: newBringLabel.trim(),
+                          quantity: newBringQty.trim() || "1",
+                        });
+                        setNewBringLabel("");
+                        setNewBringQty("1");
+                        await refetch();
+                      } catch (err) {
+                        Alert.alert(
+                          t("eventDetail.bringTitle"),
+                          err instanceof Error ? err.message : t("common.tryAgain"),
+                        );
+                      }
+                    }}
+                    style={styles.addItemCircle}
+                    accessibilityLabel={t("common.add")}
+                  >
+                    <Plus size={17} color="#FFFFFF" />
+                  </Pressable>
+                </View>
+              )}
+
               {event.bringItems.map((item) => {
                 const isMine =
                   (user && item.claimedByUserId === user.id) ||
@@ -522,6 +629,25 @@ export default function MobileEventDetailScreen() {
                         }
                       }}
                     />
+                    {event.canManage && (
+                      <Pressable
+                        onPress={async () => {
+                          try {
+                            await mobileApi.deleteBringItem(event.slug, item.id);
+                            await refetch();
+                          } catch (err) {
+                            Alert.alert(
+                              t("manage.deleteItemLabel"),
+                              err instanceof Error ? err.message : t("common.tryAgain"),
+                            );
+                          }
+                        }}
+                        style={styles.miniTrashBtn}
+                        accessibilityLabel={t("manage.deleteItemLabel")}
+                      >
+                        <Trash2 size={14} color={C.crimson} />
+                      </Pressable>
+                    )}
                   </View>
                 );
               })}
@@ -533,9 +659,90 @@ export default function MobileEventDetailScreen() {
 
           {hubTab === "polls" && (
             <View style={styles.hubSection}>
+              {user && (
+                <View style={{ gap: 8 }}>
+                  <Button
+                    label={showPollForm ? t("common.cancel") : t("eventDetail.newPoll")}
+                    variant="outline"
+                    compact
+                    icon={!showPollForm ? <Plus size={14} color={C.ink} /> : undefined}
+                    onPress={() => setShowPollForm((v) => !v)}
+                  />
+                  {showPollForm && (
+                    <View style={styles.infoBox}>
+                      <Input
+                        placeholder={t("eventDetail.pollQuestionPlaceholder")}
+                        value={pollQuestion}
+                        onChangeText={setPollQuestion}
+                      />
+                      <Input
+                        multiline
+                        numberOfLines={3}
+                        placeholder={t("eventDetail.pollOptionsPlaceholder")}
+                        value={pollOptionsText}
+                        onChangeText={setPollOptionsText}
+                        style={{ minHeight: 74, textAlignVertical: "top" }}
+                      />
+                      <Button
+                        label={t("eventDetail.publishPoll")}
+                        onPress={async () => {
+                          const options = pollOptionsText
+                            .split("\n")
+                            .map((s) => s.trim())
+                            .filter(Boolean);
+                          if (!pollQuestion.trim() || options.length < 2) {
+                            Alert.alert(
+                              t("eventDetail.pollsTitle"),
+                              t("eventDetail.pollValidationToast"),
+                            );
+                            return;
+                          }
+                          try {
+                            await mobileApi.createPoll(event.slug, {
+                              question: pollQuestion.trim(),
+                              options,
+                            });
+                            setPollQuestion("");
+                            setPollOptionsText("");
+                            setShowPollForm(false);
+                            await refetch();
+                          } catch (err) {
+                            Alert.alert(
+                              t("eventDetail.pollsTitle"),
+                              err instanceof Error ? err.message : t("common.tryAgain"),
+                            );
+                          }
+                        }}
+                      />
+                    </View>
+                  )}
+                </View>
+              )}
+
               {event.polls.map((poll) => (
                 <View key={poll.id} style={styles.infoBox}>
-                  <Text style={styles.itemTitle}>{poll.question}</Text>
+                  <View style={styles.between}>
+                    <Text style={[styles.itemTitle, { flex: 1 }]}>{poll.question}</Text>
+                    {event.canManage && (
+                      <Pressable
+                        onPress={async () => {
+                          try {
+                            await mobileApi.deletePoll(event.slug, poll.id);
+                            await refetch();
+                          } catch (err) {
+                            Alert.alert(
+                              t("manage.deleteItemLabel"),
+                              err instanceof Error ? err.message : t("common.tryAgain"),
+                            );
+                          }
+                        }}
+                        style={styles.miniTrashBtn}
+                        accessibilityLabel={t("manage.deleteItemLabel")}
+                      >
+                        <Trash2 size={14} color={C.crimson} />
+                      </Pressable>
+                    )}
+                  </View>
                   {poll.options.map((opt) => {
                     const pct =
                       poll.totalVotes > 0 ? Math.round((opt.voteCount / poll.totalVotes) * 100) : 0;
@@ -595,6 +802,8 @@ export default function MobileEventDetailScreen() {
               </View>
               {event.comments.map((cm) => {
                 const name = cm.author?.displayName ?? cm.guestName ?? t("common.guest");
+                const canDeleteComment =
+                  event.canManage || Boolean(user && cm.author?.id === user.id);
                 return (
                   <View key={cm.id} style={styles.commentRow}>
                     <UserAvatar
@@ -607,6 +816,25 @@ export default function MobileEventDetailScreen() {
                       <Text style={styles.itemTitle}>{name}</Text>
                       <Text style={styles.desc}>{cm.body}</Text>
                     </View>
+                    {canDeleteComment && (
+                      <Pressable
+                        onPress={async () => {
+                          try {
+                            await mobileApi.deleteComment(event.slug, cm.id);
+                            await refetch();
+                          } catch (err) {
+                            Alert.alert(
+                              t("manage.deleteItemLabel"),
+                              err instanceof Error ? err.message : t("common.tryAgain"),
+                            );
+                          }
+                        }}
+                        style={styles.miniTrashBtn}
+                        accessibilityLabel={t("manage.deleteItemLabel")}
+                      >
+                        <Trash2 size={14} color={C.crimson} />
+                      </Pressable>
+                    )}
                   </View>
                 );
               })}
@@ -637,6 +865,7 @@ export default function MobileEventDetailScreen() {
             styles.collapsedTitleWrap,
             {
               paddingTop: insets.top,
+              paddingRight: event.canManage ? 124 : 18,
               transform: [{ translateY: collapsedTitleTranslateY }],
             },
           ]}
@@ -650,7 +879,7 @@ export default function MobileEventDetailScreen() {
         </Animated.View>
       </Animated.View>
 
-      {/* Clean Floating Back Button Only */}
+      {/* Clean Floating Back Button + Admin Manage Pill */}
       <View
         pointerEvents="box-none"
         style={[styles.floatingBar, { top: insets.top + 8 }]}
@@ -662,6 +891,19 @@ export default function MobileEventDetailScreen() {
         >
           <ChevronLeft size={22} color="#FFFFFF" />
         </Pressable>
+
+        {event.canManage && (
+          <Pressable
+            onPress={() =>
+              router.push({ pathname: "/manage/[slug]", params: { slug: event.slug } })
+            }
+            style={styles.managePill}
+            accessibilityLabel={t("manage.manageEvent")}
+          >
+            <SlidersHorizontal size={14} color="#FFFFFF" />
+            <Text style={styles.managePillText}>{t("manage.button")}</Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -804,7 +1046,46 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(255, 184, 0, 0.45)",
     padding: 14,
+    gap: 10,
+  },
+  broadcastItemRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
     gap: 8,
+  },
+  miniTrashBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: C.canvas,
+    borderWidth: 1,
+    borderColor: C.hairline,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  addItemCircle: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: C.fiesta,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  managePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    height: 38,
+    paddingHorizontal: 13,
+    borderRadius: 19,
+    backgroundColor: "rgba(11, 31, 30, 0.78)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.28)",
+  },
+  managePillText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#FFFFFF",
   },
   tabRow: { gap: 8 },
   tabPill: {

@@ -455,4 +455,191 @@ describe("Festita API integration & security invariants", () => {
     const afterSignOut = await req("/api/v1/auth/me", { token: bearerToken });
     expect(afterSignOut.status).toBe(401);
   });
+
+  it("supports full event admin management: edit details, cohosts, broadcasts, bring list, polls, comments, cancel, and delete", async () => {
+    const host = await registerUser("host-admin@festita.test", "Host Admin");
+    const cohost = await registerUser("cohost-admin@festita.test", "Co-Host Admin");
+    const outsider = await registerUser("outsider-admin@festita.test", "Outsider Guest");
+
+    const start = new Date(Date.now() + 72 * 3600 * 1000).toISOString();
+    const createRes = await req("/api/v1/events", {
+      method: "POST",
+      token: host.accessToken,
+      body: {
+        title: "Original Rooftop Jam",
+        description: "Initial description",
+        category: "music",
+        coverPreset: "sunset-poster",
+        startsAt: start,
+        venueName: "Terraço Pinheiros",
+        address: "Rua dos Pinheiros, 612",
+        neighborhood: "Pinheiros",
+        latitude: -23.5665,
+        longitude: -46.6918,
+        visibility: "public",
+      },
+    });
+    expect(createRes.status).toBe(201);
+    const { event: created } = (await createRes.json()) as {
+      event: { slug: string; id: string; canManage: boolean };
+    };
+    expect(created.canManage).toBe(true);
+
+    // Appears in host's calendar/me hosting list
+    const myCalRes = await req("/api/v1/calendar/me", { token: host.accessToken });
+    expect(myCalRes.status).toBe(200);
+    const myCal = (await myCalRes.json()) as { hosting: { slug: string }[] };
+    expect(myCal.hosting.some((e) => e.slug === created.slug)).toBe(true);
+
+    // Outsider cannot edit event
+    const forbiddenEdit = await req(`/api/v1/events/${created.slug}`, {
+      method: "PATCH",
+      token: outsider.accessToken,
+      body: { title: "Hijacked" },
+    });
+    expect(forbiddenEdit.status).toBe(403);
+
+    // Host updates title, description, coverPreset, status, and adds co-host
+    const newStart = new Date(Date.now() + 96 * 3600 * 1000).toISOString();
+    const editRes = await req(`/api/v1/events/${created.slug}`, {
+      method: "PATCH",
+      token: host.accessToken,
+      body: {
+        title: "Updated Vinyl & Wine Night",
+        description: "Updated full details",
+        coverPreset: "midnight-vinyl",
+        startsAt: newStart,
+        capacity: 25,
+        cohostIds: [cohost.user.id],
+      },
+    });
+    expect(editRes.status).toBe(200);
+    const edited = (await editRes.json()) as {
+      event: {
+        title: string;
+        description: string;
+        coverPreset: string;
+        capacity: number;
+        cohosts: { id: string }[];
+      };
+    };
+    expect(edited.event.title).toBe("Updated Vinyl & Wine Night");
+    expect(edited.event.coverPreset).toBe("midnight-vinyl");
+    expect(edited.event.capacity).toBe(25);
+    expect(edited.event.cohosts.map((c) => c.id)).toEqual([cohost.user.id]);
+
+    // Co-host now has canManage === true and can manage broadcasts, bring items, polls, comments
+    const cohostGet = await req(`/api/v1/events/${created.slug}`, { token: cohost.accessToken });
+    const cohostEvent = (await cohostGet.json()) as { event: { canManage: boolean } };
+    expect(cohostEvent.event.canManage).toBe(true);
+
+    const bcRes = await req(`/api/v1/events/${created.slug}/broadcasts`, {
+      method: "POST",
+      token: cohost.accessToken,
+      body: { message: "Bring a warm jacket for the terrace!" },
+    });
+    expect(bcRes.status).toBe(201);
+    const { broadcast } = (await bcRes.json()) as { broadcast: { id: string } };
+
+    // Outsider cannot delete broadcast
+    const badDelBc = await req(`/api/v1/events/${created.slug}/broadcasts/${broadcast.id}`, {
+      method: "DELETE",
+      token: outsider.accessToken,
+    });
+    expect(badDelBc.status).toBe(403);
+
+    // Co-host can delete broadcast
+    const delBc = await req(`/api/v1/events/${created.slug}/broadcasts/${broadcast.id}`, {
+      method: "DELETE",
+      token: cohost.accessToken,
+    });
+    expect(delBc.status).toBe(204);
+
+    // Add & delete bring item
+    const itemRes = await req(`/api/v1/events/${created.slug}/bring-items`, {
+      method: "POST",
+      token: host.accessToken,
+      body: { label: "Sparkling water", quantity: "4" },
+    });
+    expect(itemRes.status).toBe(201);
+    const { item } = (await itemRes.json()) as { item: { id: string } };
+
+    const badDelItem = await req(`/api/v1/events/${created.slug}/bring-items/${item.id}`, {
+      method: "DELETE",
+      token: outsider.accessToken,
+    });
+    expect(badDelItem.status).toBe(403);
+
+    const delItem = await req(`/api/v1/events/${created.slug}/bring-items/${item.id}`, {
+      method: "DELETE",
+      token: cohost.accessToken,
+    });
+    expect(delItem.status).toBe(204);
+
+    // Create & delete poll
+    const pollRes = await req(`/api/v1/events/${created.slug}/polls`, {
+      method: "POST",
+      token: host.accessToken,
+      body: { question: "Pizza or empanadas?", options: ["Pizza", "Empanadas"] },
+    });
+    expect(pollRes.status).toBe(201);
+    const { poll } = (await pollRes.json()) as { poll: { id: string } };
+
+    const badDelPoll = await req(`/api/v1/events/${created.slug}/polls/${poll.id}`, {
+      method: "DELETE",
+      token: outsider.accessToken,
+    });
+    expect(badDelPoll.status).toBe(403);
+
+    const delPoll = await req(`/api/v1/events/${created.slug}/polls/${poll.id}`, {
+      method: "DELETE",
+      token: cohost.accessToken,
+    });
+    expect(delPoll.status).toBe(204);
+
+    // Add comment as outsider, moderate/delete as co-host
+    const cmtRes = await req(`/api/v1/events/${created.slug}/comments`, {
+      method: "POST",
+      token: outsider.accessToken,
+      body: { body: "Is parking nearby?" },
+    });
+    expect(cmtRes.status).toBe(201);
+    const { comment } = (await cmtRes.json()) as { comment: { id: string } };
+
+    const delCmt = await req(`/api/v1/events/${created.slug}/comments/${comment.id}`, {
+      method: "DELETE",
+      token: cohost.accessToken,
+    });
+    expect(delCmt.status).toBe(204);
+
+    // Cancel and restore event
+    const cancelRes = await req(`/api/v1/events/${created.slug}`, {
+      method: "PATCH",
+      token: host.accessToken,
+      body: { status: "cancelled" },
+    });
+    expect(cancelRes.status).toBe(200);
+    const cancelledBody = (await cancelRes.json()) as { event: { status: string } };
+    expect(cancelledBody.event.status).toBe("cancelled");
+
+    const restoreRes = await req(`/api/v1/events/${created.slug}`, {
+      method: "PATCH",
+      token: host.accessToken,
+      body: { status: "published" },
+    });
+    expect(restoreRes.status).toBe(200);
+
+    // Co-host cannot delete event (host-only), host can delete event
+    const cohostDelEvt = await req(`/api/v1/events/${created.slug}`, {
+      method: "DELETE",
+      token: cohost.accessToken,
+    });
+    expect(cohostDelEvt.status).toBe(403);
+
+    const hostDelEvt = await req(`/api/v1/events/${created.slug}`, {
+      method: "DELETE",
+      token: host.accessToken,
+    });
+    expect(hostDelEvt.status).toBe(204);
+  });
 });

@@ -9,7 +9,7 @@ export function Badge({
   tone = "default",
 }: {
   label: string;
-  tone?: "default" | "marigold" | "going" | "fiesta";
+  tone?: "default" | "neutral" | "marigold" | "going" | "fiesta" | "danger";
 }) {
   const bg =
     tone === "marigold"
@@ -18,7 +18,9 @@ export function Badge({
         ? C.verdigrisTint
         : tone === "fiesta"
           ? C.fiestaTint
-          : C.surfaceMuted;
+          : tone === "danger"
+            ? "#FEE2E2"
+            : C.surfaceMuted;
   const fg =
     tone === "marigold"
       ? C.ink
@@ -26,7 +28,9 @@ export function Badge({
         ? C.verdigrisDeep
         : tone === "fiesta"
           ? C.fiestaDeep
-          : C.ink;
+          : tone === "danger"
+            ? C.crimson
+            : C.ink;
 
   return (
     <View
@@ -34,7 +38,7 @@ export function Badge({
         styles.badge,
         {
           backgroundColor: bg,
-          borderColor: tone === "default" ? C.hairline : "transparent",
+          borderColor: tone === "default" || tone === "neutral" ? C.hairline : "transparent",
         },
       ]}
     >

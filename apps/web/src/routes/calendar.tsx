@@ -9,6 +9,7 @@ import {
   ExternalLink,
   MapPin,
   Plus,
+  SlidersHorizontal,
 } from "lucide-react";
 import type { EventCardDto } from "@festita/shared";
 import {
@@ -28,7 +29,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
-type CalendarKind = "going" | "promoted" | "nearby";
+type CalendarKind = "hosting" | "going" | "promoted" | "nearby";
 type CalendarFilter = "all" | CalendarKind;
 
 interface CalendarEntry {
@@ -37,6 +38,7 @@ interface CalendarEntry {
 }
 
 const KIND_STYLE: Record<CalendarKind, { color: string; tint: string; ink: string }> = {
+  hosting: { color: "#FF4D6D", tint: "#FFE8ED", ink: "#B91C42" },
   going: { color: "#12B886", tint: "#E6F8F2", ink: "#0A7C59" },
   promoted: { color: "#FFB800", tint: "#FFF5D6", ink: "#8A6200" },
   nearby: { color: "#0EA5E9", tint: "#E0F2FE", ink: "#0369A1" },
@@ -96,12 +98,14 @@ function CalendarPage() {
   const entries = React.useMemo<CalendarEntry[]>(() => {
     const map = new Map<string, CalendarEntry>();
 
-    const goingEvents = [
-      ...(scheduleQuery.data?.upcoming ?? []),
-      ...(scheduleQuery.data?.hosting ?? []),
-    ];
-    for (const evt of goingEvents) {
-      map.set(evt.id, { event: evt, kind: "going" });
+    for (const evt of scheduleQuery.data?.hosting ?? []) {
+      map.set(evt.id, { event: evt, kind: "hosting" });
+    }
+
+    for (const evt of scheduleQuery.data?.upcoming ?? []) {
+      if (!map.has(evt.id)) {
+        map.set(evt.id, { event: evt, kind: "going" });
+      }
     }
 
     const discovered = discoverQuery.data?.events ?? initialEvents;
@@ -144,6 +148,7 @@ function CalendarPage() {
   const counts = React.useMemo(
     () => ({
       all: entries.length,
+      hosting: entries.filter((e) => e.kind === "hosting").length,
       going: entries.filter((e) => e.kind === "going").length,
       promoted: entries.filter((e) => e.kind === "promoted").length,
       nearby: entries.filter((e) => e.kind === "nearby").length,
@@ -182,11 +187,13 @@ function CalendarPage() {
   };
 
   const kindLabel = (kind: CalendarKind) =>
-    kind === "going"
-      ? t("calendar.kindGoing")
-      : kind === "promoted"
-        ? t("calendar.kindPromoted")
-        : t("calendar.kindNearby");
+    kind === "hosting"
+      ? t("calendar.kindHosting")
+      : kind === "going"
+        ? t("calendar.kindGoing")
+        : kind === "promoted"
+          ? t("calendar.kindPromoted")
+          : t("calendar.kindNearby");
 
   return (
     <div className="bg-[var(--stage)] pb-4">
@@ -234,6 +241,15 @@ function CalendarPage() {
             {(
               [
                 { key: "all", label: t("calendar.filterAll", { count: counts.all }), dot: null },
+                ...(user
+                  ? [
+                      {
+                        key: "hosting" as const,
+                        label: t("calendar.filterHosting", { count: counts.hosting }),
+                        dot: KIND_STYLE.hosting.color,
+                      },
+                    ]
+                  : []),
                 {
                   key: "going",
                   label: t("calendar.filterGoing", { count: counts.going }),
@@ -330,7 +346,9 @@ function CalendarPage() {
                       const isTodayCell = key === todayKey;
                       const kinds = dotsByDay.get(key);
                       const orderedKinds: CalendarKind[] = kinds
-                        ? (["going", "promoted", "nearby"] as const).filter((k) => kinds.has(k))
+                        ? (["hosting", "going", "promoted", "nearby"] as const).filter((k) =>
+                            kinds.has(k),
+                          )
                         : [];
 
                       return (
@@ -516,6 +534,16 @@ function CalendarPage() {
                             </div>
 
                             <div className="flex items-center gap-2">
+                              {kind === "hosting" && (
+                                <Link
+                                  to="/e/$slug/manage"
+                                  params={{ slug: event.slug }}
+                                  className="inline-flex items-center gap-1 rounded-full bg-[var(--primary)] px-3 py-1 text-xs font-bold text-white hover:opacity-90"
+                                >
+                                  <SlidersHorizontal className="h-3 w-3" />
+                                  {t("manage.button")}
+                                </Link>
+                              )}
                               <a
                                 href={icsUrl}
                                 download={`${event.slug}.ics`}

@@ -1,7 +1,7 @@
 import * as React from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Calendar, Clock, Lock, MapPin, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Calendar, Clock, Lock, MapPin, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import type { EventDetailDto } from "@festita/shared";
 import {
   DEFAULT_LOCALE,
@@ -174,20 +174,32 @@ function EventDetailPage() {
               </div>
             </div>
 
-            <div className="hidden shrink-0 items-center gap-2 sm:flex">
-              {event.myRsvpStatus === "going" ? (
-                <Badge variant="going">{t("attendance.goingBadge")}</Badge>
-              ) : (
-                <span className="tabular-nums text-xs font-bold text-white/85">
-                  {t("common.goingCount", { count: event.goingCount })}
-                </span>
+            <div className="flex shrink-0 items-center gap-2">
+              {event.canManage && (
+                <Link
+                  to="/e/$slug/manage"
+                  params={{ slug: event.slug }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/12 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-white/22"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  {t("manage.button")}
+                </Link>
               )}
+              <div className="hidden items-center gap-2 sm:flex">
+                {event.myRsvpStatus === "going" ? (
+                  <Badge variant="going">{t("attendance.goingBadge")}</Badge>
+                ) : (
+                  <span className="tabular-nums text-xs font-bold text-white/85">
+                    {t("common.goingCount", { count: event.goingCount })}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Mobile-web full-bleed hero poster with floating back button */}
+      {/* Mobile-web full-bleed hero poster with floating back & manage buttons */}
       <div className="relative h-64 w-full overflow-hidden bg-[var(--stage)] md:hidden">
         <EventPosterArt
           coverUrl={event.coverUrl}
@@ -202,6 +214,16 @@ function EventDetailPage() {
         >
           <ArrowLeft className="h-4 w-4" />
         </Link>
+        {event.canManage && (
+          <Link
+            to="/e/$slug/manage"
+            params={{ slug: event.slug }}
+            className="absolute right-4 top-4 inline-flex h-9 items-center gap-1.5 rounded-full border border-white/25 bg-[#0B1F1E]/78 px-3.5 text-xs font-bold text-white backdrop-blur-xs"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            {t("manage.button")}
+          </Link>
+        )}
         <div className="absolute bottom-9 left-4 flex flex-wrap gap-2">
           <Badge variant="marigold">{t(`categories.${event.category}`)}</Badge>
           {event.status === "cancelled" && (
@@ -213,13 +235,24 @@ function EventDetailPage() {
       {/* Floating Porcelain Linen Sheet */}
       <div className="relative z-10 mx-auto -mt-6 max-w-6xl px-0 md:mt-0 md:px-3 md:pt-2 lg:px-4">
         <div className="festita-sheet px-4 py-5 shadow-[0_24px_60px_rgba(0,0,0,0.25)] sm:px-6 md:py-6">
-          <Link
-            to="/discover"
-            className="mb-5 hidden items-center gap-1.5 text-sm font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] md:inline-flex"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            {t("common.backToDiscover")}
-          </Link>
+          <div className="mb-5 hidden items-center justify-between gap-3 md:flex">
+            <Link
+              to="/discover"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              {t("common.backToDiscover")}
+            </Link>
+
+            {event.canManage && (
+              <Button asChild size="sm" variant="outline">
+                <Link to="/e/$slug/manage" params={{ slug: event.slug }}>
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  {t("manage.manageEvent")}
+                </Link>
+              </Button>
+            )}
+          </div>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
             {/* Left Editorial Column */}

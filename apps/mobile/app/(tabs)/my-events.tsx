@@ -12,7 +12,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarPlus, ChevronLeft, ChevronRight, MapPin } from "lucide-react-native";
+import { CalendarPlus, ChevronLeft, ChevronRight, MapPin, SlidersHorizontal } from "lucide-react-native";
 import type { EventCardDto } from "@festita/shared";
 import { festitaColors, festitaRadii } from "@festita/design-tokens";
 import {
@@ -30,7 +30,7 @@ import { AvatarStack } from "@/components/ui/UserAvatar";
 
 const C = festitaColors.light;
 
-type CalendarKind = "going" | "promoted" | "nearby";
+type CalendarKind = "hosting" | "going" | "promoted" | "nearby";
 type CalendarFilter = "all" | CalendarKind;
 
 interface CalendarEntry {
@@ -39,6 +39,11 @@ interface CalendarEntry {
 }
 
 const KIND_STYLE: Record<CalendarKind, { color: string; tint: string; ink: string }> = {
+  hosting: {
+    color: C.fiesta,
+    tint: C.fiestaTint,
+    ink: C.fiestaDeep,
+  },
   going: {
     color: C.verdigris,
     tint: C.verdigrisTint,
@@ -100,12 +105,14 @@ export default function CalendarScreen() {
   const entries = React.useMemo<CalendarEntry[]>(() => {
     const map = new Map<string, CalendarEntry>();
 
-    const goingEvents = [
-      ...(scheduleQuery.data?.upcoming ?? []),
-      ...(scheduleQuery.data?.hosting ?? []),
-    ];
-    for (const evt of goingEvents) {
-      map.set(evt.id, { event: evt, kind: "going" });
+    for (const evt of scheduleQuery.data?.hosting ?? []) {
+      map.set(evt.id, { event: evt, kind: "hosting" });
+    }
+
+    for (const evt of scheduleQuery.data?.upcoming ?? []) {
+      if (!map.has(evt.id)) {
+        map.set(evt.id, { event: evt, kind: "going" });
+      }
     }
 
     const discovered = discoverQuery.data?.events ?? [];
@@ -148,6 +155,7 @@ export default function CalendarScreen() {
   const counts = React.useMemo(
     () => ({
       all: entries.length,
+      hosting: entries.filter((e) => e.kind === "hosting").length,
       going: entries.filter((e) => e.kind === "going").length,
       promoted: entries.filter((e) => e.kind === "promoted").length,
       nearby: entries.filter((e) => e.kind === "nearby").length,
@@ -156,11 +164,13 @@ export default function CalendarScreen() {
   );
 
   const kindLabel = (kind: CalendarKind) =>
-    kind === "going"
-      ? t("calendar.kindGoing")
-      : kind === "promoted"
-        ? t("calendar.kindPromoted")
-        : t("calendar.kindNearby");
+    kind === "hosting"
+      ? t("calendar.kindHosting")
+      : kind === "going"
+        ? t("calendar.kindGoing")
+        : kind === "promoted"
+          ? t("calendar.kindPromoted")
+          : t("calendar.kindNearby");
 
   const weekdays = React.useMemo(() => getWeekdayHeaders(locale), [locale]);
   const firstOfMonth = new Date(viewYear, viewMonth, 1);
@@ -236,6 +246,15 @@ export default function CalendarScreen() {
             {(
               [
                 { key: "all", label: t("calendar.filterAll", { count: counts.all }), dot: null },
+                ...(user
+                  ? [
+                      {
+                        key: "hosting" as const,
+                        label: t("calendar.filterHosting", { count: counts.hosting }),
+                        dot: KIND_STYLE.hosting.color,
+                      },
+                    ]
+                  : []),
                 {
                   key: "going",
                   label: t("calendar.filterGoing", { count: counts.going }),
@@ -314,7 +333,9 @@ export default function CalendarScreen() {
                 const isTodayCell = key === todayKey;
                 const kinds = dotsByDay.get(key);
                 const orderedKinds: CalendarKind[] = kinds
-                  ? (["going", "promoted", "nearby"] as const).filter((k) => kinds.has(k))
+                  ? (["hosting", "going", "promoted", "nearby"] as const).filter((k) =>
+                      kinds.has(k),
+                    )
                   : [];
 
                 return (
@@ -438,30 +459,48 @@ export default function CalendarScreen() {
                           </Text>
                         </View>
 
-                        <Pressable
-                          onPress={async (e) => {
-                            e.stopPropagation();
-                            const res = await saveEventToDeviceCalendar({
-                              id: event.id,
-                              slug: event.slug,
-                              title: event.title,
-                              startsAt: event.startsAt,
-                              endsAt: event.endsAt,
-                              location: `${event.venueName}, ${event.neighborhood}`,
-                            });
-                            if (res.savedNatively) {
-                              Alert.alert(
-                                t("calendar.savedToPhoneTitle"),
-                                t("calendar.savedToPhoneMsg", { title: event.title }),
-                              );
-                            }
-                          }}
-                          style={styles.addCalBtn}
-                          accessibilityLabel={t("eventDetail.saveToCalendar")}
-                        >
-                          <CalendarPlus size={14} color={C.ink} />
-                          <Text style={styles.addCalText}>{t("calendar.addToPhone")}</Text>
-                        </Pressable>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                          {kind === "hosting" && (
+                            <Pressable
+                              onPress={(e) => {
+                                e.stopPropagation();
+                                router.push({
+                                  pathname: "/manage/[slug]",
+                                  params: { slug: event.slug },
+                                });
+                              }}
+                              style={styles.manageMiniPill}
+                              accessibilityLabel={t("manage.manageEvent")}
+                            >
+                              <SlidersHorizontal size={12} color="#FFFFFF" />
+                              <Text style={styles.manageMiniText}>{t("manage.button")}</Text>
+                            </Pressable>
+                          )}
+                          <Pressable
+                            onPress={async (e) => {
+                              e.stopPropagation();
+                              const res = await saveEventToDeviceCalendar({
+                                id: event.id,
+                                slug: event.slug,
+                                title: event.title,
+                                startsAt: event.startsAt,
+                                endsAt: event.endsAt,
+                                location: `${event.venueName}, ${event.neighborhood}`,
+                              });
+                              if (res.savedNatively) {
+                                Alert.alert(
+                                  t("calendar.savedToPhoneTitle"),
+                                  t("calendar.savedToPhoneMsg", { title: event.title }),
+                                );
+                              }
+                            }}
+                            style={styles.addCalBtn}
+                            accessibilityLabel={t("eventDetail.saveToCalendar")}
+                          >
+                            <CalendarPlus size={14} color={C.ink} />
+                            <Text style={styles.addCalText}>{t("calendar.addToPhone")}</Text>
+                          </Pressable>
+                        </View>
                       </View>
                     </View>
                   </Pressable>
@@ -687,6 +726,16 @@ const styles = StyleSheet.create({
     backgroundColor: C.canvas,
   },
   addCalText: { fontSize: 12, fontWeight: "700", color: C.ink },
+  manageMiniPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: festitaRadii.pill,
+    backgroundColor: C.stage,
+  },
+  manageMiniText: { fontSize: 11, fontWeight: "700", color: "#FFFFFF" },
   emptyBox: {
     backgroundColor: C.surface,
     borderRadius: festitaRadii.poster,

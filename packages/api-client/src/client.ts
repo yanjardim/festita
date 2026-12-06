@@ -282,6 +282,13 @@ export class FestitaClient {
     });
   }
 
+  async deleteBroadcast(slug: string, broadcastId: string): Promise<void> {
+    await this.request(
+      `/api/v1/events/${encodeURIComponent(slug)}/broadcasts/${encodeURIComponent(broadcastId)}`,
+      { method: "DELETE" },
+    );
+  }
+
   async createPoll(
     slug: string,
     input: { question: string; options: string[]; allowMultiple?: boolean },
@@ -297,6 +304,13 @@ export class FestitaClient {
       method: "POST",
       body: JSON.stringify({ optionId }),
     });
+  }
+
+  async deletePoll(slug: string, pollId: string): Promise<void> {
+    await this.request(
+      `/api/v1/events/${encodeURIComponent(slug)}/polls/${encodeURIComponent(pollId)}`,
+      { method: "DELETE" },
+    );
   }
 
   async addBringItem(
@@ -323,6 +337,13 @@ export class FestitaClient {
     );
   }
 
+  async deleteBringItem(slug: string, itemId: string): Promise<void> {
+    await this.request(
+      `/api/v1/events/${encodeURIComponent(slug)}/bring-items/${encodeURIComponent(itemId)}`,
+      { method: "DELETE" },
+    );
+  }
+
   async addComment(
     slug: string,
     body: string,
@@ -332,6 +353,13 @@ export class FestitaClient {
       method: "POST",
       body: JSON.stringify({ body, guestName }),
     });
+  }
+
+  async deleteComment(slug: string, commentId: string): Promise<void> {
+    await this.request(
+      `/api/v1/events/${encodeURIComponent(slug)}/comments/${encodeURIComponent(commentId)}`,
+      { method: "DELETE" },
+    );
   }
 
   // --- Calendar & Schedule ---

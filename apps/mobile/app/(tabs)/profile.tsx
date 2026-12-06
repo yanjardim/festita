@@ -22,16 +22,23 @@ import {
   Globe,
   LogOut,
   Pencil,
+  Plus,
   ShieldCheck,
+  SlidersHorizontal,
   Users,
 } from "lucide-react-native";
 import { festitaColors, festitaRadii } from "@festita/design-tokens";
-import { useTranslation } from "@festita/i18n";
+import {
+  formatShortDate,
+  formatTime24,
+  normalizeLocale,
+  useTranslation,
+} from "@festita/i18n";
 import { mobileApi, useMobileAuth } from "@/lib/auth";
 import { useMobileLocale } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
-import { Input, TicketCard, TicketDivider } from "@/components/ui/card";
-import { FestitaWordmark } from "@/components/ui/FestitaMark";
+import { Badge, Input, TicketCard, TicketDivider } from "@/components/ui/card";
+import { EventPosterArt, FestitaWordmark } from "@/components/ui/FestitaMark";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 
 const C = festitaColors.light;
@@ -39,7 +46,8 @@ const C = festitaColors.light;
 const VISIBILITY_KEYS = ["public", "friends", "invite_only"] as const;
 
 export default function ProfileScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const activeLocale = normalizeLocale(i18n.language);
   const { locale, setLocale } = useMobileLocale();
   const router = useRouter();
   const { user, login, register, logout, updateProfile, uploadAvatar } = useMobileAuth();
@@ -170,8 +178,9 @@ export default function ProfileScreen() {
     }
   };
 
+  const hostingEvents = scheduleQuery.data?.hosting ?? [];
   const goingCount = scheduleQuery.data?.upcoming.length ?? 0;
-  const hostingCount = scheduleQuery.data?.hosting.length ?? 0;
+  const hostingCount = hostingEvents.length;
   const pastCount = scheduleQuery.data?.past.length ?? 0;
 
   const languageSwitchRow = (
@@ -371,6 +380,107 @@ export default function ProfileScreen() {
               )}
             </View>
 
+            {/* My Created & Co-hosted Events Section */}
+            <View style={styles.section}>
+              <View style={styles.sectionHeaderRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.sectionTitle}>{t("manage.myEventsTitle")}</Text>
+                  <Text style={styles.sectionSub}>{t("manage.myEventsSub")}</Text>
+                </View>
+                <Pressable
+                  onPress={() => router.push("/create")}
+                  style={styles.createMiniBtn}
+                >
+                  <Plus size={13} color="#FFFFFF" />
+                  <Text style={styles.createMiniText}>{t("common.create")}</Text>
+                </Pressable>
+              </View>
+
+              {hostingEvents.length === 0 ? (
+                <View style={styles.emptyHostedCard}>
+                  <Text style={styles.settingTitle}>{t("manage.myEventsEmptyTitle")}</Text>
+                  <Text style={styles.settingSub}>{t("manage.myEventsEmptySub")}</Text>
+                  <View style={{ marginTop: 8 }}>
+                    <Button
+                      label={t("common.createEvent")}
+                      compact
+                      icon={<Plus size={14} color="#FFFFFF" />}
+                      onPress={() => router.push("/create")}
+                    />
+                  </View>
+                </View>
+              ) : (
+                <View style={styles.settingsCard}>
+                  {hostingEvents.map((evt, idx) => {
+                    const isPast = new Date(evt.startsAt).getTime() < Date.now() - 3 * 3600 * 1000;
+                    const isPrimaryHost = evt.host.id === user.id;
+                    return (
+                      <React.Fragment key={evt.id}>
+                        {idx > 0 && <View style={styles.fullDivider} />}
+                        <Pressable
+                          onPress={() =>
+                            router.push({ pathname: "/event/[slug]", params: { slug: evt.slug } })
+                          }
+                          style={styles.hostedRow}
+                        >
+                          <View style={styles.hostedThumb}>
+                            <EventPosterArt
+                              coverUrl={evt.coverUrl}
+                              coverPreset={evt.coverPreset}
+                              height={54}
+                            />
+                          </View>
+                          <View style={{ flex: 1, gap: 3 }}>
+                            <View style={styles.hostedMetaTop}>
+                              <Text style={styles.hostedDate}>
+                                {t("common.atTime", {
+                                  date: formatShortDate(evt.startsAt, activeLocale),
+                                  time: formatTime24(evt.startsAt, activeLocale),
+                                })}
+                              </Text>
+                              {evt.status === "cancelled" ? (
+                                <Badge label={t("manage.statusCancelled")} tone="danger" />
+                              ) : isPast ? (
+                                <Badge label={t("manage.statusPast")} tone="neutral" />
+                              ) : (
+                                <Badge
+                                  label={
+                                    isPrimaryHost ? t("manage.roleHost") : t("manage.roleCohost")
+                                  }
+                                  tone="going"
+                                />
+                              )}
+                            </View>
+                            <Text style={styles.settingTitle} numberOfLines={1}>
+                              {evt.title}
+                            </Text>
+                            <Text style={styles.settingSub} numberOfLines={1}>
+                              {evt.neighborhood},{" "}
+                              {t("common.goingCount", { count: evt.goingCount })}
+                            </Text>
+                          </View>
+                          <Pressable
+                            onPress={(e) => {
+                              e.stopPropagation();
+                              router.push({
+                                pathname: "/manage/[slug]",
+                                params: { slug: evt.slug },
+                              });
+                            }}
+                            style={styles.manageEventPill}
+                            accessibilityLabel={t("manage.manageEvent")}
+                          >
+                            <SlidersHorizontal size={12} color="#FFFFFF" />
+                            <Text style={styles.manageEventPillText}>{t("manage.button")}</Text>
+                          </Pressable>
+                        </Pressable>
+                      </React.Fragment>
+                    );
+                  })}
+                </View>
+              )}
+            </View>
+
             {/* Settings Section */}
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>{t("profile.settingsTitle")}</Text>
@@ -565,7 +675,65 @@ const styles = StyleSheet.create({
   field: { gap: 5 },
   fieldLabel: { fontSize: 12, fontWeight: "700", color: C.ink },
   section: { gap: 8 },
+  sectionHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    paddingHorizontal: 2,
+  },
   sectionTitle: { fontSize: 15, fontWeight: "800", color: C.ink, paddingHorizontal: 2 },
+  sectionSub: { fontSize: 12, color: C.graphite, paddingHorizontal: 2, marginTop: 1 },
+  createMiniBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: festitaRadii.pill,
+    backgroundColor: C.fiesta,
+  },
+  createMiniText: { fontSize: 12, fontWeight: "700", color: "#FFFFFF" },
+  emptyHostedCard: {
+    backgroundColor: C.surface,
+    borderRadius: festitaRadii.poster,
+    borderWidth: 1,
+    borderColor: C.hairline,
+    padding: 16,
+    gap: 4,
+  },
+  hostedRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 11,
+    padding: 12,
+  },
+  hostedThumb: {
+    width: 68,
+    height: 54,
+    borderRadius: 10,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: C.hairline,
+  },
+  hostedMetaTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flexWrap: "wrap",
+  },
+  hostedDate: { fontSize: 11, fontWeight: "700", color: C.fiesta },
+  manageEventPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: festitaRadii.pill,
+    backgroundColor: C.stage,
+  },
+  manageEventPillText: { fontSize: 11, fontWeight: "700", color: "#FFFFFF" },
+  fullDivider: { height: 1, backgroundColor: C.hairline },
   settingsCard: {
     backgroundColor: C.surface,
     borderRadius: festitaRadii.poster,

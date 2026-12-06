@@ -7,6 +7,7 @@ import {
   PackageCheck,
   Plus,
   Send,
+  Trash2,
 } from "lucide-react";
 import type { EventDetailDto } from "@festita/shared";
 import { formatShortDate, formatTime24, useFestitaLocale, useTranslation } from "@festita/i18n";
@@ -136,6 +137,46 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
     }
   };
 
+  const deleteBroadcast = async (broadcastId: string) => {
+    try {
+      await getApiClient().deleteBroadcast(event.slug, broadcastId);
+      toast(t("manage.broadcastDeletedToast"), "success");
+      onRefresh();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : t("common.tryAgain"), "error");
+    }
+  };
+
+  const deleteBringItem = async (itemId: string) => {
+    try {
+      await getApiClient().deleteBringItem(event.slug, itemId);
+      toast(t("manage.bringDeletedToast"), "success");
+      onRefresh();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : t("common.tryAgain"), "error");
+    }
+  };
+
+  const deletePoll = async (pollId: string) => {
+    try {
+      await getApiClient().deletePoll(event.slug, pollId);
+      toast(t("manage.pollDeletedToast"), "success");
+      onRefresh();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : t("common.tryAgain"), "error");
+    }
+  };
+
+  const deleteComment = async (commentId: string) => {
+    try {
+      await getApiClient().deleteComment(event.slug, commentId);
+      toast(t("manage.commentDeletedToast"), "success");
+      onRefresh();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : t("common.tryAgain"), "error");
+    }
+  };
+
   const postComment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!commentBody.trim()) return;
@@ -171,25 +212,37 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
             {event.broadcasts.map((bc) => (
               <div
                 key={bc.id}
-                className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--card)] p-3"
+                className="flex items-start justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--card)] p-3"
               >
-                <p className="text-sm text-[var(--foreground)]">{bc.message}</p>
-                <div className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-[var(--muted-foreground)]">
-                  <UserAvatar
-                    name={bc.author.displayName}
-                    avatarUrl={bc.author.avatarUrl}
-                    size="xs"
-                  />
-                  <span className="font-semibold text-[var(--foreground)]">
-                    {bc.author.displayName}
-                  </span>
-                  <span className="tabular-nums">
-                    {t("common.atTime", {
-                      date: formatShortDate(bc.createdAt, locale),
-                      time: formatTime24(bc.createdAt, locale),
-                    })}
-                  </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm text-[var(--foreground)]">{bc.message}</p>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-[var(--muted-foreground)]">
+                    <UserAvatar
+                      name={bc.author.displayName}
+                      avatarUrl={bc.author.avatarUrl}
+                      size="xs"
+                    />
+                    <span className="font-semibold text-[var(--foreground)]">
+                      {bc.author.displayName}
+                    </span>
+                    <span className="tabular-nums">
+                      {t("common.atTime", {
+                        date: formatShortDate(bc.createdAt, locale),
+                        time: formatTime24(bc.createdAt, locale),
+                      })}
+                    </span>
+                  </div>
                 </div>
+                {event.canManage && (
+                  <button
+                    type="button"
+                    onClick={() => void deleteBroadcast(bc.id)}
+                    aria-label={t("manage.deleteItemLabel")}
+                    className="shrink-0 rounded-lg p-1.5 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--secondary)] hover:text-[var(--destructive)] cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
             ))}
             {event.broadcasts.length === 0 && (
@@ -277,19 +330,31 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
                       )}
                     </div>
 
-                    <Button
-                      size="sm"
-                      variant={isMine ? "outline" : claimed ? "secondary" : "going"}
-                      disabled={claimed && !isMine}
-                      onClick={() => void claimItem(item.id)}
-                      className="shrink-0 whitespace-nowrap"
-                    >
-                      {isMine
-                        ? t("eventDetail.unclaim")
-                        : claimed
-                          ? t("eventDetail.claimed")
-                          : t("eventDetail.claim")}
-                    </Button>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        variant={isMine ? "outline" : claimed ? "secondary" : "going"}
+                        disabled={claimed && !isMine}
+                        onClick={() => void claimItem(item.id)}
+                        className="shrink-0 whitespace-nowrap"
+                      >
+                        {isMine
+                          ? t("eventDetail.unclaim")
+                          : claimed
+                            ? t("eventDetail.claimed")
+                            : t("eventDetail.claim")}
+                      </Button>
+                      {event.canManage && (
+                        <button
+                          type="button"
+                          onClick={() => void deleteBringItem(item.id)}
+                          aria-label={t("manage.deleteItemLabel")}
+                          className="rounded-lg p-1.5 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--secondary)] hover:text-[var(--destructive)] cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -379,9 +444,21 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
                     <h4 className="font-display text-sm font-bold text-[var(--foreground)]">
                       {poll.question}
                     </h4>
-                    <Badge variant="default" className="tabular-nums">
-                      {t("eventDetail.votes", { count: poll.totalVotes })}
-                    </Badge>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Badge variant="default" className="tabular-nums">
+                        {t("eventDetail.votes", { count: poll.totalVotes })}
+                      </Badge>
+                      {event.canManage && (
+                        <button
+                          type="button"
+                          onClick={() => void deletePoll(poll.id)}
+                          aria-label={t("manage.deleteItemLabel")}
+                          className="rounded-lg p-1 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--secondary)] hover:text-[var(--destructive)] cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <div className="mt-3 space-y-2">
                     {poll.options.map((opt) => {
@@ -456,6 +533,8 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
             <div className="mt-4 space-y-3">
               {event.comments.map((cm) => {
                 const name = cm.author?.displayName ?? cm.guestName ?? t("common.guest");
+                const canDeleteComment =
+                  event.canManage || Boolean(user && cm.author?.id === user.id);
                 return (
                   <div
                     key={cm.id}
@@ -481,6 +560,16 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
                       </div>
                       <p className="mt-1 text-sm text-[var(--foreground)]">{cm.body}</p>
                     </div>
+                    {canDeleteComment && (
+                      <button
+                        type="button"
+                        onClick={() => void deleteComment(cm.id)}
+                        aria-label={t("manage.deleteItemLabel")}
+                        className="shrink-0 self-start rounded-lg p-1.5 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--secondary)] hover:text-[var(--destructive)] cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
                 );
               })}

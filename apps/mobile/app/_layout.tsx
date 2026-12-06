@@ -36,6 +36,13 @@ export default function RootLayout() {
                   contentStyle: { backgroundColor: festitaColors.light.canvas },
                 }}
               />
+              <Stack.Screen
+                name="manage/[slug]"
+                options={{
+                  headerShown: false,
+                  contentStyle: { backgroundColor: festitaColors.light.stage },
+                }}
+              />
             </Stack>
           </MobileAuthProvider>
         </QueryClientProvider>

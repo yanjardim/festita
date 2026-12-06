@@ -17,6 +17,7 @@ import { Route as DiscoverRouteImport } from './routes/discover'
 import { Route as FriendsRouteImport } from './routes/friends'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ESlugRouteImport } from './routes/e.$slug'
+import { Route as ESlugManageRouteImport } from './routes/e.$slug_.manage'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -58,6 +59,11 @@ const ESlugRoute = ESlugRouteImport.update({
   path: '/e/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ESlugManageRoute = ESlugManageRouteImport.update({
+  id: '/e/$slug_/manage',
+  path: '/e/$slug/manage',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -68,6 +74,7 @@ export interface FileRoutesByFullPath {
   '/friends': typeof FriendsRoute
   '/profile': typeof ProfileRoute
   '/e/$slug': typeof ESlugRoute
+  '/e/$slug/manage': typeof ESlugManageRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -78,6 +85,7 @@ export interface FileRoutesByTo {
   '/friends': typeof FriendsRoute
   '/profile': typeof ProfileRoute
   '/e/$slug': typeof ESlugRoute
+  '/e/$slug/manage': typeof ESlugManageRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -89,6 +97,7 @@ export interface FileRoutesById {
   '/friends': typeof FriendsRoute
   '/profile': typeof ProfileRoute
   '/e/$slug': typeof ESlugRoute
+  '/e/$slug_/manage': typeof ESlugManageRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -101,6 +110,7 @@ export interface FileRouteTypes {
     | '/friends'
     | '/profile'
     | '/e/$slug'
+    | '/e/$slug/manage'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -111,6 +121,7 @@ export interface FileRouteTypes {
     | '/friends'
     | '/profile'
     | '/e/$slug'
+    | '/e/$slug/manage'
   id:
     | '__root__'
     | '/'
@@ -121,6 +132,7 @@ export interface FileRouteTypes {
     | '/friends'
     | '/profile'
     | '/e/$slug'
+    | '/e/$slug_/manage'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -132,6 +144,7 @@ export interface RootRouteChildren {
   FriendsRoute: typeof FriendsRoute
   ProfileRoute: typeof ProfileRoute
   ESlugRoute: typeof ESlugRoute
+  ESlugManageRoute: typeof ESlugManageRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -192,6 +205,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ESlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/e/$slug_/manage': {
+      id: '/e/$slug_/manage'
+      path: '/e/$slug/manage'
+      fullPath: '/e/$slug/manage'
+      preLoaderRoute: typeof ESlugManageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -204,6 +224,7 @@ const rootRouteChildren: RootRouteChildren = {
   FriendsRoute: FriendsRoute,
   ProfileRoute: ProfileRoute,
   ESlugRoute: ESlugRoute,
+  ESlugManageRoute: ESlugManageRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
