@@ -12,21 +12,30 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bell,
   CalendarDays,
   Camera,
+  Check,
   ChevronRight,
   Eye,
   Globe,
   LogOut,
+  Navigation,
   Pencil,
   Plus,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Users,
 } from "lucide-react-native";
+import {
+  EVENT_CATEGORIES,
+  PREFERRED_TIME_SLOTS,
+  type EventCategory,
+  type PreferredTimeSlot,
+} from "@festita/shared";
 import { festitaColors, festitaRadii } from "@festita/design-tokens";
 import {
   formatShortDate,
@@ -37,6 +46,13 @@ import {
 import { mobileApi, useMobileAuth } from "@/lib/auth";
 import { useMobileLocale } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
+import { DistanceUnitToggle } from "@/components/ui/DistancePill";
+import { MobileHomeLocationPicker } from "@/components/ui/HomeLocationPicker";
+import {
+  geoPlaceToMobileSavedHome,
+  useMobileLocation,
+  type MobileSavedHomeLocation,
+} from "@/lib/user-location";
 import { Badge, Input, TicketCard, TicketDivider } from "@/components/ui/card";
 import { EventPosterArt, FestitaWordmark } from "@/components/ui/FestitaMark";
 import { UserAvatar } from "@/components/ui/UserAvatar";
@@ -50,7 +66,9 @@ export default function ProfileScreen() {
   const activeLocale = normalizeLocale(i18n.language);
   const { locale, setLocale } = useMobileLocale();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { user, login, register, logout, updateProfile, uploadAvatar } = useMobileAuth();
+  const [savingInterests, setSavingInterests] = React.useState(false);
 
   // Auth form state
   const [mode, setMode] = React.useState<"signin" | "register">("signin");
@@ -63,6 +81,11 @@ export default function ProfileScreen() {
   const [editing, setEditing] = React.useState(false);
   const [editName, setEditName] = React.useState("");
   const [editCity, setEditCity] = React.useState("");
+  // undefined = untouched; null = cleared or typed without picking; object = picked suggestion
+  const [editHome, setEditHome] = React.useState<MobileSavedHomeLocation | null | undefined>(
+    undefined,
+  );
+  const { setHomeLocation, clearHomeLocation } = useMobileLocation();
   const [editBio, setEditBio] = React.useState("");
   const [savingProfile, setSavingProfile] = React.useState(false);
   const [uploadingPhoto, setUploadingPhoto] = React.useState(false);
@@ -76,6 +99,7 @@ export default function ProfileScreen() {
     if (user) {
       setEditName(user.displayName);
       setEditCity(user.homeCity ?? "");
+      setEditHome(undefined);
       setEditBio(user.bio ?? "");
     }
   }, [user]);
@@ -85,6 +109,55 @@ export default function ProfileScreen() {
     queryFn: () => mobileApi.getMySchedule(),
     enabled: Boolean(user),
   });
+
+  const interestsQuery = useQuery({
+    queryKey: ["mobile-interests", user?.id],
+    queryFn: () => mobileApi.getMyInterests(),
+    enabled: Boolean(user),
+  });
+
+  const interestProfile = interestsQuery.data?.profile ?? null;
+
+  const toggleInterestCategory = async (cat: EventCategory) => {
+    if (!interestProfile || savingInterests) return;
+    const current = interestProfile.explicitCategories;
+    const next = current.includes(cat) ? current.filter((c) => c !== cat) : [...current, cat];
+    setSavingInterests(true);
+    try {
+      const res = await mobileApi.updateMyInterests({
+        categories: next,
+        neighborhoods: interestProfile.explicitNeighborhoods,
+        timeSlots: interestProfile.explicitTimeSlots,
+      });
+      queryClient.setQueryData(["mobile-interests", user?.id], res);
+      await queryClient.invalidateQueries({ queryKey: ["mobile-events"] });
+      await queryClient.invalidateQueries({ queryKey: ["mobile-events-all"] });
+    } catch {
+      Alert.alert(t("interests.sectionTitle"), t("interests.saveFailed"));
+    } finally {
+      setSavingInterests(false);
+    }
+  };
+
+  const toggleTimeSlot = async (slot: PreferredTimeSlot) => {
+    if (!interestProfile || savingInterests) return;
+    const current = interestProfile.explicitTimeSlots;
+    const next = current.includes(slot) ? current.filter((s) => s !== slot) : [...current, slot];
+    setSavingInterests(true);
+    try {
+      const res = await mobileApi.updateMyInterests({
+        categories: interestProfile.explicitCategories,
+        neighborhoods: interestProfile.explicitNeighborhoods,
+        timeSlots: next,
+      });
+      queryClient.setQueryData(["mobile-interests", user?.id], res);
+      await queryClient.invalidateQueries({ queryKey: ["mobile-events"] });
+    } catch {
+      Alert.alert(t("interests.sectionTitle"), t("interests.saveFailed"));
+    } finally {
+      setSavingInterests(false);
+    }
+  };
 
   const handlePickAvatar = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -132,9 +205,24 @@ export default function ProfileScreen() {
     try {
       await updateProfile({
         displayName: editName.trim(),
-        homeCity: editCity.trim() || null,
         bio: editBio.trim() || null,
       });
+      if (editHome !== undefined) {
+        const typed = editCity.trim();
+        if (editHome) {
+          await setHomeLocation(editHome);
+        } else if (!typed) {
+          await clearHomeLocation();
+        } else {
+          // Typed a city without choosing a suggestion: resolve it so distances still work
+          const { places } = await mobileApi.searchPlaces(typed, { mode: "discovery", limit: 1 });
+          if (places[0]) {
+            await setHomeLocation({ ...geoPlaceToMobileSavedHome(places[0]), label: typed });
+          } else {
+            await updateProfile({ homeCity: typed, homeLatitude: null, homeLongitude: null });
+          }
+        }
+      }
       setEditing(false);
     } catch (err) {
       Alert.alert(
@@ -208,6 +296,19 @@ export default function ProfileScreen() {
           <Text style={[styles.langText, locale === "en" && styles.langTextActive]}>EN</Text>
         </Pressable>
       </View>
+    </View>
+  );
+
+  const distanceUnitSwitchRow = (
+    <View style={styles.settingRow}>
+      <View style={[styles.settingIcon, { backgroundColor: C.surfaceMuted }]}>
+        <Navigation size={16} color={C.ink} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.settingTitle}>{t("common.distanceUnit")}</Text>
+        <Text style={styles.settingSub}>{t("common.distanceUnitSub")}</Text>
+      </View>
+      <DistanceUnitToggle />
     </View>
   );
 
@@ -312,7 +413,11 @@ export default function ProfileScreen() {
               />
             </TicketCard>
 
-            <View style={styles.settingsCard}>{languageSwitchRow}</View>
+            <View style={styles.settingsCard}>
+              {languageSwitchRow}
+              <View style={styles.divider} />
+              {distanceUnitSwitchRow}
+            </View>
           </ScrollView>
         ) : (
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -330,11 +435,20 @@ export default function ProfileScreen() {
                   </View>
                   <View style={styles.field}>
                     <Text style={styles.fieldLabel}>{t("profile.homeCityLabel")}</Text>
-                    <Input
+                    <MobileHomeLocationPicker
                       value={editCity}
-                      onChangeText={setEditCity}
+                      onChangeText={(next) => {
+                        setEditCity(next);
+                        setEditHome(null);
+                      }}
+                      onSelect={(place) => {
+                        setEditCity(place.label);
+                        setEditHome(place);
+                      }}
+                      onClear={() => setEditHome(null)}
                       placeholder={t("profile.homeCityPlaceholder")}
                     />
+                    <Text style={styles.fieldHint}>{t("profile.homeCityHint")}</Text>
                   </View>
                   <View style={styles.field}>
                     <Text style={styles.fieldLabel}>{t("profile.bioLabel")}</Text>
@@ -481,11 +595,100 @@ export default function ProfileScreen() {
               )}
             </View>
 
+            {/* Interests & Recommendation Taste Profile */}
+            <View style={styles.section}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <Sparkles size={15} color={C.fiesta} />
+                <Text style={styles.sectionTitle}>{t("interests.sectionTitle")}</Text>
+              </View>
+              <View style={styles.interestsCard}>
+                <Text style={styles.settingSub}>{t("interests.sectionSub")}</Text>
+                <View style={styles.interestChipWrap}>
+                  {EVENT_CATEGORIES.map((cat) => {
+                    const selected = interestProfile?.explicitCategories.includes(cat) ?? false;
+                    return (
+                      <Pressable
+                        key={cat}
+                        disabled={savingInterests}
+                        onPress={() => void toggleInterestCategory(cat)}
+                        style={[styles.interestChip, selected && styles.interestChipActive]}
+                      >
+                        {selected && <Check size={12} color="#FFFFFF" />}
+                        <Text
+                          style={[
+                            styles.interestChipText,
+                            selected && styles.interestChipTextActive,
+                          ]}
+                        >
+                          {t(`categories.${cat}`)}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                <Text style={[styles.settingTitle, { marginTop: 4 }]}>
+                  {t("interests.timeSlotTitle")}
+                </Text>
+                <View style={styles.interestChipWrap}>
+                  {PREFERRED_TIME_SLOTS.map((slot) => {
+                    const selected = interestProfile?.explicitTimeSlots.includes(slot) ?? false;
+                    const slotKey =
+                      slot === "weekday_day"
+                        ? "interests.slotWeekdayDay"
+                        : slot === "weekday_evening"
+                          ? "interests.slotWeekdayEvening"
+                          : slot === "weekend_day"
+                            ? "interests.slotWeekendDay"
+                            : "interests.slotWeekendNight";
+                    return (
+                      <Pressable
+                        key={slot}
+                        disabled={savingInterests}
+                        onPress={() => void toggleTimeSlot(slot)}
+                        style={[styles.interestChip, selected && styles.interestSlotActive]}
+                      >
+                        <Text
+                          style={[
+                            styles.interestChipText,
+                            selected && styles.interestChipTextActive,
+                          ]}
+                        >
+                          {t(slotKey as never)}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                <View style={styles.learnedBox}>
+                  <Text style={styles.learnedHeading}>{t("interests.learnedLabel")}</Text>
+                  {interestProfile && interestProfile.topCategories.length > 0 ? (
+                    <View style={styles.interestChipWrap}>
+                      {interestProfile.topCategories.map((cat) => (
+                        <Badge
+                          key={cat}
+                          label={`${t(`categories.${cat}`)} · ${Math.round((interestProfile.categoryScores[cat] ?? 0) * 100)}%`}
+                          tone="marigold"
+                        />
+                      ))}
+                    </View>
+                  ) : (
+                    <Text style={styles.settingSub}>{t("interests.learnedEmpty")}</Text>
+                  )}
+                </View>
+              </View>
+            </View>
+
             {/* Settings Section */}
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>{t("profile.settingsTitle")}</Text>
               <View style={styles.settingsCard}>
                 {languageSwitchRow}
+
+                <View style={styles.divider} />
+
+                {distanceUnitSwitchRow}
 
                 <View style={styles.divider} />
 
@@ -572,7 +775,6 @@ export default function ProfileScreen() {
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.settingTitle}>{user.email}</Text>
-                    <Text style={styles.settingSub}>{t("profile.betterAuthSub")}</Text>
                   </View>
                 </View>
 
@@ -673,6 +875,7 @@ const styles = StyleSheet.create({
   metricNum: { fontSize: 20, fontWeight: "800", color: C.ink },
   metricLabel: { fontSize: 12, fontWeight: "600", color: C.graphite },
   field: { gap: 5 },
+  fieldHint: { fontSize: 12, color: C.graphite, lineHeight: 16 },
   fieldLabel: { fontSize: 12, fontWeight: "700", color: C.ink },
   section: { gap: 8 },
   sectionHeaderRow: {
@@ -783,4 +986,57 @@ const styles = StyleSheet.create({
     color: C.stageInk,
   },
   divider: { height: 1, backgroundColor: C.hairline, marginLeft: 60 },
+  interestsCard: {
+    backgroundColor: C.surface,
+    borderRadius: festitaRadii.poster,
+    borderWidth: 1,
+    borderColor: C.hairline,
+    padding: 14,
+    gap: 10,
+  },
+  interestChipWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 7,
+  },
+  interestChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: festitaRadii.pill,
+    borderWidth: 1,
+    borderColor: C.hairline,
+    backgroundColor: C.canvas,
+  },
+  interestChipActive: {
+    backgroundColor: C.fiesta,
+    borderColor: C.fiesta,
+  },
+  interestSlotActive: {
+    backgroundColor: C.stage,
+    borderColor: C.stage,
+  },
+  interestChipText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: C.ink,
+  },
+  interestChipTextActive: {
+    color: "#FFFFFF",
+  },
+  learnedBox: {
+    borderTopWidth: 1,
+    borderTopColor: C.hairline,
+    paddingTop: 10,
+    gap: 6,
+  },
+  learnedHeading: {
+    fontSize: 11,
+    fontWeight: "800",
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
+    color: C.graphite,
+  },
 });

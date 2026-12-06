@@ -3,7 +3,8 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle as drizzlePglite, type PgliteDatabase } from "drizzle-orm/pglite";
 import { drizzle as drizzlePostgres, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import { buildEventSearchText, type EventCategory } from "@festita/shared";
 import postgres from "postgres";
 import * as schema from "./schema.js";
 
@@ -28,6 +29,8 @@ const SCHEMA_STATEMENTS = [
     avatar_url TEXT,
     bio TEXT,
     home_city TEXT,
+    home_latitude DOUBLE PRECISION,
+    home_longitude DOUBLE PRECISION,
     calendar_token TEXT NOT NULL UNIQUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -36,6 +39,8 @@ const SCHEMA_STATEMENTS = [
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT FALSE`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS image TEXT`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS home_latitude DOUBLE PRECISION`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS home_longitude DOUBLE PRECISION`,
   `ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL`,
   `UPDATE users SET name = display_name WHERE name = '' OR name IS NULL`,
   `UPDATE users SET image = avatar_url WHERE image IS NULL AND avatar_url IS NOT NULL`,
@@ -118,12 +123,16 @@ const SCHEMA_STATEMENTS = [
     visibility TEXT NOT NULL DEFAULT 'public',
     capacity INTEGER,
     status TEXT NOT NULL DEFAULT 'published',
+    search_text TEXT NOT NULL DEFAULT '',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`,
+  `ALTER TABLE events ADD COLUMN IF NOT EXISTS search_text TEXT NOT NULL DEFAULT ''`,
   `CREATE INDEX IF NOT EXISTS idx_events_starts_at ON events(starts_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_events_status_starts_at ON events(status, starts_at)`,
   `CREATE INDEX IF NOT EXISTS idx_events_geo ON events(latitude, longitude)`,
   `CREATE INDEX IF NOT EXISTS idx_events_host ON events(host_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_events_search_tsv ON events USING GIN (to_tsvector('simple', search_text))`,
   `CREATE TABLE IF NOT EXISTS event_cohosts (
     event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -210,11 +219,122 @@ const SCHEMA_STATEMENTS = [
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`,
   `CREATE INDEX IF NOT EXISTS idx_comments_event ON event_comments(event_id)`,
+  `CREATE TABLE IF NOT EXISTS user_interests (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    categories_json TEXT NOT NULL DEFAULT '[]',
+    neighborhoods_json TEXT NOT NULL DEFAULT '[]',
+    time_slots_json TEXT NOT NULL DEFAULT '[]',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`,
+  `CREATE TABLE IF NOT EXISTS promotion_campaigns (
+    id TEXT PRIMARY KEY,
+    event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    tagline TEXT,
+    status TEXT NOT NULL DEFAULT 'draft',
+    tier TEXT NOT NULL DEFAULT 'boost_local',
+    billing_model TEXT NOT NULL DEFAULT 'flat_package',
+    target_categories_json TEXT NOT NULL DEFAULT '[]',
+    target_neighborhoods_json TEXT NOT NULL DEFAULT '[]',
+    target_city TEXT,
+    target_radius_km DOUBLE PRECISION,
+    target_placements_json TEXT NOT NULL DEFAULT '["discover","map","calendar"]',
+    starts_at TIMESTAMPTZ NOT NULL,
+    ends_at TIMESTAMPTZ NOT NULL,
+    priority_weight DOUBLE PRECISION NOT NULL DEFAULT 1.25,
+    max_impressions INTEGER,
+    daily_impression_cap INTEGER,
+    currency TEXT NOT NULL DEFAULT 'BRL',
+    budget_cents INTEGER NOT NULL DEFAULT 0,
+    spent_cents INTEGER NOT NULL DEFAULT 0,
+    payment_status TEXT NOT NULL DEFAULT 'unpaid',
+    payment_provider TEXT,
+    external_checkout_id TEXT,
+    external_payment_ref TEXT,
+    paid_at TIMESTAMPTZ,
+    impressions_count INTEGER NOT NULL DEFAULT 0,
+    clicks_count INTEGER NOT NULL DEFAULT 0,
+    rsvps_count INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_campaigns_event ON promotion_campaigns(event_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_campaigns_owner ON promotion_campaigns(owner_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_campaigns_status_window ON promotion_campaigns(status, starts_at, ends_at)`,
+  `CREATE TABLE IF NOT EXISTS user_signals (
+    id TEXT PRIMARY KEY,
+    user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+    anon_id TEXT,
+    event_id TEXT REFERENCES events(id) ON DELETE CASCADE,
+    campaign_id TEXT REFERENCES promotion_campaigns(id) ON DELETE SET NULL,
+    signal_type TEXT NOT NULL,
+    category TEXT,
+    neighborhood TEXT,
+    surface TEXT NOT NULL DEFAULT 'discover',
+    platform TEXT NOT NULL DEFAULT 'web',
+    metadata_json TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_user_signals_user_created ON user_signals(user_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_user_signals_anon_created ON user_signals(anon_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_user_signals_event_type ON user_signals(event_id, signal_type)`,
+  `CREATE INDEX IF NOT EXISTS idx_user_signals_campaign_type ON user_signals(campaign_id, signal_type)`,
+  `CREATE TABLE IF NOT EXISTS campaign_ledger_events (
+    id TEXT PRIMARY KEY,
+    campaign_id TEXT NOT NULL REFERENCES promotion_campaigns(id) ON DELETE CASCADE,
+    event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    viewer_key TEXT,
+    surface TEXT,
+    platform TEXT,
+    amount_cents INTEGER NOT NULL DEFAULT 0,
+    dedupe_key TEXT,
+    metadata_json TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_campaign_ledger_dedupe ON campaign_ledger_events(dedupe_key)`,
+  `CREATE INDEX IF NOT EXISTS idx_campaign_ledger_campaign_created ON campaign_ledger_events(campaign_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_campaign_ledger_viewer_event ON campaign_ledger_events(viewer_key, event_id, created_at)`,
 ];
 
 export async function ensureSchema(db: AppDb): Promise<void> {
   for (const statement of SCHEMA_STATEMENTS) {
     await db.execute(sql.raw(statement));
+  }
+
+  // Backfill normalized search_text for any pre-existing events created before the column existed
+  const missingSearchRows = await db
+    .select({
+      id: schema.events.id,
+      title: schema.events.title,
+      venueName: schema.events.venueName,
+      neighborhood: schema.events.neighborhood,
+      description: schema.events.description,
+      category: schema.events.category,
+      hostDisplayName: schema.users.displayName,
+      hostHandle: schema.users.handle,
+    })
+    .from(schema.events)
+    .leftJoin(schema.users, eq(schema.events.hostId, schema.users.id))
+    .where(eq(schema.events.searchText, ""));
+
+  for (const row of missingSearchRows) {
+    const searchText = buildEventSearchText({
+      title: row.title,
+      venueName: row.venueName,
+      neighborhood: row.neighborhood,
+      description: row.description,
+      category: row.category as EventCategory,
+      hostDisplayName: row.hostDisplayName,
+      hostHandle: row.hostHandle,
+    });
+    if (searchText) {
+      await db
+        .update(schema.events)
+        .set({ searchText })
+        .where(eq(schema.events.id, row.id));
+    }
   }
 }
 

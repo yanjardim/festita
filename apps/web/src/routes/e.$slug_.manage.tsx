@@ -37,7 +37,9 @@ import {
 } from "@festita/i18n";
 import { getApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { EventAccessFields } from "@/components/EventAccessFields";
 import { EventPosterArt } from "@/components/EventPosterArt";
+import { EventPromotePanel } from "@/components/EventPromotePanel";
 import { LocationAddressPicker } from "@/components/LocationAddressPicker";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Badge } from "@/components/ui/badge";
@@ -52,7 +54,7 @@ export const Route = createFileRoute("/e/$slug_/manage")({
   component: ManageEventPage,
 });
 
-type ManageTab = "details" | "content" | "people" | "status";
+type ManageTab = "details" | "content" | "people" | "promote" | "status";
 
 function toLocalDateTimeInput(iso: string | null): string {
   if (!iso) return "";
@@ -403,72 +405,56 @@ function ManageEventPage() {
 
   if (!user) {
     return (
-      <div className="bg-[var(--stage)] pb-4">
-        <div className="mx-auto max-w-5xl px-0 sm:px-3 lg:px-4">
-          <div className="festita-sheet px-4 py-16 text-center">
-            <TicketCard className="mx-auto max-w-md p-8">
-              <h1 className="font-display text-2xl font-extrabold">{t("manage.noAccessTitle")}</h1>
-              <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-                {t("manage.noAccessSub")}
-              </p>
-              <Button asChild className="mt-6 w-full">
-                <Link to="/auth">{t("common.signIn")}</Link>
-              </Button>
-            </TicketCard>
-          </div>
-        </div>
+      <div className="bg-[var(--background)] px-4 py-16 text-center sm:px-6">
+        <TicketCard className="mx-auto max-w-md p-8">
+          <h1 className="font-display text-2xl font-extrabold">{t("manage.noAccessTitle")}</h1>
+          <p className="mt-2 text-sm text-[var(--muted-foreground)]">
+            {t("manage.noAccessSub")}
+          </p>
+          <Button asChild className="mt-6 w-full">
+            <Link to="/auth">{t("common.signIn")}</Link>
+          </Button>
+        </TicketCard>
       </div>
     );
   }
 
   if (eventQuery.isLoading) {
     return (
-      <div className="bg-[var(--stage)] pb-4">
-        <div className="mx-auto max-w-5xl px-0 sm:px-3 lg:px-4">
-          <div className="festita-sheet px-4 py-16 text-center text-sm text-[var(--muted-foreground)]">
-            {t("eventDetail.loading")}
-          </div>
-        </div>
+      <div className="bg-[var(--background)] px-4 py-16 text-center text-sm text-[var(--muted-foreground)] sm:px-6">
+        {t("eventDetail.loading")}
       </div>
     );
   }
 
   if (!event) {
     return (
-      <div className="bg-[var(--stage)] pb-4">
-        <div className="mx-auto max-w-5xl px-0 sm:px-3 lg:px-4">
-          <div className="festita-sheet px-4 py-16 text-center">
-            <h1 className="font-display text-2xl font-bold">{t("eventDetail.notFoundTitle")}</h1>
-            <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-              {t("eventDetail.notFoundSub")}
-            </p>
-            <Button asChild className="mt-6">
-              <Link to="/profile">{t("common.profile")}</Link>
-            </Button>
-          </div>
-        </div>
+      <div className="bg-[var(--background)] px-4 py-16 text-center sm:px-6">
+        <h1 className="font-display text-2xl font-bold">{t("eventDetail.notFoundTitle")}</h1>
+        <p className="mt-2 text-sm text-[var(--muted-foreground)]">
+          {t("eventDetail.notFoundSub")}
+        </p>
+        <Button asChild className="mt-6">
+          <Link to="/profile">{t("common.profile")}</Link>
+        </Button>
       </div>
     );
   }
 
   if (!event.canManage) {
     return (
-      <div className="bg-[var(--stage)] pb-4">
-        <div className="mx-auto max-w-5xl px-0 sm:px-3 lg:px-4">
-          <div className="festita-sheet px-4 py-16 text-center">
-            <TicketCard className="mx-auto max-w-md p-8">
-              <h1 className="font-display text-2xl font-extrabold">{t("manage.noAccessTitle")}</h1>
-              <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-                {t("manage.noAccessSub")}
-              </p>
-              <Button asChild className="mt-6 w-full">
-                <Link to="/e/$slug" params={{ slug: event.slug }}>
-                  {t("manage.backToEvent")}
-                </Link>
-              </Button>
-            </TicketCard>
-          </div>
-        </div>
+      <div className="bg-[var(--background)] px-4 py-16 text-center sm:px-6">
+        <TicketCard className="mx-auto max-w-md p-8">
+          <h1 className="font-display text-2xl font-extrabold">{t("manage.noAccessTitle")}</h1>
+          <p className="mt-2 text-sm text-[var(--muted-foreground)]">
+            {t("manage.noAccessSub")}
+          </p>
+          <Button asChild className="mt-6 w-full">
+            <Link to="/e/$slug" params={{ slug: event.slug }}>
+              {t("manage.backToEvent")}
+            </Link>
+          </Button>
+        </TicketCard>
       </div>
     );
   }
@@ -501,26 +487,21 @@ function ManageEventPage() {
   ];
 
   return (
-    <div className="bg-[var(--stage)] pb-4">
-      {/* Velvet Frame Backstage Header */}
-      <section className="festita-stage">
-        <div className="mx-auto max-w-5xl px-4 pb-5 pt-5 sm:px-6">
+    <div className="bg-[var(--background)] pb-12">
+      {/* Editorial Backstage Header */}
+      <header className="border-b border-[var(--border)]">
+        <div className="mx-auto max-w-5xl px-4 pb-5 pt-6 sm:px-6 sm:pt-7">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Link
               to="/e/$slug"
               params={{ slug: event.slug }}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--stage-muted)] transition-colors hover:text-[var(--stage-foreground)]"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--muted-foreground)] transition-colors hover:text-[var(--foreground)]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               {t("manage.backToEvent")}
             </Link>
 
-            <Button
-              asChild
-              size="sm"
-              variant="outline"
-              className="border-white/20 bg-white/10 text-white hover:bg-white/18 hover:text-white"
-            >
+            <Button asChild size="sm" variant="outline">
               <Link to="/e/$slug" params={{ slug: event.slug }}>
                 <ExternalLink className="h-3.5 w-3.5" />
                 {t("manage.viewEventPage")}
@@ -530,7 +511,7 @@ function ManageEventPage() {
 
           {/* Signature Backstage Identity Strip */}
           <div className="mt-4 flex items-center gap-4">
-            <div className="h-14 w-20 shrink-0 overflow-hidden rounded-xl border border-white/20 shadow-md">
+            <div className="h-14 w-20 shrink-0 overflow-hidden rounded-xl border border-[var(--border)] shadow-xs">
               <EventPosterArt
                 coverUrl={coverUrl}
                 coverPreset={coverPreset}
@@ -539,20 +520,18 @@ function ManageEventPage() {
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="truncate font-display text-2xl font-extrabold text-[var(--stage-foreground)] sm:text-3xl">
+                <h1 className="truncate font-display text-2xl font-extrabold tracking-tight text-[var(--foreground)] sm:text-3xl">
                   {event.title}
                 </h1>
                 {event.status === "cancelled" ? (
                   <Badge variant="destructive">{t("manage.statusCancelled")}</Badge>
                 ) : isPast ? (
-                  <Badge variant="outline" className="border-white/25 bg-white/10 text-white">
-                    {t("manage.statusPast")}
-                  </Badge>
+                  <Badge variant="default">{t("manage.statusPast")}</Badge>
                 ) : (
                   <Badge variant="going">{t("manage.statusLive")}</Badge>
                 )}
               </div>
-              <p className="tabular-nums mt-1 text-xs font-semibold text-[var(--stage-muted)]">
+              <p className="tabular-nums mt-1 text-xs font-semibold text-[var(--muted-foreground)]">
                 {t("common.atTime", {
                   date: formatShortDate(event.startsAt, locale),
                   time: formatTime24(event.startsAt, locale),
@@ -564,12 +543,13 @@ function ManageEventPage() {
           </div>
 
           {/* Inline Backstage Section Tabs */}
-          <div className="mt-5 flex gap-1.5 overflow-x-auto pb-0.5">
+          <div className="no-scrollbar mt-5 flex gap-1.5 overflow-x-auto pb-0.5">
             {(
               [
                 { id: "details", label: t("manage.tabDetails"), icon: SlidersHorizontal },
                 { id: "content", label: t("manage.tabContent"), icon: Megaphone },
                 { id: "people", label: t("manage.tabPeople"), icon: Users },
+                { id: "promote", label: t("manage.tabPromote"), icon: BarChart3 },
                 { id: "status", label: t("manage.tabStatus"), icon: Shield },
               ] as const
             ).map((tab) => {
@@ -580,10 +560,10 @@ function ManageEventPage() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer ${
                     active
-                      ? "bg-[var(--background)] text-[var(--foreground)] shadow-xs"
-                      : "border border-white/15 bg-white/8 text-white/80 hover:bg-white/14 hover:text-white"
+                      ? "border-[var(--foreground)] bg-[var(--foreground)] text-[var(--background)] shadow-xs"
+                      : "border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:border-[var(--border-strong)] hover:text-[var(--foreground)]"
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" />
@@ -593,11 +573,10 @@ function ManageEventPage() {
             })}
           </div>
         </div>
-      </section>
+      </header>
 
-      {/* Floating Porcelain Linen Sheet */}
-      <div className="mx-auto max-w-5xl px-0 sm:px-3 lg:px-4">
-        <div className="festita-sheet px-4 py-6 shadow-[0_24px_60px_rgba(0,0,0,0.22)] sm:px-6">
+      {/* Main Backstage Workspace */}
+      <div className="mx-auto max-w-5xl px-4 pt-6 sm:px-6">
           {/* TAB 1: DETAILS & POSTER */}
           {activeTab === "details" && (
             <form onSubmit={handleSaveDetails} className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -801,42 +780,12 @@ function ManageEventPage() {
                     />
                   </div>
 
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="mb-1.5 block text-xs font-bold">
-                        {t("create.visibilityLabel")}
-                      </label>
-                      <div className="grid grid-cols-3 gap-1.5">
-                        {(["public", "friends", "invite_only"] as const).map((opt) => (
-                          <button
-                            key={opt}
-                            type="button"
-                            onClick={() => setVisibility(opt)}
-                            className={`rounded-full border py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                              visibility === opt
-                                ? "border-[var(--stage)] bg-[var(--stage)] text-[var(--stage-foreground)]"
-                                : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)]"
-                            }`}
-                          >
-                            {t(`visibility.${opt}`)}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="mb-1.5 block text-xs font-bold">
-                        {t("create.capacityLabel")}
-                      </label>
-                      <Input
-                        type="number"
-                        min={1}
-                        placeholder={t("create.capacityPlaceholder")}
-                        value={capacity}
-                        onChange={(e) => setCapacity(e.target.value)}
-                      />
-                    </div>
-                  </div>
+                  <EventAccessFields
+                    visibility={visibility}
+                    onVisibilityChange={setVisibility}
+                    capacity={capacity}
+                    onCapacityChange={setCapacity}
+                  />
                 </Card>
 
                 <Button
@@ -1351,7 +1300,10 @@ function ManageEventPage() {
             </div>
           )}
 
-          {/* TAB 4: STATUS & DANGER ACTIONS */}
+          {/* TAB 4: PROMOTE & CAMPAIGNS */}
+          {activeTab === "promote" && <EventPromotePanel event={event} />}
+
+          {/* TAB 5: STATUS & DANGER ACTIONS */}
           {activeTab === "status" && (
             <div className="mx-auto max-w-2xl space-y-5">
               <Card className="p-5">
@@ -1402,7 +1354,6 @@ function ManageEventPage() {
               </Card>
             </div>
           )}
-        </div>
       </div>
 
       {/* Delete Confirmation Dialog */}

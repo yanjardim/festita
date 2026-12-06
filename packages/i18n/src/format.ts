@@ -102,3 +102,64 @@ export function normalizeLocale(raw: string | null | undefined): SupportedLocale
   if (!raw) return "pt-BR";
   return raw.toLowerCase().startsWith("en") ? "en" : "pt-BR";
 }
+
+const KM_TO_MILES = 0.621371192;
+const FEET_PER_MILE = 5280;
+
+function formatLocalizedDecimal(value: number, locale: string, maxDecimals: number): string {
+  const rounded = maxDecimals === 0 ? Math.round(value) : Number(value.toFixed(maxDecimals));
+  return new Intl.NumberFormat(intlLocale(locale), {
+    minimumFractionDigits: maxDecimals === 1 && rounded < 10 ? 1 : 0,
+    maximumFractionDigits: maxDecimals,
+  }).format(rounded);
+}
+
+/**
+ * Formats an event distance in km or miles, localized for English and Portuguese (BR).
+ * Automatically drops to meters (< 1 km) or feet (< 0.1 mi) when very close,
+ * and omits decimals for long distances (>= 100 km / >= 100 mi).
+ */
+export function formatEventDistance(
+  km: number | null | undefined,
+  options?: {
+    unit?: "km" | "mi";
+    locale?: string;
+    style?: "away" | "compact";
+    approximate?: boolean;
+  },
+): string | null {
+  if (km === null || km === undefined || !Number.isFinite(km) || km < 0) return null;
+  const unit = options?.unit ?? "km";
+  const locale = options?.locale ?? "pt-BR";
+  const style = options?.style ?? "away";
+  const prefix = options?.approximate ? "~" : "";
+  const isEn = locale.startsWith("en");
+
+  if (unit === "mi") {
+    const miles = km * KM_TO_MILES;
+    if (miles < 0.1) {
+      const feet = Math.max(100, Math.round((miles * FEET_PER_MILE) / 50) * 50);
+      const formatted = new Intl.NumberFormat(intlLocale(locale)).format(feet);
+      if (style === "compact") return `${prefix}${formatted} ${isEn ? "ft" : "pés"}`;
+      return isEn ? `${prefix}${formatted} ft away` : `a ${prefix}${formatted} pés`;
+    }
+    const decimals = miles >= 100 ? 0 : 1;
+    const formatted = formatLocalizedDecimal(miles, locale, decimals);
+    if (style === "compact") return `${prefix}${formatted} mi`;
+    return isEn ? `${prefix}${formatted} mi away` : `a ${prefix}${formatted} mi`;
+  }
+
+  if (km < 1) {
+    const meters = Math.max(100, Math.round((km * 1000) / 10) * 10);
+    if (meters < 1000) {
+      const formatted = new Intl.NumberFormat(intlLocale(locale)).format(meters);
+      if (style === "compact") return `${prefix}${formatted} m`;
+      return isEn ? `${prefix}${formatted} m away` : `a ${prefix}${formatted} m`;
+    }
+  }
+
+  const decimals = km >= 100 ? 0 : 1;
+  const formatted = formatLocalizedDecimal(km, locale, decimals);
+  if (style === "compact") return `${prefix}${formatted} km`;
+  return isEn ? `${prefix}${formatted} km away` : `a ${prefix}${formatted} km`;
+}

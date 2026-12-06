@@ -13,10 +13,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarPlus, ChevronLeft, ChevronRight, MapPin, SlidersHorizontal } from "lucide-react-native";
-import type { EventCardDto } from "@festita/shared";
+import { resolveEventDistanceKm, type EventCardDto } from "@festita/shared";
 import { festitaColors, festitaRadii } from "@festita/design-tokens";
 import {
   formatDayHeading,
+  formatEventDistance,
   formatMonthYear,
   formatShortDate,
   formatTime24,
@@ -26,6 +27,8 @@ import {
 } from "@festita/i18n";
 import { mobileApi, useMobileAuth } from "@/lib/auth";
 import { saveEventToDeviceCalendar } from "@/lib/calendar";
+import { useMobileLocation } from "@/lib/user-location";
+import { DistancePill } from "@/components/ui/DistancePill";
 import { AvatarStack } from "@/components/ui/UserAvatar";
 
 const C = festitaColors.light;
@@ -70,17 +73,18 @@ function isoToDayKey(iso: string): string {
 }
 
 function isPromotedCandidate(evt: EventCardDto): boolean {
-  return (
-    evt.category === "music" ||
-    evt.category === "culture" ||
-    evt.goingCount >= 3
-  );
+  return Boolean(evt.promotion?.isPromoted);
 }
 
 export default function CalendarScreen() {
   const { t, i18n } = useTranslation();
   const locale = normalizeLocale(i18n.language);
   const { user } = useMobileAuth();
+  const {
+    coords: userCoords,
+    unit: distanceUnit,
+    isApproximate: distanceIsApproximate,
+  } = useMobileLocation();
   const router = useRouter();
 
   const today = React.useMemo(() => new Date(), []);
@@ -99,7 +103,13 @@ export default function CalendarScreen() {
 
   const discoverQuery = useQuery({
     queryKey: ["mobile-calendar-discover", user?.id],
-    queryFn: () => mobileApi.discoverEvents({ time: "all", limit: 60 }),
+    queryFn: () =>
+      mobileApi.discoverEvents({
+        time: "all",
+        sort: "recommended",
+        surface: "calendar",
+        limit: 60,
+      }),
   });
 
   const entries = React.useMemo<CalendarEntry[]>(() => {
@@ -403,6 +413,10 @@ export default function CalendarScreen() {
             <View style={styles.agendaList}>
               {visibleEntries.map(({ event, kind }) => {
                 const meta = KIND_STYLE[kind];
+                const distanceLabel = formatEventDistance(
+                  resolveEventDistanceKm(event, userCoords),
+                  { unit: distanceUnit, locale, style: "away", approximate: distanceIsApproximate },
+                );
                 return (
                   <Pressable
                     key={event.id}
@@ -439,10 +453,13 @@ export default function CalendarScreen() {
                       ) : null}
 
                       <View style={styles.venueRow}>
-                        <MapPin size={13} color={C.graphite} />
-                        <Text style={styles.venueText} numberOfLines={1}>
-                          {event.venueName}, {event.neighborhood}
-                        </Text>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 5, flex: 1, minWidth: 0 }}>
+                          <MapPin size={13} color={C.graphite} />
+                          <Text style={styles.venueText} numberOfLines={1}>
+                            {event.venueName}, {event.neighborhood}
+                          </Text>
+                        </View>
+                        {distanceLabel ? <DistancePill label={distanceLabel} /> : null}
                       </View>
 
                       <View style={styles.eventBottomRow}>

@@ -3,26 +3,39 @@ import type {
   AuthUser,
   BringItemDto,
   BroadcastDto,
+  CampaignAnalyticsDto,
+  CampaignTierConfigDto,
   CloneEventInput,
+  CreateCampaignInput,
   CreateCircleInput,
   CreateEventInput,
+  DiscoveryMetaDto,
   DiscoveryQuery,
   EventCardDto,
   EventCommentDto,
   EventDetailDto,
+  EventSuggestQuery,
+  EventSuggestResponseDto,
   FriendCircleDto,
   FriendshipDto,
   GeoPlaceDto,
+  GeoSearchMode,
+  IpLocationDto,
   LoginInput,
   MyScheduleDto,
   PollDto,
+  PromotionCampaignDto,
   RegisterInput,
   RsvpAttendeeDto,
   SendInvitesInput,
+  TrackSignalInput,
+  UpdateCampaignInput,
   UpdateCircleInput,
   UpdateEventInput,
+  UpdateInterestsInput,
   UpdateProfileInput,
   UpsertRsvpInput,
+  UserInterestProfileDto,
   UserSummary,
 } from "@festita/shared";
 
@@ -50,6 +63,7 @@ export interface FestitaClientOptions {
   tokenStore?: TokenStore;
   fetchImpl?: typeof fetch;
   credentials?: RequestCredentials;
+  getAnonId?: () => string | null | Promise<string | null>;
 }
 
 export class FestitaClient {
@@ -57,12 +71,14 @@ export class FestitaClient {
   private readonly tokenStore?: TokenStore;
   private readonly fetchImpl: typeof fetch;
   private readonly credentials?: RequestCredentials;
+  private readonly getAnonId?: () => string | null | Promise<string | null>;
 
   constructor(options: FestitaClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
     this.tokenStore = options.tokenStore;
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
     this.credentials = options.credentials;
+    this.getAnonId = options.getAnonId;
   }
 
   getBaseUrl(): string {
@@ -93,6 +109,11 @@ export class FestitaClient {
       : null;
     if (cookieHeader && !headers.has("Cookie")) {
       headers.set("Cookie", cookieHeader);
+    }
+
+    const anonId = this.getAnonId ? await this.getAnonId() : null;
+    if (anonId && !headers.has("x-festita-anon-id")) {
+      headers.set("x-festita-anon-id", anonId);
     }
 
     const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
@@ -181,6 +202,8 @@ export class FestitaClient {
       displayName: input.displayName,
       handle: input.handle,
       homeCity: input.homeCity,
+      homeLatitude: input.homeLatitude,
+      homeLongitude: input.homeLongitude,
     });
   }
 
@@ -216,23 +239,63 @@ export class FestitaClient {
   // --- Geocoding & Address Autocomplete ---
   async searchPlaces(
     q: string,
-    opts?: { lat?: number; lng?: number; limit?: number },
+    opts?: {
+      lat?: number;
+      lng?: number;
+      limit?: number;
+      mode?: GeoSearchMode;
+      lang?: string;
+      signal?: AbortSignal;
+    },
   ): Promise<{ places: GeoPlaceDto[] }> {
     const params = new URLSearchParams({ q });
     if (opts?.lat !== undefined) params.set("lat", String(opts.lat));
     if (opts?.lng !== undefined) params.set("lng", String(opts.lng));
     if (opts?.limit !== undefined) params.set("limit", String(opts.limit));
-    return this.request<{ places: GeoPlaceDto[] }>(`/api/v1/geo/search?${params.toString()}`);
+    if (opts?.mode !== undefined) params.set("mode", opts.mode);
+    if (opts?.lang !== undefined) params.set("lang", opts.lang);
+    return this.request<{ places: GeoPlaceDto[] }>(`/api/v1/geo/search?${params.toString()}`, {
+      signal: opts?.signal,
+    });
   }
 
-  async reverseGeocode(lat: number, lng: number): Promise<{ place: GeoPlaceDto | null }> {
+  async reverseGeocode(
+    lat: number,
+    lng: number,
+    options?: { signal?: AbortSignal },
+  ): Promise<{ place: GeoPlaceDto | null }> {
     return this.request<{ place: GeoPlaceDto | null }>(
       `/api/v1/geo/reverse?lat=${encodeURIComponent(String(lat))}&lng=${encodeURIComponent(String(lng))}`,
+      { signal: options?.signal },
     );
   }
 
+  async getIpLocation(options?: { signal?: AbortSignal }): Promise<{ location: IpLocationDto | null }> {
+    return this.request<{ location: IpLocationDto | null }>("/api/v1/geo/ip", {
+      signal: options?.signal,
+    });
+  }
+
+  async suggestEvents(
+    query: Partial<EventSuggestQuery> & { q: string },
+    options?: { signal?: AbortSignal },
+  ): Promise<EventSuggestResponseDto> {
+    const params = new URLSearchParams();
+    for (const [key, val] of Object.entries(query)) {
+      if (val !== undefined && val !== null && val !== "") {
+        params.set(key, String(val));
+      }
+    }
+    return this.request<EventSuggestResponseDto>(`/api/v1/events/suggest?${params.toString()}`, {
+      signal: options?.signal,
+    });
+  }
+
   // --- Events & Map Discovery ---
-  async discoverEvents(query: Partial<DiscoveryQuery> = {}): Promise<{ events: EventCardDto[] }> {
+  async discoverEvents(
+    query: Partial<DiscoveryQuery> = {},
+    options?: { signal?: AbortSignal },
+  ): Promise<{ events: EventCardDto[]; meta?: DiscoveryMetaDto }> {
     const params = new URLSearchParams();
     for (const [key, val] of Object.entries(query)) {
       if (val !== undefined && val !== null && val !== "") {
@@ -240,7 +303,82 @@ export class FestitaClient {
       }
     }
     const qs = params.toString();
-    return this.request<{ events: EventCardDto[] }>(`/api/v1/events${qs ? `?${qs}` : ""}`);
+    return this.request<{ events: EventCardDto[]; meta?: DiscoveryMetaDto }>(
+      `/api/v1/events${qs ? `?${qs}` : ""}`,
+      {
+        signal: options?.signal,
+      },
+    );
+  }
+
+  // --- Interests, Behavioral Signals & Self-Serve Promotion Campaigns ---
+  async getMyInterests(): Promise<{ profile: UserInterestProfileDto }> {
+    return this.request<{ profile: UserInterestProfileDto }>("/api/v1/profile/interests");
+  }
+
+  async updateMyInterests(
+    input: Partial<UpdateInterestsInput>,
+  ): Promise<{ profile: UserInterestProfileDto }> {
+    return this.request<{ profile: UserInterestProfileDto }>("/api/v1/profile/interests", {
+      method: "PUT",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async trackSignals(
+    signals: TrackSignalInput[],
+    anonId?: string,
+  ): Promise<{ recorded: number }> {
+    return this.request<{ recorded: number }>("/api/v1/signals", {
+      method: "POST",
+      body: JSON.stringify({ anonId, signals }),
+    });
+  }
+
+  async listCampaignTiers(): Promise<{ tiers: CampaignTierConfigDto[] }> {
+    return this.request<{ tiers: CampaignTierConfigDto[] }>("/api/v1/campaigns/tiers");
+  }
+
+  async listMyCampaigns(): Promise<{ campaigns: PromotionCampaignDto[] }> {
+    return this.request<{ campaigns: PromotionCampaignDto[] }>("/api/v1/campaigns/me");
+  }
+
+  async getEventCampaigns(slug: string): Promise<{ campaigns: PromotionCampaignDto[] }> {
+    return this.request<{ campaigns: PromotionCampaignDto[] }>(
+      `/api/v1/events/${encodeURIComponent(slug)}/campaigns`,
+    );
+  }
+
+  async createEventCampaign(
+    slug: string,
+    input: Partial<CreateCampaignInput>,
+  ): Promise<{ campaign: PromotionCampaignDto }> {
+    return this.request<{ campaign: PromotionCampaignDto }>(
+      `/api/v1/events/${encodeURIComponent(slug)}/campaigns`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+  }
+
+  async updateCampaign(
+    campaignId: string,
+    input: UpdateCampaignInput,
+  ): Promise<{ campaign: PromotionCampaignDto }> {
+    return this.request<{ campaign: PromotionCampaignDto }>(
+      `/api/v1/campaigns/${encodeURIComponent(campaignId)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(input),
+      },
+    );
+  }
+
+  async getCampaignAnalytics(campaignId: string): Promise<CampaignAnalyticsDto> {
+    return this.request<CampaignAnalyticsDto>(
+      `/api/v1/campaigns/${encodeURIComponent(campaignId)}/analytics`,
+    );
   }
 
   async getEvent(slug: string, guestEmail?: string): Promise<{ event: EventDetailDto }> {

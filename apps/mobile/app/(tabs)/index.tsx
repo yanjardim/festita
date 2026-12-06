@@ -12,22 +12,42 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, MapPin, Search, UserPlus, X } from "lucide-react-native";
+import { Check, MapPin, Megaphone, Search, Sparkles, UserPlus, X } from "lucide-react-native";
 import {
+  DISCOVERY_SORTS,
   EVENT_CATEGORIES,
+  dateKeysToIsoBounds,
+  resolveEventDistanceKm,
+  type DiscoverySort,
+  type EventCardDto,
   type EventCategory,
+  type MatchReasonCode,
   type TimeFilter,
   type UserSummary,
 } from "@festita/shared";
 import { festitaColors, festitaRadii } from "@festita/design-tokens";
 import {
-  formatDateSealParts,
+  formatEventDistance,
   formatShortDate,
   formatTime24,
   normalizeLocale,
   useTranslation,
 } from "@festita/i18n";
 import { mobileApi, useMobileAuth } from "@/lib/auth";
+import { useDiscoverySearch } from "@/lib/discovery-search";
+import {
+  trackMobileCategoryFilter,
+  trackMobileEventClick,
+  trackMobileEventSignal,
+  trackMobileImpressions,
+} from "@/lib/signals";
+import { useMobileLocation } from "@/lib/user-location";
+import {
+  DiscoverySearchModal,
+  DiscoverySearchTrigger,
+} from "@/components/ui/DiscoverySearchSheet";
+import { DistancePill } from "@/components/ui/DistancePill";
+import { MobileLocationHeaderPill } from "@/components/ui/HomeLocationPicker";
 import { Badge, Input, TicketCard } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { EventPosterArt, FestitaWordmark } from "@/components/ui/FestitaMark";
@@ -36,6 +56,24 @@ import { AvatarStack, UserAvatar } from "@/components/ui/UserAvatar";
 const C = festitaColors.light;
 
 const TIME_VALUES: TimeFilter[] = ["all", "tonight", "weekend", "week"];
+
+const SORT_LABELS: Record<DiscoverySort, string> = {
+  recommended: "discovery.sortRecommended",
+  soonest: "discovery.sortSoonest",
+  nearby: "discovery.sortNearby",
+  popular: "discovery.sortPopular",
+};
+
+const MATCH_REASON_KEYS: Record<MatchReasonCode, string> = {
+  promoted: "discovery.reasonPromoted",
+  friends_going: "discovery.reasonFriendsGoing",
+  matches_interest: "discovery.reasonMatchesInterest",
+  in_your_neighborhood: "discovery.reasonInYourNeighborhood",
+  near_you: "discovery.reasonNearYou",
+  happening_soon: "discovery.reasonHappeningSoon",
+  trending: "discovery.reasonTrending",
+  hosted_by_friend: "discovery.reasonHostedByFriend",
+};
 
 function isTonight(iso: string): boolean {
   const now = new Date();
@@ -53,11 +91,35 @@ export default function ExploreScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { user } = useMobileAuth();
+  const {
+    coords: userCoords,
+    locationLabel,
+    unit: distanceUnit,
+    isApproximate: distanceIsApproximate,
+  } = useMobileLocation();
 
   const [view, setView] = React.useState<"nearby" | "friends">("nearby");
-  const [search, setSearch] = React.useState("");
-  const [time, setTime] = React.useState<TimeFilter>("all");
-  const [category, setCategory] = React.useState<EventCategory | undefined>(undefined);
+  const {
+    query: search,
+    category,
+    setCategory,
+    timeFilter: time,
+    selectTimePreset: setTime,
+    dateFrom,
+    dateTo,
+    sortMode,
+    setSortMode,
+    locationMode,
+    placeLabel,
+    bounds,
+    selectAnywhere,
+  } = useDiscoverySearch();
+  const [searchModalOpen, setSearchModalOpen] = React.useState(false);
+  const [dismissedIds, setDismissedIds] = React.useState<Set<string>>(() => new Set());
+  const isoDateBounds = React.useMemo(
+    () => dateKeysToIsoBounds(dateFrom, dateTo),
+    [dateFrom, dateTo],
+  );
 
   // Friends search state
   const [friendSearch, setFriendSearch] = React.useState("");
@@ -65,19 +127,53 @@ export default function ExploreScreen() {
   const [searchingFriends, setSearchingFriends] = React.useState(false);
 
   const { data, isRefetching, refetch } = useQuery({
-    queryKey: ["mobile-events", search.trim(), time, category, user?.id],
-    queryFn: () =>
-      mobileApi.discoverEvents({
-        q: search.trim() || undefined,
-        time,
-        category,
-        limit: 40,
-      }),
+    queryKey: [
+      "mobile-events",
+      search.trim(),
+      time,
+      dateFrom,
+      dateTo,
+      sortMode,
+      category,
+      bounds?.north ?? null,
+      bounds?.south ?? null,
+      bounds?.east ?? null,
+      bounds?.west ?? null,
+      userCoords?.latitude,
+      userCoords?.longitude,
+      user?.id,
+    ],
+    queryFn: ({ signal }) =>
+      mobileApi.discoverEvents(
+        {
+          q: search.trim() || undefined,
+          time,
+          dateFrom: isoDateBounds.dateFrom,
+          dateTo: isoDateBounds.dateTo,
+          sort: sortMode,
+          surface: "discover",
+          category,
+          north: bounds?.north,
+          south: bounds?.south,
+          east: bounds?.east,
+          west: bounds?.west,
+          lat: userCoords?.latitude,
+          lng: userCoords?.longitude,
+          limit: 40,
+        },
+        { signal },
+      ),
   });
 
   const allUpcomingQuery = useQuery({
     queryKey: ["mobile-events-all", user?.id],
-    queryFn: () => mobileApi.discoverEvents({ time: "all", limit: 50 }),
+    queryFn: () =>
+      mobileApi.discoverEvents({
+        time: "all",
+        sort: "recommended",
+        surface: "discover",
+        limit: 50,
+      }),
   });
 
   const friendsQuery = useQuery({
@@ -86,8 +182,32 @@ export default function ExploreScreen() {
     enabled: Boolean(user),
   });
 
-  const events = data?.events ?? [];
+  const rawEvents = data?.events ?? [];
+  const events = React.useMemo(
+    () => rawEvents.filter((e) => !dismissedIds.has(e.id)),
+    [rawEvents, dismissedIds],
+  );
   const allEvents = allUpcomingQuery.data?.events ?? events;
+
+  React.useEffect(() => {
+    if (view === "nearby" && events.length > 0) {
+      trackMobileImpressions(events, "discover");
+    }
+  }, [events, view]);
+
+  const handleDismiss = React.useCallback((evt: EventCardDto) => {
+    setDismissedIds((prev) => {
+      const next = new Set(prev);
+      next.add(evt.id);
+      return next;
+    });
+    trackMobileEventSignal(
+      "dismiss",
+      { id: evt.id, category: evt.category, neighborhood: evt.neighborhood },
+      "discover",
+      evt.promotion?.campaignId,
+    );
+  }, []);
   const tonightCount = allEvents.filter((e) => isTonight(e.startsAt)).length;
   const friendActivityEvents = allEvents.filter((e) => e.friendsGoing.length > 0);
 
@@ -98,18 +218,25 @@ export default function ExploreScreen() {
   );
   const suggestions = friendsQuery.data?.suggestions ?? [];
 
-  const cityLabel = user?.homeCity || "São Paulo";
+  const cityLabel =
+    locationMode === "place" && placeLabel
+      ? placeLabel
+      : locationMode === "map_area"
+        ? t("discover.mapArea")
+        : locationMode === "anywhere"
+          ? t("discover.anywhere")
+          : locationLabel || user?.homeCity || t("common.yourLocation");
   const statusSummary =
     view === "nearby"
       ? tonightCount > 0
         ? t("discover.summaryNearbyTonight", {
             city: cityLabel,
-            total: allEvents.length,
+            total: events.length,
             tonight: tonightCount,
           })
         : t("discover.summaryNearby", {
             city: cityLabel,
-            total: allEvents.length,
+            total: events.length,
           })
       : user
         ? t("discover.summaryFriends", {
@@ -199,7 +326,12 @@ export default function ExploreScreen() {
           </View>
         </View>
 
-        <Text style={styles.stageSummary}>{statusSummary}</Text>
+        <View style={styles.stageSummaryRow}>
+          <Text style={styles.stageSummary} numberOfLines={1}>
+            {statusSummary}
+          </Text>
+          <MobileLocationHeaderPill />
+        </View>
       </View>
 
       {/* Floating Porcelain Canvas Layer (rounded top & bottom over dark stage) */}
@@ -207,12 +339,7 @@ export default function ExploreScreen() {
         {view === "nearby" ? (
           <>
             <View style={styles.filters}>
-              <Input
-                placeholder={t("discover.searchPlaceholder")}
-                value={search}
-                onChangeText={setSearch}
-                style={{ borderRadius: festitaRadii.pill, paddingHorizontal: 16 }}
-              />
+              <DiscoverySearchTrigger onPress={() => setSearchModalOpen(true)} />
 
               <ScrollView
                 horizontal
@@ -220,7 +347,7 @@ export default function ExploreScreen() {
                 contentContainerStyle={styles.chipRow}
               >
                 {TIME_VALUES.map((val) => {
-                  const active = time === val;
+                  const active = !dateFrom && time === val;
                   return (
                     <Pressable
                       key={val}
@@ -228,6 +355,20 @@ export default function ExploreScreen() {
                       style={[styles.chip, active && styles.chipMarigold]}
                     >
                       <Text style={styles.chipText}>{t(`timeFilters.${val}`)}</Text>
+                    </Pressable>
+                  );
+                })}
+                {DISCOVERY_SORTS.map((s) => {
+                  const active = sortMode === s;
+                  return (
+                    <Pressable
+                      key={`sort-${s}`}
+                      onPress={() => setSortMode(s)}
+                      style={[styles.chip, active && styles.chipStage]}
+                    >
+                      <Text style={[styles.chipText, active && styles.chipTextLight]}>
+                        {t(SORT_LABELS[s] as never)}
+                      </Text>
                     </Pressable>
                   );
                 })}
@@ -251,7 +392,11 @@ export default function ExploreScreen() {
                   return (
                     <Pressable
                       key={cat}
-                      onPress={() => setCategory(active ? undefined : cat)}
+                      onPress={() => {
+                        const next = active ? undefined : cat;
+                        setCategory(next);
+                        if (next) trackMobileCategoryFilter(next, "discover");
+                      }}
                       style={[styles.chip, active && styles.chipFiesta]}
                     >
                       <Text style={[styles.chipText, active && styles.chipTextLight]}>
@@ -276,18 +421,39 @@ export default function ExploreScreen() {
               }
               ListEmptyComponent={
                 <View style={styles.empty}>
-                  <Text style={styles.emptyTitle}>{t("discover.emptyTitle")}</Text>
+                  <Text style={styles.emptyTitle}>
+                    {search.trim() && bounds
+                      ? t("discover.noLocalMatchesPrompt", { query: search.trim() })
+                      : t("discover.emptyTitle")}
+                  </Text>
                   <Text style={styles.emptySub}>{t("discover.emptySub")}</Text>
+                  {search.trim() && bounds ? (
+                    <View style={{ marginTop: 14 }}>
+                      <Button
+                        label={t("discover.searchEverywhere")}
+                        onPress={selectAnywhere}
+                        compact
+                      />
+                    </View>
+                  ) : null}
                 </View>
               }
               renderItem={({ item }) => {
-                const dp = formatDateSealParts(item.startsAt, locale);
+                const distanceLabel = formatEventDistance(
+                  resolveEventDistanceKm(item, userCoords),
+                  { unit: distanceUnit, locale, style: "away", approximate: distanceIsApproximate },
+                );
+                const isPromoted = Boolean(item.promotion);
+                const secondaryReason = item.matchReasons?.find(
+                  (r) => r !== "promoted" && r !== "friends_going",
+                );
                 return (
                   <Pressable
-                    onPress={() =>
-                      router.push({ pathname: "/event/[slug]", params: { slug: item.slug } })
-                    }
-                    style={styles.card}
+                    onPress={() => {
+                      trackMobileEventClick(item, "discover");
+                      router.push({ pathname: "/event/[slug]", params: { slug: item.slug } });
+                    }}
+                    style={[styles.card, isPromoted && styles.cardPromoted]}
                   >
                     <View style={styles.posterWrap}>
                       <EventPosterArt
@@ -295,34 +461,64 @@ export default function ExploreScreen() {
                         coverPreset={item.coverPreset}
                         height={164}
                       />
-                      <View style={styles.dateSeal}>
-                        <Text style={styles.dateSealDay}>{dp.weekday}</Text>
-                        <Text style={styles.dateSealNum}>{dp.day}</Text>
-                      </View>
+                      {isPromoted && (
+                        <View style={styles.promotedTopBadge}>
+                          <Megaphone size={11} color="#0B1F1E" />
+                          <Text style={styles.promotedTopBadgeText}>
+                            {t("discovery.promotedBadge")}
+                          </Text>
+                        </View>
+                      )}
                       <View style={styles.posterBadge}>
                         <Badge label={t(`categories.${item.category}`)} tone="marigold" />
                       </View>
                     </View>
                     <View style={styles.cardBody}>
-                      <Text style={styles.dateText}>
-                        {t("common.atTime", {
-                          date: formatShortDate(item.startsAt, locale),
-                          time: formatTime24(item.startsAt, locale),
-                        })}
-                      </Text>
+                      <View style={styles.cardTopRow}>
+                        <Text style={styles.dateText}>
+                          {t("common.atTime", {
+                            date: formatShortDate(item.startsAt, locale),
+                            time: formatTime24(item.startsAt, locale),
+                          })}
+                        </Text>
+                        <View style={styles.cardTopRight}>
+                          {!isPromoted && secondaryReason && (
+                            <View style={styles.reasonPill}>
+                              <Sparkles size={11} color={C.fiesta} />
+                              <Text style={styles.reasonPillText}>
+                                {t(MATCH_REASON_KEYS[secondaryReason] as never)}
+                              </Text>
+                            </View>
+                          )}
+                          <Pressable
+                            onPress={(e) => {
+                              e.stopPropagation();
+                              handleDismiss(item);
+                            }}
+                            hitSlop={8}
+                            style={styles.dismissBtn}
+                            accessibilityLabel={t("discovery.notInterested")}
+                          >
+                            <X size={13} color={C.graphite} />
+                          </Pressable>
+                        </View>
+                      </View>
                       <Text style={styles.title} numberOfLines={2}>
                         {item.title}
                       </Text>
-                      {item.description ? (
+                      {(item.promotion?.tagline || item.description) ? (
                         <Text style={styles.description} numberOfLines={2}>
-                          {item.description}
+                          {item.promotion?.tagline || item.description}
                         </Text>
                       ) : null}
-                      <View style={styles.metaRow}>
-                        <MapPin size={14} color={C.graphite} />
-                        <Text style={styles.metaText} numberOfLines={1}>
-                          {item.venueName}, {item.neighborhood}
-                        </Text>
+                      <View style={styles.locationRow}>
+                        <View style={styles.locationPlace}>
+                          <MapPin size={14} color={C.graphite} />
+                          <Text style={styles.metaText} numberOfLines={1}>
+                            {item.venueName}, {item.neighborhood}
+                          </Text>
+                        </View>
+                        {distanceLabel ? <DistancePill label={distanceLabel} /> : null}
                       </View>
                       <View style={styles.footerRow}>
                         <View style={styles.metaRow}>
@@ -473,9 +669,18 @@ export default function ExploreScreen() {
                         <Text style={styles.activityTitle} numberOfLines={1}>
                           {evt.title}
                         </Text>
-                        <Text style={styles.personHandle} numberOfLines={1}>
-                          {evt.venueName}, {evt.neighborhood}
-                        </Text>
+                        <View style={styles.locationRow}>
+                          <Text style={[styles.personHandle, { flex: 1 }]} numberOfLines={1}>
+                            {evt.venueName}, {evt.neighborhood}
+                          </Text>
+                          {(() => {
+                            const label = formatEventDistance(
+                              resolveEventDistanceKm(evt, userCoords),
+                              { unit: distanceUnit, locale, style: "away", approximate: distanceIsApproximate },
+                            );
+                            return label ? <DistancePill label={label} /> : null;
+                          })()}
+                        </View>
                       </View>
                     </View>
                   </Pressable>
@@ -589,6 +794,14 @@ export default function ExploreScreen() {
           </ScrollView>
         )}
       </View>
+      <DiscoverySearchModal
+        visible={searchModalOpen}
+        onClose={() => setSearchModalOpen(false)}
+        currentEvents={events}
+        onPickedEvent={() => {
+          router.push("/(tabs)/map");
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -640,11 +853,18 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: C.marigold,
   },
+  stageSummaryRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    marginTop: 8,
+  },
   stageSummary: {
+    flex: 1,
     fontSize: 13,
     fontWeight: "600",
     color: C.stageMuted,
-    marginTop: 8,
   },
   body: {
     flex: 1,
@@ -680,30 +900,85 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 2,
   },
+  cardPromoted: {
+    borderColor: C.marigold,
+    borderWidth: 1.5,
+  },
   posterWrap: { position: "relative" },
-  dateSeal: {
+  promotedTopBadge: {
     position: "absolute",
     top: 12,
     left: 12,
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: "rgba(255, 253, 249, 0.96)",
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#0B1F1E",
-    shadowOpacity: 0.16,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
+    gap: 5,
+    backgroundColor: C.marigold,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: festitaRadii.pill,
+    borderWidth: 1,
+    borderColor: "transparent",
   },
-  dateSealDay: { fontSize: 9, fontWeight: "700", color: C.graphite, lineHeight: 11 },
-  dateSealNum: { fontSize: 14, fontWeight: "800", color: C.ink, lineHeight: 16 },
+  promotedTopBadgeText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: C.ink,
+  },
   posterBadge: { position: "absolute", top: 12, right: 12 },
   cardBody: { padding: 14, gap: 5 },
+  cardTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  cardTopRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  reasonPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: C.surfaceMuted,
+    borderRadius: festitaRadii.pill,
+    borderWidth: 1,
+    borderColor: C.hairline,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  reasonPillText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: C.ink,
+  },
+  dismissBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: C.canvas,
+  },
   dateText: { fontSize: 12, fontWeight: "700", color: C.fiesta },
   title: { fontSize: 18, fontWeight: "800", color: C.ink },
   description: { fontSize: 13, lineHeight: 19, color: C.graphite, marginTop: 1 },
   metaRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 },
+  locationRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    marginTop: 2,
+  },
+  locationPlace: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flex: 1,
+    minWidth: 0,
+  },
   metaText: { fontSize: 13, color: C.graphite, flex: 1 },
   footerRow: {
     marginTop: 6,

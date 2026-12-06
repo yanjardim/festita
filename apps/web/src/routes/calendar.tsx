@@ -11,9 +11,10 @@ import {
   Plus,
   SlidersHorizontal,
 } from "lucide-react";
-import type { EventCardDto } from "@festita/shared";
+import { resolveEventDistanceKm, type EventCardDto } from "@festita/shared";
 import {
   formatDayHeading,
+  formatEventDistance,
   formatMonthYear,
   formatShortDate,
   formatTime24,
@@ -23,6 +24,8 @@ import {
 } from "@festita/i18n";
 import { getApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useUserLocation } from "@/lib/location";
+import { DistancePill } from "@/components/DistancePill";
 import { AvatarStack } from "@/components/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -53,13 +56,18 @@ function isoToDayKey(iso: string): string {
 }
 
 function isPromotedCandidate(evt: EventCardDto): boolean {
-  return evt.category === "music" || evt.category === "culture" || evt.goingCount >= 3;
+  return Boolean(evt.promotion?.isPromoted);
 }
 
 export const Route = createFileRoute("/calendar")({
   loader: async () => {
     try {
-      const res = await getApiClient().discoverEvents({ time: "all", limit: 60 });
+      const res = await getApiClient().discoverEvents({
+        time: "all",
+        sort: "recommended",
+        surface: "calendar",
+        limit: 60,
+      });
       return { initialEvents: res.events };
     } catch {
       return { initialEvents: [] as EventCardDto[] };
@@ -73,6 +81,11 @@ function CalendarPage() {
   const { t } = useTranslation();
   const { locale } = useFestitaLocale();
   const { user, toast } = useAuth();
+  const {
+    coords: userCoords,
+    unit: distanceUnit,
+    isApproximate: distanceIsApproximate,
+  } = useUserLocation();
 
   const today = React.useMemo(() => new Date(), []);
   const todayKey = React.useMemo(() => dayKey(today), [today]);
@@ -91,7 +104,13 @@ function CalendarPage() {
 
   const discoverQuery = useQuery({
     queryKey: ["calendar-discover", user?.id],
-    queryFn: () => getApiClient().discoverEvents({ time: "all", limit: 60 }),
+    queryFn: () =>
+      getApiClient().discoverEvents({
+        time: "all",
+        sort: "recommended",
+        surface: "calendar",
+        limit: 60,
+      }),
     initialData: !user ? { events: initialEvents } : undefined,
   });
 
@@ -196,48 +215,41 @@ function CalendarPage() {
           : t("calendar.kindNearby");
 
   return (
-    <div className="bg-[var(--stage)] pb-4">
-      <section className="festita-stage">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-end justify-between gap-4 px-4 py-5 sm:px-6 sm:py-6">
-          <div>
-            <h1 className="font-display text-3xl font-extrabold text-[var(--stage-foreground)]">
-              {t("calendar.title")}
-            </h1>
-            <p className="mt-1 text-sm font-medium text-[var(--stage-muted)]">
-              {t("calendar.summary", {
-                going: counts.going,
-                promoted: counts.promoted,
-                nearby: counts.nearby,
-              })}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            {scheduleQuery.data?.webcalUrl && (
-              <Button
-                asChild
-                size="sm"
-                variant="outline"
-                className="border-white/20 bg-white/10 text-white hover:bg-white/18 hover:text-white"
-              >
-                <a href={scheduleQuery.data.webcalUrl}>
-                  <CalendarPlus className="h-4 w-4 text-[#FFB800]" />
-                  {t("calendar.syncToDevice")}
-                </a>
+    <div className="bg-[var(--background)] pb-12">
+      <header className="border-b border-[var(--border)]">
+        <div className="mx-auto max-w-[1440px] px-4 pb-5 pt-7 sm:px-6 sm:pt-8">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h1 className="font-display text-2xl font-extrabold tracking-tight text-[var(--foreground)] sm:text-3xl">
+                {t("calendar.title")}
+              </h1>
+              <p className="mt-1 text-sm font-medium text-[var(--muted-foreground)]">
+                {t("calendar.summary", {
+                  going: counts.going,
+                  promoted: counts.promoted,
+                  nearby: counts.nearby,
+                })}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              {scheduleQuery.data?.webcalUrl && (
+                <Button asChild size="sm" variant="outline">
+                  <a href={scheduleQuery.data.webcalUrl}>
+                    <CalendarPlus className="h-4 w-4 text-[var(--primary)]" />
+                    {t("calendar.syncToDevice")}
+                  </a>
+                </Button>
+              )}
+              <Button asChild size="sm">
+                <Link to="/create">
+                  <Plus className="h-4 w-4" />
+                  {t("common.createEvent")}
+                </Link>
               </Button>
-            )}
-            <Button asChild size="sm">
-              <Link to="/create">
-                <Plus className="h-4 w-4" />
-                {t("common.createEvent")}
-              </Link>
-            </Button>
+            </div>
           </div>
-        </div>
-      </section>
 
-      <div className="mx-auto max-w-[1440px] px-0 sm:px-3 lg:px-4">
-        <div className="festita-sheet px-4 py-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] sm:px-6 sm:py-6">
-          <div className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto border-b border-[var(--border)] pb-4">
+          <div className="no-scrollbar mt-5 flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5">
             {(
               [
                 { key: "all", label: t("calendar.filterAll", { count: counts.all }), dot: null },
@@ -276,8 +288,8 @@ function CalendarPage() {
                   className={cn(
                     "inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer",
                     active
-                      ? "border-[var(--stage)] bg-[var(--stage)] text-white"
-                      : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)]",
+                      ? "border-[var(--foreground)] bg-[var(--foreground)] text-[var(--background)]"
+                      : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--border-strong)] hover:bg-[var(--secondary)]",
                   )}
                 >
                   {pill.dot && (
@@ -291,8 +303,11 @@ function CalendarPage() {
               );
             })}
           </div>
+        </div>
+      </header>
 
-          <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="mx-auto max-w-[1440px] px-4 pt-6 sm:px-6">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <aside className="space-y-4 lg:col-span-5">
               <div className="space-y-4 lg:sticky lg:top-20">
                 <Card className="p-4 sm:p-5">
@@ -473,6 +488,10 @@ function CalendarPage() {
                   {visibleEntries.map(({ event, kind }) => {
                     const style = KIND_STYLE[kind];
                     const icsUrl = getApiClient().getEventIcsUrl(event.slug);
+                    const distanceLabel = formatEventDistance(
+                      resolveEventDistanceKm(event, userCoords),
+                      { unit: distanceUnit, locale, style: "away", approximate: distanceIsApproximate },
+                    );
                     return (
                       <div
                         key={event.id}
@@ -513,12 +532,15 @@ function CalendarPage() {
                             </p>
                           )}
 
-                          <p className="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
-                            <MapPin className="h-3.5 w-3.5 shrink-0" />
-                            <span className="truncate">
-                              {event.venueName}, {event.neighborhood}
-                            </span>
-                          </p>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="flex min-w-0 items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
+                              <MapPin className="h-3.5 w-3.5 shrink-0" />
+                              <span className="truncate">
+                                {event.venueName}, {event.neighborhood}
+                              </span>
+                            </p>
+                            {distanceLabel && <DistancePill label={distanceLabel} />}
+                          </div>
 
                           <div className="mt-1 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
                             <div className="flex items-center gap-2">
@@ -568,7 +590,6 @@ function CalendarPage() {
                 </div>
               )}
             </section>
-          </div>
         </div>
       </div>
     </div>

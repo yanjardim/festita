@@ -3,6 +3,25 @@ import { FestitaClient, type TokenStore } from "@festita/api-client";
 const SESSION_TOKEN_KEY = "festita_ba_token";
 const LEGACY_ACCESS_KEY = "festita_access_token";
 const LEGACY_REFRESH_KEY = "festita_refresh_token";
+const ANON_ID_KEY = "festita_anon_id";
+
+function getOrCreateBrowserAnonId(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    let existing = window.localStorage.getItem(ANON_ID_KEY);
+    if (!existing || existing.length < 6) {
+      const rand =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID().replace(/-/g, "")
+          : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+      existing = `web_${rand}`;
+      window.localStorage.setItem(ANON_ID_KEY, existing);
+    }
+    return existing;
+  } catch {
+    return null;
+  }
+}
 
 export function getPublicApiUrl(): string {
   if (typeof window !== "undefined") {
@@ -53,6 +72,7 @@ export function getApiClient(): FestitaClient {
       baseUrl: getPublicApiUrl(),
       tokenStore: browserTokenStore,
       credentials: "include",
+      getAnonId: getOrCreateBrowserAnonId,
     });
   }
   return cachedClient;

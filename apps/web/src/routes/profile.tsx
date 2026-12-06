@@ -1,23 +1,38 @@
 import * as React from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bell,
   CalendarDays,
   Camera,
+  Check,
   ExternalLink,
   Eye,
   Globe,
   LogOut,
+  Moon,
+  Navigation,
   Plus,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
+  Sun,
   Users,
 } from "lucide-react";
+import {
+  EVENT_CATEGORIES,
+  PREFERRED_TIME_SLOTS,
+  type EventCategory,
+  type PreferredTimeSlot,
+} from "@festita/shared";
 import { formatShortDate, formatTime24, normalizeLocale, useTranslation } from "@festita/i18n";
 import { getApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAppLocale } from "@/lib/i18n";
+import { useTheme } from "@/lib/theme";
+import { DistanceUnitToggle } from "@/components/DistancePill";
+import { HomeLocationPicker } from "@/components/HomeLocationPicker";
+import { geoPlaceToSavedHome, useUserLocation, type SavedHomeLocation } from "@/lib/location";
 import { EventPosterArt } from "@/components/EventPosterArt";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Badge } from "@/components/ui/badge";
@@ -36,16 +51,22 @@ function ProfilePage() {
   const { t, i18n } = useTranslation();
   const activeLocale = normalizeLocale(i18n.language);
   const { locale, setLocale } = useAppLocale();
+  const { theme, setTheme } = useTheme();
   const { user, updateProfile, uploadAvatar, logout, toast } = useAuth();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
   const [uploadingPhoto, setUploadingPhoto] = React.useState(false);
 
   const [displayName, setDisplayName] = React.useState("");
   const [homeCity, setHomeCity] = React.useState("");
+  // undefined = untouched; null = cleared or typed without picking; object = picked suggestion
+  const [homePick, setHomePick] = React.useState<SavedHomeLocation | null | undefined>(undefined);
+  const { setHomeLocation, clearHomeLocation } = useUserLocation();
   const [bio, setBio] = React.useState("");
   const [saving, setSaving] = React.useState(false);
+  const [savingInterests, setSavingInterests] = React.useState(false);
 
   const [eventReminders, setEventReminders] = React.useState(true);
   const [friendAlerts, setFriendAlerts] = React.useState(true);
@@ -55,6 +76,7 @@ function ProfilePage() {
     if (user) {
       setDisplayName(user.displayName);
       setHomeCity(user.homeCity ?? "");
+      setHomePick(undefined);
       setBio(user.bio ?? "");
     }
   }, [user]);
@@ -64,6 +86,57 @@ function ProfilePage() {
     queryFn: () => getApiClient().getMySchedule(),
     enabled: Boolean(user),
   });
+
+  const interestsQuery = useQuery({
+    queryKey: ["my-interests", user?.id],
+    queryFn: () => getApiClient().getMyInterests(),
+    enabled: Boolean(user),
+  });
+
+  const interestProfile = interestsQuery.data?.profile ?? null;
+
+  const toggleInterestCategory = async (cat: EventCategory) => {
+    if (!interestProfile || savingInterests) return;
+    const current = interestProfile.explicitCategories;
+    const next = current.includes(cat) ? current.filter((c) => c !== cat) : [...current, cat];
+    setSavingInterests(true);
+    try {
+      const res = await getApiClient().updateMyInterests({
+        categories: next,
+        neighborhoods: interestProfile.explicitNeighborhoods,
+        timeSlots: interestProfile.explicitTimeSlots,
+      });
+      queryClient.setQueryData(["my-interests", user?.id], res);
+      await queryClient.invalidateQueries({ queryKey: ["events"] });
+      await queryClient.invalidateQueries({ queryKey: ["landing-events"] });
+      toast(t("interests.savedToast"), "success");
+    } catch {
+      toast(t("interests.saveFailed"), "error");
+    } finally {
+      setSavingInterests(false);
+    }
+  };
+
+  const toggleTimeSlot = async (slot: PreferredTimeSlot) => {
+    if (!interestProfile || savingInterests) return;
+    const current = interestProfile.explicitTimeSlots;
+    const next = current.includes(slot) ? current.filter((s) => s !== slot) : [...current, slot];
+    setSavingInterests(true);
+    try {
+      const res = await getApiClient().updateMyInterests({
+        categories: interestProfile.explicitCategories,
+        neighborhoods: interestProfile.explicitNeighborhoods,
+        timeSlots: next,
+      });
+      queryClient.setQueryData(["my-interests", user?.id], res);
+      await queryClient.invalidateQueries({ queryKey: ["events"] });
+      toast(t("interests.savedToast"), "success");
+    } catch {
+      toast(t("interests.saveFailed"), "error");
+    } finally {
+      setSavingInterests(false);
+    }
+  };
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -89,9 +162,24 @@ function ProfilePage() {
     try {
       await updateProfile({
         displayName: displayName.trim(),
-        homeCity: homeCity.trim() || null,
         bio: bio.trim() || null,
       });
+      if (homePick !== undefined) {
+        const typed = homeCity.trim();
+        if (homePick) {
+          await setHomeLocation(homePick);
+        } else if (!typed) {
+          await clearHomeLocation();
+        } else {
+          // Typed a city without choosing a suggestion: resolve it so distances still work
+          const { places } = await getApiClient().searchPlaces(typed, { mode: "discovery", limit: 1 });
+          if (places[0]) {
+            await setHomeLocation({ ...geoPlaceToSavedHome(places[0]), label: typed });
+          } else {
+            await updateProfile({ homeCity: typed, homeLatitude: null, homeLongitude: null });
+          }
+        }
+      }
       toast(t("profile.profileUpdatedToast"), "success");
     } catch (err) {
       toast(err instanceof Error ? err.message : t("common.tryAgain"), "error");
@@ -132,31 +220,86 @@ function ProfilePage() {
     </div>
   );
 
+  const themePill = (
+    <div
+      role="group"
+      aria-label={t("common.theme")}
+      className="inline-flex shrink-0 rounded-full border border-[var(--border)] bg-[var(--secondary)] p-0.5 text-xs font-bold"
+    >
+      <button
+        type="button"
+        aria-pressed={theme === "light"}
+        onClick={() => setTheme("light")}
+        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors cursor-pointer ${
+          theme === "light"
+            ? "bg-[var(--stage)] text-[var(--stage-foreground)] shadow-xs"
+            : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+        }`}
+      >
+        <Sun className="h-3.5 w-3.5" />
+        {t("common.themeLight")}
+      </button>
+      <button
+        type="button"
+        aria-pressed={theme === "dark"}
+        onClick={() => setTheme("dark")}
+        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors cursor-pointer ${
+          theme === "dark"
+            ? "bg-[var(--stage)] text-[var(--stage-foreground)] shadow-xs"
+            : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+        }`}
+      >
+        <Moon className="h-3.5 w-3.5" />
+        {t("common.themeDark")}
+      </button>
+    </div>
+  );
+
   if (!user) {
     return (
-      <div className="bg-[var(--stage)] pb-4">
-        <div className="mx-auto max-w-[1440px] px-0 sm:px-3 lg:px-4">
-          <div className="festita-sheet px-4 py-16 text-center">
-            <TicketCard className="mx-auto max-w-md p-8">
-              <h1 className="font-display text-2xl font-extrabold">{t("profile.title")}</h1>
-              <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-                {t("profile.signInPromptWeb")}
-              </p>
-              <Button asChild className="mt-6 w-full">
-                <Link to="/auth">{t("common.signIn")}</Link>
-              </Button>
-              <div className="mt-6 flex items-center justify-between border-t border-[var(--border)] pt-4 text-left">
-                <div className="flex items-center gap-2.5">
-                  <Globe className="h-4 w-4 text-[var(--muted-foreground)]" />
-                  <span className="text-xs font-bold text-[var(--foreground)]">
-                    {t("common.language")}
-                  </span>
-                </div>
-                {languagePill}
+      <div className="bg-[var(--background)] px-4 py-16 text-center sm:px-6">
+        <TicketCard className="mx-auto max-w-md p-8">
+          <h1 className="font-display text-2xl font-extrabold">{t("profile.title")}</h1>
+          <p className="mt-2 text-sm text-[var(--muted-foreground)]">
+            {t("profile.signInPromptWeb")}
+          </p>
+          <Button asChild className="mt-6 w-full">
+            <Link to="/auth">{t("common.signIn")}</Link>
+          </Button>
+          <div className="mt-6 space-y-3 border-t border-[var(--border)] pt-4 text-left">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                {theme === "dark" ? (
+                  <Moon className="h-4 w-4 text-[var(--muted-foreground)]" />
+                ) : (
+                  <Sun className="h-4 w-4 text-[var(--muted-foreground)]" />
+                )}
+                <span className="text-xs font-bold text-[var(--foreground)]">
+                  {t("common.theme")}
+                </span>
               </div>
-            </TicketCard>
+              {themePill}
+            </div>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Globe className="h-4 w-4 text-[var(--muted-foreground)]" />
+                <span className="text-xs font-bold text-[var(--foreground)]">
+                  {t("common.language")}
+                </span>
+              </div>
+              {languagePill}
+            </div>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Navigation className="h-4 w-4 text-[var(--muted-foreground)]" />
+                <span className="text-xs font-bold text-[var(--foreground)]">
+                  {t("common.distanceUnit")}
+                </span>
+              </div>
+              <DistanceUnitToggle />
+            </div>
           </div>
-        </div>
+        </TicketCard>
       </div>
     );
   }
@@ -167,16 +310,16 @@ function ProfilePage() {
   const pastCount = scheduleQuery.data?.past.length ?? 0;
 
   return (
-    <div className="bg-[var(--stage)] pb-4">
-      <section className="festita-stage">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-5 px-4 py-7 sm:px-6">
+    <div className="bg-[var(--background)] pb-12">
+      <header className="border-b border-[var(--border)]">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-5 px-4 pb-6 pt-7 sm:px-6 sm:pt-8">
           <div className="flex items-center gap-4">
             <div className="relative">
               <UserAvatar
                 name={user.displayName}
                 avatarUrl={user.avatarUrl}
                 size="xl"
-                className="h-16 w-16 ring-2 ring-white/25"
+                className="h-16 w-16 ring-2 ring-[var(--card)] shadow-sm"
               />
               <input
                 ref={fileInputRef}
@@ -190,16 +333,16 @@ function ProfilePage() {
                 disabled={uploadingPhoto}
                 onClick={() => fileInputRef.current?.click()}
                 aria-label={t("common.changeProfilePhoto")}
-                className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--stage)] bg-[var(--primary)] text-white hover:opacity-90 cursor-pointer"
+                className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--background)] bg-[var(--primary)] text-white hover:opacity-90 cursor-pointer"
               >
                 <Camera className="h-3.5 w-3.5" />
               </button>
             </div>
             <div>
-              <h1 className="font-display text-2xl font-extrabold text-[var(--stage-foreground)] sm:text-3xl">
+              <h1 className="font-display text-2xl font-extrabold tracking-tight text-[var(--foreground)] sm:text-3xl">
                 {user.displayName}
               </h1>
-              <p className="text-sm font-medium text-[var(--stage-muted)]">
+              <p className="text-sm font-medium text-[var(--muted-foreground)]">
                 @{user.handle}
                 {user.homeCity ? `, ${user.homeCity}` : ""}
               </p>
@@ -212,16 +355,14 @@ function ProfilePage() {
             size="sm"
             disabled={uploadingPhoto}
             onClick={() => fileInputRef.current?.click()}
-            className="border-white/20 bg-white/10 text-white hover:bg-white/18 hover:text-white"
           >
             <Camera className="h-4 w-4" />
             {uploadingPhoto ? t("common.uploadingPhoto") : t("common.changePhoto")}
           </Button>
         </div>
-      </section>
+      </header>
 
-      <div className="mx-auto max-w-5xl px-0 sm:px-3 lg:px-4">
-        <div className="festita-sheet px-4 py-6 shadow-[0_24px_60px_rgba(0,0,0,0.22)] sm:px-6">
+      <div className="mx-auto max-w-5xl px-4 pt-6 sm:px-6">
           {/* Activity Counters */}
           <div className="grid grid-cols-3 gap-3">
             <Link
@@ -366,6 +507,108 @@ function ProfilePage() {
             )}
           </section>
 
+          {/* Interests & Recommendation Taste Profile */}
+          <Card className="mt-6 p-5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="inline-flex items-center gap-2 font-display text-lg font-bold text-[var(--foreground)]">
+                  <Sparkles className="h-4 w-4 text-[var(--primary)]" />
+                  {t("interests.sectionTitle")}
+                </h2>
+                <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
+                  {t("interests.sectionSub")}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-wrap gap-2">
+              {EVENT_CATEGORIES.map((cat) => {
+                const selected = interestProfile?.explicitCategories.includes(cat) ?? false;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    disabled={savingInterests}
+                    onClick={() => void toggleInterestCategory(cat)}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                      selected
+                        ? "bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs"
+                        : "border border-[var(--border)] bg-[var(--secondary)] text-[var(--foreground)] hover:bg-[var(--border)]/70"
+                    }`}
+                  >
+                    {selected && <Check className="h-3.5 w-3.5" />}
+                    {t(`categories.${cat}`)}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-4 border-t border-[var(--border)] pt-4">
+              <p className="text-xs font-bold text-[var(--foreground)]">
+                {t("interests.timeSlotTitle")}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {PREFERRED_TIME_SLOTS.map((slot) => {
+                  const selected = interestProfile?.explicitTimeSlots.includes(slot) ?? false;
+                  const slotKey =
+                    slot === "weekday_day"
+                      ? "interests.slotWeekdayDay"
+                      : slot === "weekday_evening"
+                        ? "interests.slotWeekdayEvening"
+                        : slot === "weekend_day"
+                          ? "interests.slotWeekendDay"
+                          : "interests.slotWeekendNight";
+                  return (
+                    <button
+                      key={slot}
+                      type="button"
+                      disabled={savingInterests}
+                      onClick={() => void toggleTimeSlot(slot)}
+                      className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                        selected
+                          ? "bg-[var(--stage)] text-[var(--stage-foreground)]"
+                          : "border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                      }`}
+                    >
+                      {t(slotKey as never)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="mt-4 border-t border-[var(--border)] pt-3">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
+                {t("interests.learnedLabel")}
+              </p>
+              {interestProfile && interestProfile.topCategories.length > 0 ? (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {interestProfile.topCategories.map((cat) => (
+                    <span
+                      key={cat}
+                      className="rounded-full bg-[var(--marigold-tint)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--marigold-ink)]"
+                    >
+                      {t(`categories.${cat}`)} ·{" "}
+                      {Math.round((interestProfile.categoryScores[cat] ?? 0) * 100)}%
+                    </span>
+                  ))}
+                  {interestProfile.topNeighborhoods.map((hood) => (
+                    <span
+                      key={hood}
+                      className="rounded-full bg-[var(--secondary)] px-2.5 py-0.5 text-[11px] font-semibold capitalize text-[var(--foreground)]"
+                    >
+                      {hood}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                  {t("interests.learnedEmpty")}
+                </p>
+              )}
+            </div>
+          </Card>
+
           <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Edit Profile Form */}
             <Card className="p-5 lg:col-span-6">
@@ -388,11 +631,22 @@ function ProfilePage() {
                   <label className="mb-1.5 block text-xs font-bold">
                     {t("profile.homeCityLabel")}
                   </label>
-                  <Input
+                  <HomeLocationPicker
                     value={homeCity}
-                    onChange={(e) => setHomeCity(e.target.value)}
+                    onChangeText={(next) => {
+                      setHomeCity(next);
+                      setHomePick(null);
+                    }}
+                    onSelect={(place) => {
+                      setHomeCity(place.label);
+                      setHomePick(place);
+                    }}
+                    onClear={() => setHomePick(null)}
                     placeholder={t("profile.homeCityPlaceholder")}
                   />
+                  <p className="mt-1.5 text-xs text-[var(--muted-foreground)]">
+                    {t("profile.homeCityHint")}
+                  </p>
                 </div>
                 <div>
                   <label className="mb-1.5 block text-xs font-bold">{t("profile.bioLabel")}</label>
@@ -415,6 +669,21 @@ function ProfilePage() {
                 <div className="flex items-center justify-between gap-4 p-4">
                   <div className="flex items-center gap-3">
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--secondary)] text-[var(--foreground)]">
+                      {theme === "dark" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+                    </span>
+                    <div>
+                      <p className="text-sm font-bold">{t("common.theme")}</p>
+                      <p className="text-xs text-[var(--muted-foreground)]">
+                        {t("common.themeSub")}
+                      </p>
+                    </div>
+                  </div>
+                  {themePill}
+                </div>
+
+                <div className="flex items-center justify-between gap-4 p-4">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--secondary)] text-[var(--foreground)]">
                       <Globe className="h-4 w-4" />
                     </span>
                     <div>
@@ -425,6 +694,21 @@ function ProfilePage() {
                     </div>
                   </div>
                   {languagePill}
+                </div>
+
+                <div className="flex items-center justify-between gap-4 p-4">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--secondary)] text-[var(--foreground)]">
+                      <Navigation className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <p className="text-sm font-bold">{t("common.distanceUnit")}</p>
+                      <p className="text-xs text-[var(--muted-foreground)]">
+                        {t("common.distanceUnitSub")}
+                      </p>
+                    </div>
+                  </div>
+                  <DistanceUnitToggle />
                 </div>
 
                 <div className="flex items-center justify-between gap-4 p-4">
@@ -510,9 +794,6 @@ function ProfilePage() {
                   </span>
                   <div className="min-w-0">
                     <p className="truncate text-sm font-bold">{user.email}</p>
-                    <p className="text-xs text-[var(--muted-foreground)]">
-                      {t("profile.betterAuthSub")}
-                    </p>
                   </div>
                 </div>
 
@@ -536,7 +817,6 @@ function ProfilePage() {
               </Card>
             </div>
           </div>
-        </div>
       </div>
     </div>
   );

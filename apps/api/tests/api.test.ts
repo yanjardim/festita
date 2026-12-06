@@ -642,4 +642,68 @@ describe("Festita API integration & security invariants", () => {
     });
     expect(hostDelEvt.status).toBe(204);
   });
+
+  it("filters events strictly by visible map viewport bounds (e.g. São Paulo vs Curitiba)", async () => {
+    const host = await registerUser("host-viewport@festita.com", "Host Viewport");
+
+    const spRes = await req("/api/v1/events", {
+      method: "POST",
+      token: host.accessToken,
+      body: {
+        title: "Pinheiros Vinyl Night",
+        startsAt: "2026-12-22T22:00:00.000Z",
+        venueName: "Bar Pinheiros",
+        address: "Rua dos Pinheiros, 100",
+        neighborhood: "Pinheiros",
+        latitude: -23.565,
+        longitude: -46.69,
+        visibility: "public",
+      },
+    });
+    expect(spRes.status).toBe(201);
+    const { event: spEvt } = (await spRes.json()) as { event: { slug: string } };
+
+    const cwbRes = await req("/api/v1/events", {
+      method: "POST",
+      token: host.accessToken,
+      body: {
+        title: "Boqueirão Backyard BBQ",
+        startsAt: "2026-12-22T21:00:00.000Z",
+        venueName: "Casa Boqueirão",
+        address: "Rua Boqueirão, 50",
+        neighborhood: "Boqueirão",
+        latitude: -25.4973,
+        longitude: -49.248,
+        visibility: "public",
+      },
+    });
+    expect(cwbRes.status).toBe(201);
+    const { event: cwbEvt } = (await cwbRes.json()) as { event: { slug: string } };
+
+    // Viewport around São Paulo MUST return SP event and NEVER return Curitiba event
+    const spViewport = await req(
+      "/api/v1/events?north=-23.45&south=-23.68&east=-46.55&west=-46.78",
+    );
+    expect(spViewport.status).toBe(200);
+    const spList = (await spViewport.json()) as { events: { slug: string }[] };
+    expect(spList.events.some((e) => e.slug === spEvt.slug)).toBe(true);
+    expect(spList.events.some((e) => e.slug === cwbEvt.slug)).toBe(false);
+
+    // Viewport around Curitiba MUST return Curitiba event and NEVER return SP event
+    const cwbViewport = await req(
+      "/api/v1/events?north=-25.35&south=-25.60&east=-49.10&west=-49.40",
+    );
+    expect(cwbViewport.status).toBe(200);
+    const cwbList = (await cwbViewport.json()) as { events: { slug: string }[] };
+    expect(cwbList.events.some((e) => e.slug === cwbEvt.slug)).toBe(true);
+    expect(cwbList.events.some((e) => e.slug === spEvt.slug)).toBe(false);
+
+    // Viewport over ocean MUST return zero events
+    const oceanViewport = await req(
+      "/api/v1/events?north=-24.0&south=-24.5&east=-42.0&west=-42.5",
+    );
+    expect(oceanViewport.status).toBe(200);
+    const oceanList = (await oceanViewport.json()) as { events: { slug: string }[] };
+    expect(oceanList.events).toHaveLength(0);
+  });
 });

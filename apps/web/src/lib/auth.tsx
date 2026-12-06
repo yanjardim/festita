@@ -78,6 +78,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       displayName: input.displayName,
       ...(input.handle ? { handle: input.handle } : {}),
       ...(input.homeCity ? { homeCity: input.homeCity } : {}),
+      ...(input.homeLatitude !== undefined ? { homeLatitude: input.homeLatitude } : {}),
+      ...(input.homeLongitude !== undefined ? { homeLongitude: input.homeLongitude } : {}),
     };
     const result = await authClient.signUp.email(payload as Parameters<typeof authClient.signUp.email>[0]);
     if (result.error) {

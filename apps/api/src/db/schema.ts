@@ -22,6 +22,8 @@ export const users = pgTable("users", {
   avatarUrl: text("avatar_url"),
   bio: text("bio"),
   homeCity: text("home_city"),
+  homeLatitude: doublePrecision("home_latitude"),
+  homeLongitude: doublePrecision("home_longitude"),
   calendarToken: text("calendar_token").notNull().unique(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
@@ -150,6 +152,7 @@ export const events = pgTable(
     visibility: text("visibility").notNull().default("public"),
     capacity: integer("capacity"),
     status: text("status").notNull().default("published"),
+    searchText: text("search_text").notNull().default(""),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -314,4 +317,114 @@ export const eventComments = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [index("idx_comments_event").on(t.eventId)],
+);
+
+// --- Recommendation Engine, Behavioral Signals & Self-Serve Promotion Campaigns ---
+
+export const userInterests = pgTable("user_interests", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  categoriesJson: text("categories_json").notNull().default("[]"),
+  neighborhoodsJson: text("neighborhoods_json").notNull().default("[]"),
+  timeSlotsJson: text("time_slots_json").notNull().default("[]"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const promotionCampaigns = pgTable(
+  "promotion_campaigns",
+  {
+    id: text("id").primaryKey(),
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    tagline: text("tagline"),
+    status: text("status").notNull().default("draft"), // draft | pending_payment | active | paused | completed | cancelled
+    tier: text("tier").notNull().default("boost_local"), // boost_local | city_spotlight | featured_takeover
+    billingModel: text("billing_model").notNull().default("flat_package"), // flat_package | cpm | cpc
+    targetCategoriesJson: text("target_categories_json").notNull().default("[]"),
+    targetNeighborhoodsJson: text("target_neighborhoods_json").notNull().default("[]"),
+    targetCity: text("target_city"),
+    targetRadiusKm: doublePrecision("target_radius_km"),
+    targetPlacementsJson: text("target_placements_json").notNull().default('["discover","map","calendar"]'),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    priorityWeight: doublePrecision("priority_weight").notNull().default(1.25),
+    maxImpressions: integer("max_impressions"),
+    dailyImpressionCap: integer("daily_impression_cap"),
+    currency: text("currency").notNull().default("BRL"),
+    budgetCents: integer("budget_cents").notNull().default(0),
+    spentCents: integer("spent_cents").notNull().default(0),
+    paymentStatus: text("payment_status").notNull().default("unpaid"), // unpaid | demo_credited | pending | paid | refunded | failed
+    paymentProvider: text("payment_provider"),
+    externalCheckoutId: text("external_checkout_id"),
+    externalPaymentRef: text("external_payment_ref"),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    impressionsCount: integer("impressions_count").notNull().default(0),
+    clicksCount: integer("clicks_count").notNull().default(0),
+    rsvpsCount: integer("rsvps_count").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("idx_campaigns_event").on(t.eventId),
+    index("idx_campaigns_owner").on(t.ownerId),
+    index("idx_campaigns_status_window").on(t.status, t.startsAt, t.endsAt),
+  ],
+);
+
+export const userSignals = pgTable(
+  "user_signals",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").references(() => users.id, { onDelete: "cascade" }),
+    anonId: text("anon_id"),
+    eventId: text("event_id").references(() => events.id, { onDelete: "cascade" }),
+    campaignId: text("campaign_id").references(() => promotionCampaigns.id, {
+      onDelete: "set null",
+    }),
+    signalType: text("signal_type").notNull(),
+    category: text("category"),
+    neighborhood: text("neighborhood"),
+    surface: text("surface").notNull().default("discover"),
+    platform: text("platform").notNull().default("web"),
+    metadataJson: text("metadata_json"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("idx_user_signals_user_created").on(t.userId, t.createdAt),
+    index("idx_user_signals_anon_created").on(t.anonId, t.createdAt),
+    index("idx_user_signals_event_type").on(t.eventId, t.signalType),
+    index("idx_user_signals_campaign_type").on(t.campaignId, t.signalType),
+  ],
+);
+
+export const campaignLedgerEvents = pgTable(
+  "campaign_ledger_events",
+  {
+    id: text("id").primaryKey(),
+    campaignId: text("campaign_id")
+      .notNull()
+      .references(() => promotionCampaigns.id, { onDelete: "cascade" }),
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(), // impression | click | rsvp_conversion | billing_checkout_created | billing_paid | billing_refunded | status_changed
+    viewerKey: text("viewer_key"),
+    surface: text("surface"),
+    platform: text("platform"),
+    amountCents: integer("amount_cents").notNull().default(0),
+    dedupeKey: text("dedupe_key"),
+    metadataJson: text("metadata_json"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("idx_campaign_ledger_dedupe").on(t.dedupeKey),
+    index("idx_campaign_ledger_campaign_created").on(t.campaignId, t.createdAt),
+    index("idx_campaign_ledger_viewer_event").on(t.viewerKey, t.eventId, t.createdAt),
+  ],
 );

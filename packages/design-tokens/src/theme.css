@@ -1,5 +1,6 @@
 /* Festita "Selo & Velvet" Brand Theme — tailored shadcn/ui token layer */
 :root {
+  color-scheme: light;
   --background: #f8f6f1;
   --foreground: #0b1f1e;
   --card: #ffffff;
@@ -51,6 +52,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --background: #071413;
   --foreground: #f8f6f1;
   --card: #0e2220;

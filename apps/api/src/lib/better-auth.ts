@@ -136,6 +136,16 @@ export function createBetterAuth(config: BetterAuthConfig): FestitaAuth {
           required: false,
           input: true,
         },
+        homeLatitude: {
+          type: "number",
+          required: false,
+          input: true,
+        },
+        homeLongitude: {
+          type: "number",
+          required: false,
+          input: true,
+        },
         calendarToken: {
           type: "string",
           required: false,
@@ -188,6 +198,14 @@ export function createBetterAuth(config: BetterAuthConfig): FestitaAuth {
                 homeCity:
                   typeof user.homeCity === "string" && user.homeCity.trim().length > 0
                     ? user.homeCity.trim()
+                    : null,
+                homeLatitude:
+                  typeof user.homeLatitude === "number" && Number.isFinite(user.homeLatitude)
+                    ? user.homeLatitude
+                    : null,
+                homeLongitude:
+                  typeof user.homeLongitude === "number" && Number.isFinite(user.homeLongitude)
+                    ? user.homeLongitude
                     : null,
                 bio:
                   typeof user.bio === "string" && user.bio.trim().length > 0

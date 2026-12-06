@@ -13,6 +13,7 @@ import {
   useTranslation,
 } from "@festita/i18n";
 import { getApiClient } from "@/lib/api";
+import { trackWebEventSignal } from "@/lib/signals";
 import { EventPosterArt } from "@/components/EventPosterArt";
 import { TicketRsvpDock } from "@/components/TicketRsvpDock";
 import { EventHub } from "@/components/EventHub";
@@ -94,6 +95,16 @@ function EventDetailPage() {
 
   const event = data?.event ?? initialEvent;
 
+  React.useEffect(() => {
+    if (!event) return;
+    trackWebEventSignal(
+      "view",
+      { id: event.id, category: event.category, neighborhood: event.neighborhood },
+      "event_detail",
+      event.promotion?.campaignId,
+    );
+  }, [event?.id]);
+
   const handleRefresh = React.useCallback(() => {
     void refetch();
   }, [refetch]);
@@ -109,30 +120,22 @@ function EventDetailPage() {
 
   if (isLoading && !event) {
     return (
-      <div className="bg-[var(--stage)] pb-4">
-        <div className="mx-auto max-w-6xl px-0 sm:px-3 lg:px-4">
-          <div className="festita-sheet px-4 py-16 text-center text-sm text-[var(--muted-foreground)]">
-            {t("eventDetail.loading")}
-          </div>
-        </div>
+      <div className="bg-[var(--background)] px-4 py-16 text-center text-sm text-[var(--muted-foreground)] sm:px-6">
+        {t("eventDetail.loading")}
       </div>
     );
   }
 
   if (!event) {
     return (
-      <div className="bg-[var(--stage)] pb-4">
-        <div className="mx-auto max-w-6xl px-0 sm:px-3 lg:px-4">
-          <div className="festita-sheet px-4 py-16 text-center">
-            <h1 className="font-display text-2xl font-bold">{t("eventDetail.notFoundTitle")}</h1>
-            <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-              {t("eventDetail.notFoundSub")}
-            </p>
-            <Button asChild className="mt-6">
-              <Link to="/discover">{t("common.backToDiscover")}</Link>
-            </Button>
-          </div>
-        </div>
+      <div className="bg-[var(--background)] px-4 py-16 text-center sm:px-6">
+        <h1 className="font-display text-2xl font-bold">{t("eventDetail.notFoundTitle")}</h1>
+        <p className="mt-2 text-sm text-[var(--muted-foreground)]">
+          {t("eventDetail.notFoundSub")}
+        </p>
+        <Button asChild className="mt-6">
+          <Link to="/discover">{t("common.backToDiscover")}</Link>
+        </Button>
       </div>
     );
   }
@@ -141,7 +144,7 @@ function EventDetailPage() {
   const shortTime = formatTime24(event.startsAt, locale);
 
   return (
-    <div className="bg-[var(--stage)] pb-4">
+    <div className="bg-[var(--background)] pb-12">
       {/* Scroll-triggered collapsing poster top bar */}
       <div
         aria-hidden={!scrolledPastPoster}
@@ -240,9 +243,8 @@ function EventDetailPage() {
         </div>
       </div>
 
-      {/* Floating Porcelain Linen Sheet */}
-      <div className="relative z-10 mx-auto -mt-6 max-w-6xl px-0 md:mt-0 md:px-3 md:pt-2 lg:px-4">
-        <div className="festita-sheet px-4 py-5 shadow-[0_24px_60px_rgba(0,0,0,0.25)] sm:px-6 md:py-6">
+      {/* Event Content (mobile rounded sheet over hero poster, clean full-bleed canvas on desktop) */}
+      <div className="relative z-10 mx-auto -mt-6 max-w-6xl rounded-t-[24px] bg-[var(--background)] px-4 py-5 sm:px-6 md:mt-0 md:rounded-none md:py-7">
           <div className="mb-5 hidden items-center justify-between gap-3 md:flex">
             <Link
               to="/discover"
@@ -412,7 +414,6 @@ function EventDetailPage() {
               </div>
             </aside>
           </div>
-        </div>
       </div>
     </div>
   );

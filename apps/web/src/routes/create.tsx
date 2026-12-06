@@ -11,6 +11,7 @@ import { festitaCoverPresets } from "@festita/design-tokens";
 import { useTranslation } from "@festita/i18n";
 import { getApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { EventAccessFields } from "@/components/EventAccessFields";
 import { EventPosterArt } from "@/components/EventPosterArt";
 import { LocationAddressPicker } from "@/components/LocationAddressPicker";
 import { Button } from "@/components/ui/button";
@@ -131,38 +132,35 @@ function CreateEventPage() {
 
   if (!user) {
     return (
-      <div className="bg-[var(--stage)] pb-4">
-        <div className="mx-auto max-w-5xl px-0 sm:px-3 lg:px-4">
-          <div className="festita-sheet px-4 py-16 text-center">
-            <TicketCard className="mx-auto max-w-md p-8">
-              <h1 className="font-display text-2xl font-extrabold">{t("create.signInTitle")}</h1>
-              <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-                {t("create.signInWebSub")}
-              </p>
-              <Button asChild className="mt-6 w-full">
-                <Link to="/auth">{t("create.signInOrCreate")}</Link>
-              </Button>
-            </TicketCard>
-          </div>
-        </div>
+      <div className="bg-[var(--background)] px-4 py-16 text-center sm:px-6">
+        <TicketCard className="mx-auto max-w-md p-8">
+          <h1 className="font-display text-2xl font-extrabold">{t("create.signInTitle")}</h1>
+          <p className="mt-2 text-sm text-[var(--muted-foreground)]">
+            {t("create.signInWebSub")}
+          </p>
+          <Button asChild className="mt-6 w-full">
+            <Link to="/auth">{t("create.signInOrCreate")}</Link>
+          </Button>
+        </TicketCard>
       </div>
     );
   }
 
   return (
-    <div className="bg-[var(--stage)] pb-4">
-      <section className="festita-stage">
-        <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
-          <h1 className="font-display text-3xl font-extrabold text-[var(--stage-foreground)]">
+    <div className="bg-[var(--background)] pb-12">
+      <header className="border-b border-[var(--border)]">
+        <div className="mx-auto max-w-5xl px-4 pb-6 pt-7 sm:px-6 sm:pt-8">
+          <h1 className="font-display text-2xl font-extrabold tracking-tight text-[var(--foreground)] sm:text-3xl">
             {t("create.title")}
           </h1>
-          <p className="mt-1 text-sm text-[var(--stage-muted)]">{t("create.subtitle")}</p>
+          <p className="mt-1 text-sm font-medium text-[var(--muted-foreground)]">
+            {t("create.subtitle")}
+          </p>
         </div>
-      </section>
+      </header>
 
-      <div className="mx-auto max-w-5xl px-0 sm:px-3 lg:px-4">
-        <div className="festita-sheet px-4 py-6 shadow-[0_24px_60px_rgba(0,0,0,0.22)] sm:px-6">
-      <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="mx-auto max-w-5xl px-4 pt-6 sm:px-6">
+        <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left: Cover Artwork Preview + Presets */}
         <div className="space-y-4 lg:col-span-5">
           <div className="overflow-hidden rounded-[var(--radius-ticket)] border border-[var(--border)] shadow-[var(--shadow-card)]">
@@ -348,42 +346,12 @@ function CreateEventPage() {
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1.5 block text-xs font-bold">
-                  {t("create.visibilityLabel")}
-                </label>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(["public", "friends", "invite_only"] as const).map((opt) => (
-                    <button
-                      key={opt}
-                      type="button"
-                      onClick={() => setVisibility(opt)}
-                      className={`rounded-full border py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                        visibility === opt
-                          ? "border-[var(--stage)] bg-[var(--stage)] text-[var(--stage-foreground)]"
-                          : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)]"
-                      }`}
-                    >
-                      {t(`visibility.${opt}`)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-bold">
-                  {t("create.capacityLabel")}
-                </label>
-                <Input
-                  type="number"
-                  min={1}
-                  placeholder={t("create.capacityPlaceholder")}
-                  value={capacity}
-                  onChange={(e) => setCapacity(e.target.value)}
-                />
-              </div>
-            </div>
+            <EventAccessFields
+              visibility={visibility}
+              onVisibilityChange={setVisibility}
+              capacity={capacity}
+              onCapacityChange={setCapacity}
+            />
           </Card>
 
           {/* Initial Bring List */}
@@ -449,8 +417,7 @@ function CreateEventPage() {
             {submitting ? t("create.publishingCta") : t("create.publishCta")}
           </Button>
         </div>
-      </form>
-        </div>
+        </form>
       </div>
     </div>
   );

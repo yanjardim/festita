@@ -50,7 +50,7 @@
 
   html {
     font-family: var(--font-sans);
-    background-color: var(--stage);
+    background-color: var(--background);
     color: var(--foreground);
     -webkit-font-smoothing: antialiased;
     overflow-x: clip;
@@ -100,20 +100,25 @@
   transform: translateY(0px) scale(0.99);
 }
 
-/* Nocturnal Pine-Teal hospitality stage with subtle warm string-light bokeh */
+/* Nocturnal Pine-Teal hospitality stage (reserved for Landing hero & feature banners) */
 .festita-stage {
   background-color: var(--stage);
   background-image:
-    radial-gradient(circle at 18% 0%, rgba(255, 184, 0, 0.16) 0%, transparent 42%),
-    radial-gradient(circle at 82% 12%, rgba(242, 46, 91, 0.2) 0%, transparent 44%),
-    radial-gradient(circle at 52% 100%, rgba(18, 184, 134, 0.12) 0%, transparent 46%);
+    radial-gradient(ellipse 68% 90% at 82% 18%, rgba(255, 184, 0, 0.07) 0%, transparent 64%),
+    linear-gradient(180deg, var(--stage) 0%, var(--stage-elevated) 100%);
   color: var(--stage-foreground);
 }
 
-/* Floating Porcelain Linen layer inside the Midnight Pine-Teal Velvet Frame */
+/* Mobile-only rounded top sheet transition (full-bleed edge-to-edge on desktop) */
 .festita-sheet {
   background-color: var(--background);
-  border-radius: 26px;
+  border-radius: 24px 24px 0 0;
+}
+
+@media (min-width: 768px) {
+  .festita-sheet {
+    border-radius: 0;
+  }
 }
 
 .festita-ticket {
@@ -134,6 +139,10 @@
 }
 
 /* Custom MapLibre popup override so mapcn popups wear Selo & Velvet ticket polish */
+.festita-map-popup {
+  z-index: 40;
+}
+
 .festita-map-popup .maplibregl-popup-content {
   padding: 0;
   border-radius: 18px;
@@ -149,15 +158,16 @@
 }
 
 .festita-map-popup .maplibregl-popup-close-button {
+  z-index: 20;
   color: #ffffff;
-  background: rgba(11, 31, 30, 0.55);
+  background: rgba(11, 31, 30, 0.65);
   border-radius: 9999px;
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1;
   right: 8px;
   top: 8px;

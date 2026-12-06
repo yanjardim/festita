@@ -6,6 +6,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { festitaColors } from "@festita/design-tokens";
 import { MobileI18nProvider } from "@/lib/i18n";
 import { MobileAuthProvider } from "@/lib/auth";
+import { DiscoverySearchProvider } from "@/lib/discovery-search";
+import { MobileLocationProvider } from "@/lib/user-location";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -19,31 +21,35 @@ export default function RootLayout() {
       <MobileI18nProvider>
         <QueryClientProvider client={queryClient}>
           <MobileAuthProvider>
-            <StatusBar style="light" />
-            <Stack
-              screenOptions={{
-                headerStyle: { backgroundColor: festitaColors.light.stage },
-                headerTintColor: festitaColors.light.stageInk,
-                headerTitleStyle: { fontWeight: "800" },
-                contentStyle: { backgroundColor: festitaColors.light.canvas },
-              }}
-            >
-              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-              <Stack.Screen
-                name="event/[slug]"
-                options={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: festitaColors.light.canvas },
-                }}
-              />
-              <Stack.Screen
-                name="manage/[slug]"
-                options={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: festitaColors.light.stage },
-                }}
-              />
-            </Stack>
+            <MobileLocationProvider>
+              <DiscoverySearchProvider>
+                <StatusBar style="light" />
+                <Stack
+                  screenOptions={{
+                    headerStyle: { backgroundColor: festitaColors.light.stage },
+                    headerTintColor: festitaColors.light.stageInk,
+                    headerTitleStyle: { fontWeight: "800" },
+                    contentStyle: { backgroundColor: festitaColors.light.canvas },
+                  }}
+                >
+                  <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+                  <Stack.Screen
+                    name="event/[slug]"
+                    options={{
+                      headerShown: false,
+                      contentStyle: { backgroundColor: festitaColors.light.canvas },
+                    }}
+                  />
+                  <Stack.Screen
+                    name="manage/[slug]"
+                    options={{
+                      headerShown: false,
+                      contentStyle: { backgroundColor: festitaColors.light.stage },
+                    }}
+                  />
+                </Stack>
+              </DiscoverySearchProvider>
+            </MobileLocationProvider>
           </MobileAuthProvider>
         </QueryClientProvider>
       </MobileI18nProvider>

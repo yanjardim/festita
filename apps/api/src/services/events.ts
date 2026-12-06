@@ -1,22 +1,32 @@
-import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, like, lte, or, sql, type SQL } from "drizzle-orm";
 import {
   boundingBoxFromCenter,
+  buildEventSearchText,
+  buildPostgresPrefixTsQuery,
   haversineKm,
   isPointInBounds,
+  matchCategoriesForQuery,
   roundApproximateCoords,
+  scoreEventSearchMatch,
+  tokenizeSearchQuery,
   type BringItemDto,
   type BroadcastDto,
+  type DiscoveryMetaDto,
   type DiscoveryQuery,
   type EventCardDto,
   type EventCategory,
   type EventCommentDto,
   type EventDetailDto,
   type EventStatus,
+  type EventSuggestQuery,
+  type EventSuggestResponseDto,
+  type EventSuggestionDto,
   type EventVisibility,
   type PollDto,
   type RsvpAttendeeDto,
   type RsvpStatus,
   type UserSummary,
+  type VenueSuggestionDto,
 } from "@festita/shared";
 import type { AppDb } from "../db/client.js";
 import {
@@ -33,6 +43,7 @@ import {
   rsvps,
   users,
 } from "../db/schema.js";
+import { rankAndBlendDiscoveryEvents } from "./recommendations.js";
 
 export function toUserSummary(row: typeof users.$inferSelect): UserSummary {
   return {
@@ -42,7 +53,64 @@ export function toUserSummary(row: typeof users.$inferSelect): UserSummary {
     avatarUrl: row.avatarUrl,
     bio: row.bio,
     homeCity: row.homeCity,
+    homeLatitude: row.homeLatitude ?? null,
+    homeLongitude: row.homeLongitude ?? null,
   };
+}
+
+export async function computeEventSearchTextForHost(
+  db: AppDb,
+  hostId: string,
+  fields: {
+    title: string;
+    venueName: string;
+    neighborhood: string;
+    description: string;
+    category: EventCategory;
+  },
+): Promise<string> {
+  const [host] = await db
+    .select({ displayName: users.displayName, handle: users.handle })
+    .from(users)
+    .where(eq(users.id, hostId))
+    .limit(1);
+  return buildEventSearchText({
+    ...fields,
+    hostDisplayName: host?.displayName ?? null,
+    hostHandle: host?.handle ?? null,
+  });
+}
+
+export async function syncHostEventsSearchText(db: AppDb, hostId: string): Promise<void> {
+  const [host] = await db
+    .select({ displayName: users.displayName, handle: users.handle })
+    .from(users)
+    .where(eq(users.id, hostId))
+    .limit(1);
+  if (!host) return;
+  const hostEvents = await db
+    .select({
+      id: events.id,
+      title: events.title,
+      venueName: events.venueName,
+      neighborhood: events.neighborhood,
+      description: events.description,
+      category: events.category,
+    })
+    .from(events)
+    .where(eq(events.hostId, hostId));
+  for (const evt of hostEvents) {
+    const searchText = buildEventSearchText({
+      title: evt.title,
+      venueName: evt.venueName,
+      neighborhood: evt.neighborhood,
+      description: evt.description,
+      category: evt.category as EventCategory,
+      hostDisplayName: host.displayName,
+      hostHandle: host.handle,
+    });
+    await db.update(events).set({ searchText }).where(eq(events.id, evt.id));
+  }
 }
 
 export async function getAcceptedFriendIds(db: AppDb, userId: string | null): Promise<Set<string>> {
@@ -63,19 +131,67 @@ export async function getAcceptedFriendIds(db: AppDb, userId: string | null): Pr
   return set;
 }
 
-function matchesTimeFilter(startsAt: Date, filter: DiscoveryQuery["time"], now = new Date()): boolean {
-  if (filter === "all") return true;
-  const startMs = startsAt.getTime();
+function parseFlexibleDateBoundary(raw: string | undefined, boundary: "start" | "end"): Date | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (dateOnly) {
+    const y = Number(dateOnly[1]);
+    const m = Number(dateOnly[2]) - 1;
+    const d = Number(dateOnly[3]);
+    return boundary === "start"
+      ? new Date(Date.UTC(y, m, d, 0, 0, 0, 0))
+      : new Date(Date.UTC(y, m, d, 23, 59, 59, 999));
+  }
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function getTimeFilterWindow(
+  filter: DiscoveryQuery["time"],
+  now = new Date(),
+  dateFromRaw?: string,
+  dateToRaw?: string,
+): { min: Date; max: Date } | null {
+  const customStart = parseFlexibleDateBoundary(dateFromRaw, "start");
+  const customEnd = parseFlexibleDateBoundary(dateToRaw, "end");
+  if (customStart || customEnd) {
+    const min = customStart ?? new Date(now.getTime() - 3 * 60 * 60 * 1000);
+    const max =
+      customEnd ??
+      new Date(
+        min.getFullYear(),
+        min.getMonth(),
+        min.getDate(),
+        23,
+        59,
+        59,
+        999,
+      );
+    return min.getTime() <= max.getTime() ? { min, max } : { min: max, max: min };
+  }
+
+  if (filter === "all") return null;
   const nowMs = now.getTime();
   // Keep events that started within the last 3 hours (currently live)
-  if (startMs < nowMs - 3 * 60 * 60 * 1000) return false;
+  const liveFloorMs = nowMs - 3 * 60 * 60 * 1000;
 
   if (filter === "tonight") {
     const endOfTonight = new Date(now);
     endOfTonight.setHours(23, 59, 59, 999);
-    // Include up to 28h window if evening is near midnight
+    // Include up to 14h window if evening is near midnight
     const maxTonight = Math.max(endOfTonight.getTime(), nowMs + 14 * 60 * 60 * 1000);
-    return startMs <= maxTonight;
+    return { min: new Date(liveFloorMs), max: new Date(maxTonight) };
+  }
+
+  if (filter === "tomorrow") {
+    const start = new Date(now);
+    start.setDate(start.getDate() + 1);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(start);
+    end.setHours(23, 59, 59, 999);
+    return { min: start, max: end };
   }
 
   if (filter === "weekend") {
@@ -92,14 +208,27 @@ function matchesTimeFilter(startsAt: Date, filter: DiscoveryQuery["time"], now =
     const daysToSun = day === 0 ? 0 : day === 6 ? 1 : 7 - friday.getDay();
     sundayEnd.setDate(friday.getDate() + (day === 6 ? 1 : day === 0 ? 0 : daysToSun));
     sundayEnd.setHours(23, 59, 59, 999);
-    return startMs >= friday.getTime() && startMs <= sundayEnd.getTime();
+    return {
+      min: new Date(Math.max(liveFloorMs, friday.getTime())),
+      max: sundayEnd,
+    };
   }
 
   if (filter === "week") {
-    return startMs <= nowMs + 7 * 24 * 60 * 60 * 1000;
+    return {
+      min: new Date(liveFloorMs),
+      max: new Date(nowMs + 7 * 24 * 60 * 60 * 1000),
+    };
   }
 
-  return true;
+  if (filter === "month") {
+    return {
+      min: new Date(liveFloorMs),
+      max: new Date(nowMs + 30 * 24 * 60 * 60 * 1000),
+    };
+  }
+
+  return null;
 }
 
 export async function buildEventCards(
@@ -240,27 +369,8 @@ export async function discoverEventsList(
   db: AppDb,
   query: DiscoveryQuery,
   viewerUserId: string | null,
-): Promise<EventCardDto[]> {
-  const friendIds = await getAcceptedFriendIds(db, viewerUserId);
-
-  const allPublished = await db
-    .select()
-    .from(events)
-    .where(eq(events.status, "published"))
-    .orderBy(asc(events.startsAt));
-
-  // Filter visibility: NEVER leak invite_only onto public discovery unless viewer is host/cohost/invited/rsvped
-  let viewerInvitedEventIds = new Set<string>();
-  let viewerCohostEventIds = new Set<string>();
-  if (viewerUserId) {
-    const [invRows, coRows] = await Promise.all([
-      db.select().from(eventInvites).where(eq(eventInvites.inviteeUserId, viewerUserId)),
-      db.select().from(eventCohosts).where(eq(eventCohosts.userId, viewerUserId)),
-    ]);
-    viewerInvitedEventIds = new Set(invRows.map((i) => i.eventId));
-    viewerCohostEventIds = new Set(coRows.map((c) => c.eventId));
-  }
-
+  anonId: string | null = null,
+): Promise<{ events: EventCardDto[]; meta: DiscoveryMetaDto }> {
   const bounds =
     query.north !== undefined &&
     query.south !== undefined &&
@@ -271,10 +381,104 @@ export async function discoverEventsList(
         ? boundingBoxFromCenter(query.lat, query.lng, query.radiusKm)
         : null;
 
-  const qLower = query.q?.toLowerCase();
   const now = new Date();
+  const timeWindow = getTimeFilterWindow(query.time, now, query.dateFrom, query.dateTo);
 
-  const filtered = allPublished.filter((evt) => {
+  // Push status, visibility (for anonymous callers), category, time window, and geo bounding box
+  // directly into Postgres so idx_events_geo and idx_events_starts_at prune rows at the DB layer.
+  const whereConditions: SQL[] = [eq(events.status, "published")];
+  if (!viewerUserId) {
+    whereConditions.push(eq(events.visibility, "public"));
+  }
+  if (query.category) {
+    whereConditions.push(eq(events.category, query.category));
+  }
+  if (timeWindow) {
+    whereConditions.push(gte(events.startsAt, timeWindow.min), lte(events.startsAt, timeWindow.max));
+  } else if (!query.includePast) {
+    // Keep events that started within the last 3 hours (currently live), drop expired past events
+    const liveFloor = new Date(now.getTime() - 3 * 60 * 60 * 1000);
+    whereConditions.push(gte(events.startsAt, liveFloor));
+  }
+  if (bounds) {
+    // Small ~660m pad on SQL bbox so events whose rounded approximate coordinates fall inside
+    // the viewport are never clipped before privacy rounding is evaluated.
+    const sqlPad = 0.006;
+    whereConditions.push(
+      gte(events.latitude, Math.max(-90, bounds.south - sqlPad)),
+      lte(events.latitude, Math.min(90, bounds.north + sqlPad)),
+    );
+    if (bounds.west <= bounds.east) {
+      whereConditions.push(
+        gte(events.longitude, Math.max(-180, bounds.west - sqlPad)),
+        lte(events.longitude, Math.min(180, bounds.east + sqlPad)),
+      );
+    } else {
+      const antiMeridian = or(
+        gte(events.longitude, Math.max(-180, bounds.west - sqlPad)),
+        lte(events.longitude, Math.min(180, bounds.east + sqlPad)),
+      );
+      if (antiMeridian) whereConditions.push(antiMeridian);
+    }
+  }
+
+  const qTrimmed = query.q?.trim() ?? "";
+  const searchTokens = qTrimmed ? tokenizeSearchQuery(qTrimmed) : [];
+  const tsQuery = qTrimmed ? buildPostgresPrefixTsQuery(qTrimmed) : null;
+
+  const primaryWhere = [...whereConditions];
+  if (tsQuery) {
+    // Push full-text prefix match directly into Postgres GIN index (`idx_events_search_tsv`)
+    primaryWhere.push(
+      sql`to_tsvector('simple', ${events.searchText}) @@ to_tsquery('simple', ${tsQuery})`,
+    );
+  }
+
+  const [friendIds, primaryCandidates, viewerInvites, viewerCohosts] = await Promise.all([
+    getAcceptedFriendIds(db, viewerUserId),
+    db
+      .select()
+      .from(events)
+      .where(and(...primaryWhere))
+      .orderBy(asc(events.startsAt))
+      .limit(250),
+    viewerUserId
+      ? db.select().from(eventInvites).where(eq(eventInvites.inviteeUserId, viewerUserId))
+      : Promise.resolve([]),
+    viewerUserId
+      ? db.select().from(eventCohosts).where(eq(eventCohosts.userId, viewerUserId))
+      : Promise.resolve([]),
+  ]);
+
+  let candidateEvents = primaryCandidates;
+  // Mid-word substring fallback (e.g., "fest" inside "afrofest") only when the GIN prefix query
+  // returned fewer candidates than requested.
+  if (searchTokens.length > 0 && candidateEvents.length < query.limit) {
+    const likeConditions = searchTokens.map((tok) => like(events.searchText, `%${tok}%`));
+    const fallbackRows = await db
+      .select()
+      .from(events)
+      .where(and(...whereConditions, ...likeConditions))
+      .orderBy(asc(events.startsAt))
+      .limit(120);
+    if (fallbackRows.length > 0) {
+      const seenIds = new Set(candidateEvents.map((e) => e.id));
+      const merged = [...candidateEvents];
+      for (const row of fallbackRows) {
+        if (!seenIds.has(row.id)) {
+          seenIds.add(row.id);
+          merged.push(row);
+        }
+      }
+      candidateEvents = merged;
+    }
+  }
+
+  // Filter visibility: NEVER leak invite_only onto public discovery unless viewer is host/cohost/invited
+  const viewerInvitedEventIds = new Set(viewerInvites.map((i) => i.eventId));
+  const viewerCohostEventIds = new Set(viewerCohosts.map((c) => c.eventId));
+
+  const visibleCandidates = candidateEvents.filter((evt) => {
     if (evt.visibility === "invite_only") {
       if (!viewerUserId) return false;
       const allowed =
@@ -292,16 +496,14 @@ export async function discoverEventsList(
       if (!allowed) return false;
     }
 
-    if (query.category && evt.category !== query.category) return false;
-    if (!matchesTimeFilter(evt.startsAt, query.time, now)) return false;
-
-    if (qLower) {
-      const hay = `${evt.title} ${evt.description} ${evt.neighborhood} ${evt.venueName}`.toLowerCase();
-      if (!hay.includes(qLower)) return false;
-    }
-
     if (bounds) {
-      if (!isPointInBounds(evt.latitude, evt.longitude, bounds)) return false;
+      // Match against exact coords or (for reveal-on-RSVP events) rounded approximate coords
+      const exactMatch = isPointInBounds(evt.latitude, evt.longitude, bounds);
+      if (!exactMatch) {
+        if (!evt.revealAddressOnRsvp) return false;
+        const approx = roundApproximateCoords(evt.latitude, evt.longitude);
+        if (!isPointInBounds(approx.latitude, approx.longitude, bounds)) return false;
+      }
     }
 
     if (query.lat !== undefined && query.lng !== undefined && query.radiusKm !== undefined) {
@@ -320,13 +522,313 @@ export async function discoverEventsList(
         ? { lat: (bounds.north + bounds.south) / 2, lng: (bounds.east + bounds.west) / 2 }
         : undefined;
 
-  const cards = await buildEventCards(db, filtered, viewerUserId, friendIds, center);
+  // Hydrate candidate pool (up to 160) BEFORE ranking so friendsGoing, goingCount,
+  // privacy-safe venueName, host displayName/handle, and active campaigns participate accurately.
+  const candidatePool = visibleCandidates.slice(0, Math.max(query.limit * 3, 120));
+  let hydratedCards = await buildEventCards(db, candidatePool, viewerUserId, friendIds, center);
 
-  if (center) {
-    cards.sort((a, b) => (a.distanceKm ?? 99999) - (b.distanceKm ?? 99999));
+  // When a text query is active, score against privacy-safe visible card fields
+  // (so hidden reveal-on-RSVP venues are never leaked via search) and drop non-matches.
+  let searchScoreById: Map<string, number> | null = null;
+  if (searchTokens.length > 0) {
+    searchScoreById = new Map<string, number>();
+    hydratedCards = hydratedCards.filter((card) => {
+      const score = scoreEventSearchMatch(qTrimmed, {
+        title: card.title,
+        venueName: card.venueName,
+        neighborhood: card.neighborhood,
+        description: card.description,
+        category: card.category,
+        hostDisplayName: card.host.displayName,
+        hostHandle: card.host.handle,
+      });
+      if (score <= 0) return false;
+      searchScoreById!.set(card.id, score);
+      return true;
+    });
   }
 
-  return cards.slice(0, query.limit);
+  const ranked = await rankAndBlendDiscoveryEvents(db, {
+    cards: hydratedCards,
+    viewerUserId,
+    anonId,
+    friendIds,
+    sort: query.sort,
+    surface: query.surface,
+    center,
+    limit: query.limit,
+    now,
+  });
+
+  if (searchScoreById && query.sort === "recommended") {
+    const orderIndex = new Map(ranked.events.map((e, i) => [e.id, i]));
+    const sortedByRelevance = [...ranked.events].sort((a, b) => {
+      const diff = (searchScoreById!.get(b.id) ?? 0) - (searchScoreById!.get(a.id) ?? 0);
+      if (diff !== 0) return diff;
+      return (orderIndex.get(a.id) ?? 0) - (orderIndex.get(b.id) ?? 0);
+    });
+    return { events: sortedByRelevance, meta: ranked.meta };
+  }
+
+  return ranked;
+}
+
+/**
+ * Ultra-lightweight, GIN-indexed autocomplete endpoint for the Discovery "What" search bar.
+ * Projects only compact columns and skips heavy RSVP/avatar/campaign/poll hydration.
+ * Always searches globally across visible upcoming events, then partitions results into
+ * `inArea` (matching active map bounds) and `otherPlaces` so users can jump straight to events anywhere.
+ */
+export async function suggestDiscoveryEvents(
+  db: AppDb,
+  query: EventSuggestQuery,
+  viewerUserId: string | null,
+): Promise<EventSuggestResponseDto> {
+  const qTrimmed = query.q.trim();
+  const tokens = tokenizeSearchQuery(qTrimmed);
+  const categories = matchCategoriesForQuery(qTrimmed).slice(0, 3);
+
+  if (tokens.length === 0) {
+    return { inArea: [], otherPlaces: [], categories, venues: [] };
+  }
+
+  const now = new Date();
+  const timeWindow = getTimeFilterWindow(query.time, now, query.dateFrom, query.dateTo);
+  const bounds =
+    query.north !== undefined &&
+    query.south !== undefined &&
+    query.east !== undefined &&
+    query.west !== undefined
+      ? { north: query.north, south: query.south, east: query.east, west: query.west }
+      : null;
+
+  const baseWhere: SQL[] = [eq(events.status, "published")];
+  if (!viewerUserId) {
+    baseWhere.push(eq(events.visibility, "public"));
+  }
+  if (query.category) {
+    baseWhere.push(eq(events.category, query.category));
+  }
+  if (timeWindow) {
+    baseWhere.push(gte(events.startsAt, timeWindow.min), lte(events.startsAt, timeWindow.max));
+  } else {
+    const liveFloor = new Date(now.getTime() - 3 * 60 * 60 * 1000);
+    baseWhere.push(gte(events.startsAt, liveFloor));
+  }
+
+  const tsQuery = buildPostgresPrefixTsQuery(qTrimmed);
+  const selectCols = {
+    id: events.id,
+    slug: events.slug,
+    hostId: events.hostId,
+    title: events.title,
+    description: events.description,
+    category: events.category,
+    coverUrl: events.coverUrl,
+    coverPreset: events.coverPreset,
+    startsAt: events.startsAt,
+    venueName: events.venueName,
+    neighborhood: events.neighborhood,
+    revealAddressOnRsvp: events.revealAddressOnRsvp,
+    latitude: events.latitude,
+    longitude: events.longitude,
+    visibility: events.visibility,
+    hostDisplayName: users.displayName,
+    hostHandle: users.handle,
+  };
+
+  const [friendIds, primaryRows, viewerInvites, viewerCohosts, viewerGoingRsvps] = await Promise.all([
+    getAcceptedFriendIds(db, viewerUserId),
+    tsQuery
+      ? db
+          .select(selectCols)
+          .from(events)
+          .leftJoin(users, eq(events.hostId, users.id))
+          .where(
+            and(
+              ...baseWhere,
+              sql`to_tsvector('simple', ${events.searchText}) @@ to_tsquery('simple', ${tsQuery})`,
+            ),
+          )
+          .orderBy(asc(events.startsAt))
+          .limit(60)
+      : Promise.resolve([]),
+    viewerUserId
+      ? db.select({ eventId: eventInvites.eventId }).from(eventInvites).where(eq(eventInvites.inviteeUserId, viewerUserId))
+      : Promise.resolve([]),
+    viewerUserId
+      ? db.select({ eventId: eventCohosts.eventId }).from(eventCohosts).where(eq(eventCohosts.userId, viewerUserId))
+      : Promise.resolve([]),
+    viewerUserId
+      ? db
+          .select({ eventId: rsvps.eventId })
+          .from(rsvps)
+          .where(and(eq(rsvps.userId, viewerUserId), eq(rsvps.status, "going")))
+      : Promise.resolve([]),
+  ]);
+
+  let rows = primaryRows;
+  if (rows.length < query.limit * 2) {
+    const likeConditions = tokens.map((tok) => like(events.searchText, `%${tok}%`));
+    const fallbackRows = await db
+      .select(selectCols)
+      .from(events)
+      .leftJoin(users, eq(events.hostId, users.id))
+      .where(and(...baseWhere, ...likeConditions))
+      .orderBy(asc(events.startsAt))
+      .limit(40);
+    if (fallbackRows.length > 0) {
+      const seen = new Set(rows.map((r) => r.id));
+      const merged = [...rows];
+      for (const r of fallbackRows) {
+        if (!seen.has(r.id)) {
+          seen.add(r.id);
+          merged.push(r);
+        }
+      }
+      rows = merged;
+    }
+  }
+
+  const viewerInvitedIds = new Set(viewerInvites.map((i) => i.eventId));
+  const viewerCohostIds = new Set(viewerCohosts.map((c) => c.eventId));
+  const viewerGoingIds = new Set(viewerGoingRsvps.map((r) => r.eventId));
+
+  type ScoredCandidate = {
+    row: (typeof rows)[number];
+    score: number;
+    inBounds: boolean;
+    canSeeExact: boolean;
+    coords: { latitude: number; longitude: number };
+    venueName: string;
+  };
+
+  const scored: ScoredCandidate[] = [];
+  for (const row of rows) {
+    if (row.visibility === "invite_only") {
+      if (!viewerUserId) continue;
+      if (
+        row.hostId !== viewerUserId &&
+        !viewerCohostIds.has(row.id) &&
+        !viewerInvitedIds.has(row.id)
+      ) {
+        continue;
+      }
+    } else if (row.visibility === "friends") {
+      if (!viewerUserId) continue;
+      if (
+        row.hostId !== viewerUserId &&
+        !friendIds.has(row.hostId) &&
+        !viewerCohostIds.has(row.id) &&
+        !viewerInvitedIds.has(row.id)
+      ) {
+        continue;
+      }
+    }
+
+    const canSeeExact =
+      !row.revealAddressOnRsvp ||
+      (viewerUserId !== null &&
+        (row.hostId === viewerUserId ||
+          viewerCohostIds.has(row.id) ||
+          viewerGoingIds.has(row.id)));
+
+    const visibleVenue = canSeeExact ? row.venueName : row.neighborhood;
+    const score = scoreEventSearchMatch(qTrimmed, {
+      title: row.title,
+      venueName: visibleVenue,
+      neighborhood: row.neighborhood,
+      description: row.description,
+      category: row.category as EventCategory,
+      hostDisplayName: row.hostDisplayName,
+      hostHandle: row.hostHandle,
+    });
+    if (score <= 0) continue;
+
+    const coords = canSeeExact
+      ? { latitude: row.latitude, longitude: row.longitude }
+      : roundApproximateCoords(row.latitude, row.longitude);
+
+    const inBounds = bounds ? isPointInBounds(coords.latitude, coords.longitude, bounds) : true;
+
+    scored.push({
+      row,
+      score,
+      inBounds,
+      canSeeExact,
+      coords,
+      venueName: visibleVenue,
+    });
+  }
+
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return a.row.startsAt.getTime() - b.row.startsAt.getTime();
+  });
+
+  const inAreaRaw = scored.filter((c) => c.inBounds).slice(0, query.limit);
+  const otherRaw = bounds
+    ? scored.filter((c) => !c.inBounds).slice(0, Math.min(4, query.limit))
+    : [];
+
+  // Fetch compact going counts ONLY for the small handful of returned suggestion rows
+  const returnedIds = [...inAreaRaw, ...otherRaw].map((c) => c.row.id);
+  const goingCountByEvent = new Map<string, number>();
+  if (returnedIds.length > 0) {
+    const rsvpCounts = await db
+      .select({
+        eventId: rsvps.eventId,
+        plusOnes: rsvps.plusOnes,
+      })
+      .from(rsvps)
+      .where(and(inArray(rsvps.eventId, returnedIds), eq(rsvps.status, "going")));
+    for (const r of rsvpCounts) {
+      goingCountByEvent.set(r.eventId, (goingCountByEvent.get(r.eventId) ?? 0) + 1 + r.plusOnes);
+    }
+  }
+
+  const toDto = (c: ScoredCandidate): EventSuggestionDto => ({
+    id: c.row.id,
+    slug: c.row.slug,
+    title: c.row.title,
+    category: c.row.category as EventCategory,
+    startsAt: c.row.startsAt.toISOString(),
+    venueName: c.venueName,
+    neighborhood: c.row.neighborhood,
+    latitude: c.coords.latitude,
+    longitude: c.coords.longitude,
+    isApproximateLocation: !c.canSeeExact,
+    coverUrl: c.row.coverUrl,
+    coverPreset: c.row.coverPreset,
+    goingCount: goingCountByEvent.get(c.row.id) ?? 0,
+    inBounds: c.inBounds,
+  });
+
+  // Extract up to 3 matching public venues from matched events
+  const venueMap = new Map<string, VenueSuggestionDto>();
+  for (const c of scored) {
+    if (!c.canSeeExact) continue;
+    const key = `${c.venueName.toLowerCase()}|${c.row.neighborhood.toLowerCase()}`;
+    const existing = venueMap.get(key);
+    if (existing) {
+      existing.eventCount += 1;
+    } else if (venueMap.size < 3) {
+      venueMap.set(key, {
+        label: c.venueName,
+        neighborhood: c.row.neighborhood,
+        latitude: c.coords.latitude,
+        longitude: c.coords.longitude,
+        eventCount: 1,
+      });
+    }
+  }
+
+  return {
+    inArea: inAreaRaw.map(toDto),
+    otherPlaces: otherRaw.map(toDto),
+    categories,
+    venues: [...venueMap.values()],
+  };
 }
 
 export async function getEventDetailBySlug(

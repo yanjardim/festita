@@ -4,6 +4,7 @@ import {
   DEFAULT_LOCALE,
   en,
   formatDateRange,
+  formatEventDistance,
   formatMonthYear,
   formatShortDate,
   getWeekdayHeaders,
@@ -52,5 +53,26 @@ describe("@festita/i18n", () => {
     expect(formatShortDate("2026-12-20T22:00:00.000Z", "pt-BR").length).toBeGreaterThan(3);
     expect(formatDateRange("2026-12-20T20:00:00.000Z", null, "pt-BR")).toContain("às");
     expect(formatDateRange("2026-12-20T20:00:00.000Z", null, "en")).toContain("at");
+  });
+
+  it("formats event distances in km/m and mi/ft across locales", () => {
+    expect(formatEventDistance(null)).toBeNull();
+    expect(formatEventDistance(-1)).toBeNull();
+
+    // Metric (en & pt-BR)
+    expect(formatEventDistance(0.42, { unit: "km", locale: "en" })).toBe("420 m away");
+    expect(formatEventDistance(0.996, { unit: "km", locale: "en" })).toBe("1.0 km away");
+    expect(formatEventDistance(3.456, { unit: "km", locale: "en" })).toBe("3.5 km away");
+    expect(formatEventDistance(142.4, { unit: "km", locale: "en" })).toBe("142 km away");
+    expect(formatEventDistance(0.42, { unit: "km", locale: "pt-BR" })).toBe("a 420 m");
+    expect(formatEventDistance(3.456, { unit: "km", locale: "pt-BR" })).toBe("a 3,5 km");
+    expect(formatEventDistance(3.456, { unit: "km", locale: "en", style: "compact" })).toBe("3.5 km");
+
+    // Imperial (en & pt-BR)
+    expect(formatEventDistance(0.08, { unit: "mi", locale: "en" })).toBe("250 ft away");
+    expect(formatEventDistance(2.414, { unit: "mi", locale: "en" })).toBe("1.5 mi away");
+    expect(formatEventDistance(200, { unit: "mi", locale: "en" })).toBe("124 mi away");
+    expect(formatEventDistance(2.414, { unit: "mi", locale: "pt-BR" })).toBe("a 1,5 mi");
+    expect(formatEventDistance(2.414, { unit: "mi", locale: "en", style: "compact" })).toBe("1.5 mi");
   });
 });

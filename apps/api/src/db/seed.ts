@@ -1,4 +1,5 @@
 import { and, count, eq } from "drizzle-orm";
+import { buildEventSearchText, type EventCategory } from "@festita/shared";
 import { hashPassword } from "better-auth/crypto";
 import type { AppDb } from "./client.js";
 import { createDatabase } from "./client.js";
@@ -14,7 +15,9 @@ import {
   friendCircleMembers,
   friendCircles,
   friendships,
+  promotionCampaigns,
   rsvps,
+  userInterests,
   users,
 } from "./schema.js";
 import { generateOpaqueToken } from "../lib/auth.js";
@@ -69,6 +72,130 @@ export async function ensureDemoBetterAuthAndAvatars(db: AppDb): Promise<void> {
         password: cachedHash,
       });
     }
+  }
+
+  await ensureDemoPromotionsAndInterests(db);
+}
+
+export async function ensureDemoPromotionsAndInterests(db: AppDb): Promise<void> {
+  const demoInterestSeed = [
+    {
+      userId: "usr_marina",
+      categories: ["music", "food_drink", "culture"],
+      neighborhoods: ["Pinheiros", "Vila Madalena", "Bexiga"],
+      timeSlots: ["weekday_evening", "weekend_night"],
+    },
+    {
+      userId: "usr_lucas",
+      categories: ["food_drink", "music"],
+      neighborhoods: ["Vila Madalena", "Liberdade"],
+      timeSlots: ["weekend_night", "weekday_evening"],
+    },
+    {
+      userId: "usr_camila",
+      categories: ["sports", "culture", "outdoors"],
+      neighborhoods: ["Ibirapuera", "Santa Cecília"],
+      timeSlots: ["weekend_day"],
+    },
+    {
+      userId: "usr_rafael",
+      categories: ["tech", "outdoors", "sports"],
+      neighborhoods: ["Jardins", "Alto de Pinheiros"],
+      timeSlots: ["weekday_evening", "weekend_day"],
+    },
+  ];
+
+  for (const item of demoInterestSeed) {
+    const [u] = await db.select({ id: users.id }).from(users).where(eq(users.id, item.userId)).limit(1);
+    if (!u) continue;
+    await db
+      .insert(userInterests)
+      .values({
+        userId: item.userId,
+        categoriesJson: JSON.stringify(item.categories),
+        neighborhoodsJson: JSON.stringify(item.neighborhoods),
+        timeSlotsJson: JSON.stringify(item.timeSlots),
+      })
+      .onConflictDoNothing({ target: userInterests.userId });
+  }
+
+  const existingCampaigns = await db.select({ total: count() }).from(promotionCampaigns);
+  if ((existingCampaigns[0]?.total ?? 0) > 0) return;
+
+  const now = new Date();
+  const demoCampaigns = [
+    {
+      id: "cmp_demo_vinyl",
+      eventId: "evt_vinyl",
+      ownerId: "usr_marina",
+      name: "Pinheiros Sunset Vinyl Spotlight",
+      tagline: "Welcome drink + vinyl open decks on the terrace",
+      status: "active",
+      tier: "city_spotlight",
+      billingModel: "flat_package",
+      targetCategoriesJson: JSON.stringify(["music", "food_drink"]),
+      targetNeighborhoodsJson: JSON.stringify(["Pinheiros", "Vila Madalena"]),
+      targetCity: "São Paulo",
+      targetRadiusKm: 15,
+      targetPlacementsJson: JSON.stringify(["discover", "landing", "map", "calendar"]),
+      startsAt: new Date(now.getTime() - 2 * 60 * 60 * 1000),
+      endsAt: new Date(now.getTime() + 10 * 24 * 60 * 60 * 1000),
+      priorityWeight: 1.75,
+      maxImpressions: 7500,
+      dailyImpressionCap: 1200,
+      currency: "BRL",
+      budgetCents: 12900,
+      spentCents: 0,
+      paymentStatus: "demo_credited",
+      paymentProvider: "self_serve_demo",
+      externalCheckoutId: "chk_demo_vinyl_01",
+      externalPaymentRef: "pay_demo_vinyl_01",
+      paidAt: now,
+      impressionsCount: 248,
+      clicksCount: 41,
+      rsvpsCount: 7,
+    },
+    {
+      id: "cmp_demo_builders",
+      eventId: "evt_indie_builders",
+      ownerId: "usr_rafael",
+      name: "Paulista Indie Builders Local Boost",
+      tagline: "Live 5-min product demos — zero pitch decks",
+      status: "active",
+      tier: "boost_local",
+      billingModel: "flat_package",
+      targetCategoriesJson: JSON.stringify(["tech", "culture"]),
+      targetNeighborhoodsJson: JSON.stringify(["Jardins", "Pinheiros"]),
+      targetCity: "São Paulo",
+      targetRadiusKm: 12,
+      targetPlacementsJson: JSON.stringify(["discover", "map", "calendar"]),
+      startsAt: new Date(now.getTime() - 2 * 60 * 60 * 1000),
+      endsAt: new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000),
+      priorityWeight: 1.25,
+      maxImpressions: 1200,
+      dailyImpressionCap: 400,
+      currency: "BRL",
+      budgetCents: 4900,
+      spentCents: 0,
+      paymentStatus: "demo_credited",
+      paymentProvider: "self_serve_demo",
+      externalCheckoutId: "chk_demo_builders_01",
+      externalPaymentRef: "pay_demo_builders_01",
+      paidAt: now,
+      impressionsCount: 132,
+      clicksCount: 19,
+      rsvpsCount: 4,
+    },
+  ];
+
+  for (const cmp of demoCampaigns) {
+    const [evt] = await db.select({ id: events.id }).from(events).where(eq(events.id, cmp.eventId)).limit(1);
+    const [owner] = await db.select({ id: users.id }).from(users).where(eq(users.id, cmp.ownerId)).limit(1);
+    if (!evt || !owner) continue;
+    await db
+      .insert(promotionCampaigns)
+      .values(cmp)
+      .onConflictDoNothing({ target: promotionCampaigns.id });
   }
 }
 
@@ -364,7 +491,24 @@ export async function seedIfEmpty(db: AppDb): Promise<boolean> {
     },
   ];
 
-  await db.insert(events).values(seededEvents);
+  const hostById = new Map(demoUsers.map((u) => [u.id, u]));
+  await db.insert(events).values(
+    seededEvents.map((evt) => {
+      const host = hostById.get(evt.hostId);
+      return {
+        ...evt,
+        searchText: buildEventSearchText({
+          title: evt.title,
+          venueName: evt.venueName,
+          neighborhood: evt.neighborhood,
+          description: evt.description,
+          category: evt.category as EventCategory,
+          hostDisplayName: host?.displayName ?? null,
+          hostHandle: host?.handle ?? null,
+        }),
+      };
+    }),
+  );
 
   await db.insert(rsvps).values([
     {
@@ -620,6 +764,8 @@ export async function seedIfEmpty(db: AppDb): Promise<boolean> {
       body: "Can't wait! Is there bike parking inside the building?",
     },
   ]);
+
+  await ensureDemoPromotionsAndInterests(db);
 
   return true;
 }

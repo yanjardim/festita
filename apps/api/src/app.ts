@@ -6,29 +6,36 @@ import { cors } from "hono/cors";
 import { streamSSE } from "hono/streaming";
 import { and, asc, desc, eq, ilike, inArray, ne, or } from "drizzle-orm";
 import {
+  CAMPAIGN_TIER_CONFIGS,
   buildCalendarFeedIcs,
   buildEventIcs,
   claimBringItemSchema,
   cloneEventSchema,
   createBringItemSchema,
   createBroadcastSchema,
+  createCampaignSchema,
   createCircleSchema,
   createCommentSchema,
   createEventSchema,
   createEventSlug,
   createPollSchema,
   discoveryQuerySchema,
+  eventSuggestQuerySchema,
   friendRequestSchema,
   geoReverseQuerySchema,
   geoSearchQuerySchema,
   respondFriendSchema,
   sendInvitesSchema,
+  trackSignalBatchSchema,
+  updateCampaignSchema,
   updateCircleSchema,
   updateEventSchema,
+  updateInterestsSchema,
   updateProfileSchema,
   upsertRsvpSchema,
   votePollSchema,
   type AuthUser,
+  type EventCategory,
   type FriendCircleDto,
   type FriendshipDto,
 } from "@festita/shared";
@@ -46,22 +53,39 @@ import {
   friendCircleMembers,
   friendCircles,
   friendships,
+  promotionCampaigns,
   rsvps,
   users,
 } from "./db/schema.js";
 import { generateOpaqueToken, newId } from "./lib/auth.js";
 import { createBetterAuth } from "./lib/better-auth.js";
-import { reverseGeocodePoint, searchAddresses } from "./lib/geocoding.js";
+import { lookupIpLocation, reverseGeocodePoint, searchAddresses } from "./lib/geocoding.js";
 import { EventRealtimeHub } from "./lib/sse.js";
 import { createLocalStorage } from "./lib/storage.js";
+import { SelfServeDemoBillingAdapter, type PaymentGatewayAdapter } from "./services/billing.js";
+import {
+  attributeRsvpToActiveCampaign,
+  createSelfServeCampaign,
+  getCampaignAnalytics,
+  toPromotionCampaignDto,
+  updateSelfServeCampaign,
+} from "./services/campaigns.js";
 import {
   buildEventCards,
+  computeEventSearchTextForHost,
   discoverEventsList,
   getAcceptedFriendIds,
   getEventDetailBySlug,
   reconcileWaitlist,
+  suggestDiscoveryEvents,
+  syncHostEventsSearchText,
   toUserSummary,
 } from "./services/events.js";
+import {
+  computeViewerInterestProfile,
+  recordUserSignals,
+  saveExplicitUserInterests,
+} from "./services/recommendations.js";
 
 const AVATARS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../assets/avatars");
 
@@ -71,6 +95,7 @@ export interface AppConfig {
   publicWebUrl: string;
   publicApiUrl: string;
   uploadsDir: string;
+  billingAdapter?: PaymentGatewayAdapter;
 }
 
 function toAuthUser(u: typeof users.$inferSelect): AuthUser {
@@ -82,6 +107,8 @@ function toAuthUser(u: typeof users.$inferSelect): AuthUser {
     avatarUrl: u.avatarUrl ?? u.image ?? null,
     bio: u.bio,
     homeCity: u.homeCity,
+    homeLatitude: u.homeLatitude ?? null,
+    homeLongitude: u.homeLongitude ?? null,
     calendarToken: u.calendarToken,
     createdAt: u.createdAt.toISOString(),
   };
@@ -89,6 +116,7 @@ function toAuthUser(u: typeof users.$inferSelect): AuthUser {
 
 export function createApp(config: AppConfig) {
   const { db, jwtSecret, publicWebUrl, publicApiUrl, uploadsDir } = config;
+  const billing: PaymentGatewayAdapter = config.billingAdapter ?? new SelfServeDemoBillingAdapter();
   const sseHub = new EventRealtimeHub();
   const storage = createLocalStorage(uploadsDir);
   const auth = createBetterAuth({
@@ -104,11 +132,24 @@ export function createApp(config: AppConfig) {
     cors({
       origin: (origin) => origin || publicWebUrl,
       credentials: true,
-      allowHeaders: ["Content-Type", "Authorization", "Cookie", "expo-origin", "x-skip-oauth-proxy"],
+      allowHeaders: [
+        "Content-Type",
+        "Authorization",
+        "Cookie",
+        "expo-origin",
+        "x-skip-oauth-proxy",
+        "x-festita-anon-id",
+      ],
       exposeHeaders: ["set-auth-token", "set-cookie"],
       allowMethods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
     }),
   );
+
+  function resolveAnonId(c: Context): string | null {
+    const raw = c.req.header("x-festita-anon-id")?.trim();
+    if (!raw || raw.length < 6 || raw.length > 120) return null;
+    return raw;
+  }
 
   async function resolveSession(c: Context) {
     const session = await auth.api.getSession({ headers: c.req.raw.headers });
@@ -160,6 +201,8 @@ export function createApp(config: AppConfig) {
     }
     if (parsed.data.bio !== undefined) updates.bio = parsed.data.bio;
     if (parsed.data.homeCity !== undefined) updates.homeCity = parsed.data.homeCity;
+    if (parsed.data.homeLatitude !== undefined) updates.homeLatitude = parsed.data.homeLatitude;
+    if (parsed.data.homeLongitude !== undefined) updates.homeLongitude = parsed.data.homeLongitude;
     if (parsed.data.avatarUrl !== undefined) {
       updates.avatarUrl = parsed.data.avatarUrl;
       updates.image = parsed.data.avatarUrl;
@@ -171,6 +214,9 @@ export function createApp(config: AppConfig) {
       .where(eq(users.id, session.userId))
       .returning();
     if (!updated) return c.json({ error: "Account not found." }, 404);
+    if (parsed.data.displayName !== undefined) {
+      await syncHostEventsSearchText(db, session.userId);
+    }
     return c.json({ user: toAuthUser(updated) });
   });
 
@@ -181,6 +227,11 @@ export function createApp(config: AppConfig) {
       lat: c.req.query("lat"),
       lng: c.req.query("lng"),
       limit: c.req.query("limit"),
+      mode: c.req.query("mode"),
+      lang:
+        c.req.query("lang") ||
+        c.req.header("accept-language")?.split(",")[0]?.split(";")[0]?.trim() ||
+        undefined,
     });
     if (!parsed.success) {
       return c.json({ places: [] });
@@ -201,15 +252,229 @@ export function createApp(config: AppConfig) {
     return c.json({ place });
   });
 
-  // --- Events & Geospatial Map Discovery ---
+  app.get("/api/v1/geo/ip", async (c) => {
+    const clientIp =
+      c.req.header("cf-connecting-ip") ??
+      c.req.header("x-forwarded-for") ??
+      c.req.header("x-real-ip") ??
+      null;
+    const location = await lookupIpLocation(clientIp);
+    return c.json({ location });
+  });
+
+  // --- Events & Personalized Geospatial Discovery ---
   app.get("/api/v1/events", async (c) => {
     const session = await resolveSession(c);
+    const anonId = resolveAnonId(c);
     const parsed = discoveryQuerySchema.safeParse(c.req.query());
     if (!parsed.success) {
       return c.json({ error: "Invalid discovery query parameters.", details: parsed.error.flatten() }, 400);
     }
-    const list = await discoverEventsList(db, parsed.data, session?.userId ?? null);
-    return c.json({ events: list });
+    const result = await discoverEventsList(db, parsed.data, session?.userId ?? null, anonId);
+    return c.json({ events: result.events, meta: result.meta });
+  });
+
+  // Lightweight GIN-indexed autocomplete for Discovery "What" search (mounted before :slug)
+  app.get("/api/v1/events/suggest", async (c) => {
+    const session = await resolveSession(c);
+    const parsed = eventSuggestQuerySchema.safeParse(c.req.query());
+    if (!parsed.success) {
+      return c.json({ inArea: [], otherPlaces: [], categories: [], venues: [] });
+    }
+    const suggestions = await suggestDiscoveryEvents(db, parsed.data, session?.userId ?? null);
+    return c.json(suggestions);
+  });
+
+  // --- User Interest Profile & Cross-Platform Behavioral Signals ---
+  app.get("/api/v1/profile/interests", async (c) => {
+    const session = await resolveSession(c);
+    const anonId = resolveAnonId(c);
+    if (!session && !anonId) {
+      return c.json({ error: "Sign in to view your interest profile." }, 401);
+    }
+    const computed = await computeViewerInterestProfile(db, session?.userId ?? null, anonId);
+    return c.json({ profile: computed.dto });
+  });
+
+  app.put("/api/v1/profile/interests", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to save your interests." }, 401);
+    const raw = await c.req.json().catch(() => null);
+    const parsed = updateInterestsSchema.safeParse(raw);
+    if (!parsed.success) {
+      return c.json(
+        { error: parsed.error.issues[0]?.message ?? "Invalid interests payload." },
+        400,
+      );
+    }
+    const profile = await saveExplicitUserInterests(db, session.userId, parsed.data);
+    return c.json({ profile });
+  });
+
+  app.post("/api/v1/signals", async (c) => {
+    const session = await resolveSession(c);
+    const headerAnonId = resolveAnonId(c);
+    const raw = await c.req.json().catch(() => null);
+    const parsed = trackSignalBatchSchema.safeParse(raw);
+    if (!parsed.success) {
+      return c.json({ error: "Invalid signal batch." }, 400);
+    }
+    const effectiveAnonId = parsed.data.anonId ?? headerAnonId;
+    if (!session && !effectiveAnonId) {
+      return c.json({ recorded: 0 });
+    }
+    const recorded = await recordUserSignals(db, {
+      userId: session?.userId ?? null,
+      anonId: effectiveAnonId,
+      signals: parsed.data.signals,
+    });
+    return c.json({ recorded }, 201);
+  });
+
+  // --- Self-Serve Promotion Campaigns (Payment-Ready) ---
+  app.get("/api/v1/campaigns/tiers", (c) => {
+    return c.json({ tiers: Object.values(CAMPAIGN_TIER_CONFIGS) });
+  });
+
+  app.get("/api/v1/campaigns/me", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to view your campaigns." }, 401);
+    const rows = await db
+      .select()
+      .from(promotionCampaigns)
+      .where(eq(promotionCampaigns.ownerId, session.userId))
+      .orderBy(desc(promotionCampaigns.createdAt));
+
+    const eventIds = [...new Set(rows.map((r) => r.eventId))];
+    const evtRows =
+      eventIds.length > 0
+        ? await db
+            .select({ id: events.id, slug: events.slug, title: events.title })
+            .from(events)
+            .where(inArray(events.id, eventIds))
+        : [];
+    const evtMap = new Map(evtRows.map((e) => [e.id, { slug: e.slug, title: e.title }]));
+
+    return c.json({
+      campaigns: rows.map((r) => toPromotionCampaignDto(r, evtMap.get(r.eventId))),
+    });
+  });
+
+  app.get("/api/v1/events/:slug/campaigns", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to manage promotions." }, 401);
+    const slug = c.req.param("slug");
+    const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
+    if (!evt) return c.json({ error: "Event not found." }, 404);
+
+    const cohosts = await db.select().from(eventCohosts).where(eq(eventCohosts.eventId, evt.id));
+    const canManage = evt.hostId === session.userId || cohosts.some((ch) => ch.userId === session.userId);
+    if (!canManage) return c.json({ error: "Only the host or co-hosts can manage promotions." }, 403);
+
+    const rows = await db
+      .select()
+      .from(promotionCampaigns)
+      .where(eq(promotionCampaigns.eventId, evt.id))
+      .orderBy(desc(promotionCampaigns.createdAt));
+
+    return c.json({
+      campaigns: rows.map((r) => toPromotionCampaignDto(r, { slug: evt.slug, title: evt.title })),
+    });
+  });
+
+  app.post("/api/v1/events/:slug/campaigns", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to promote this event." }, 401);
+    const slug = c.req.param("slug");
+    const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
+    if (!evt) return c.json({ error: "Event not found." }, 404);
+
+    const cohosts = await db.select().from(eventCohosts).where(eq(eventCohosts.eventId, evt.id));
+    const canManage = evt.hostId === session.userId || cohosts.some((ch) => ch.userId === session.userId);
+    if (!canManage) return c.json({ error: "Only the host or co-hosts can promote this event." }, 403);
+
+    if (evt.visibility !== "public") {
+      return c.json({ error: "Only public events can be promoted." }, 400);
+    }
+    if (evt.status !== "published") {
+      return c.json({ error: "Cancelled events cannot be promoted." }, 400);
+    }
+
+    const raw = await c.req.json().catch(() => ({}));
+    const parsed = createCampaignSchema.safeParse(raw);
+    if (!parsed.success) {
+      return c.json(
+        { error: parsed.error.issues[0]?.message ?? "Invalid campaign configuration." },
+        400,
+      );
+    }
+
+    try {
+      const campaign = await createSelfServeCampaign(db, billing, evt, session.userId, parsed.data);
+      return c.json({ campaign }, 201);
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : "Could not create campaign." }, 400);
+    }
+  });
+
+  app.patch("/api/v1/campaigns/:campaignId", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to update this campaign." }, 401);
+    const campaignId = c.req.param("campaignId");
+    const [campaignRow] = await db
+      .select()
+      .from(promotionCampaigns)
+      .where(eq(promotionCampaigns.id, campaignId))
+      .limit(1);
+    if (!campaignRow) return c.json({ error: "Campaign not found." }, 404);
+
+    const [evt] = await db.select().from(events).where(eq(events.id, campaignRow.eventId)).limit(1);
+    const cohosts = evt
+      ? await db.select().from(eventCohosts).where(eq(eventCohosts.eventId, evt.id))
+      : [];
+    const canManage =
+      campaignRow.ownerId === session.userId ||
+      evt?.hostId === session.userId ||
+      cohosts.some((ch) => ch.userId === session.userId);
+    if (!canManage) return c.json({ error: "Only the campaign owner or host can update it." }, 403);
+
+    const raw = await c.req.json().catch(() => null);
+    const parsed = updateCampaignSchema.safeParse(raw);
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid campaign update." }, 400);
+    }
+
+    try {
+      const updated = await updateSelfServeCampaign(db, campaignRow, parsed.data, session.userId);
+      return c.json({ campaign: updated });
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : "Could not update campaign." }, 400);
+    }
+  });
+
+  app.get("/api/v1/campaigns/:campaignId/analytics", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to view campaign analytics." }, 401);
+    const campaignId = c.req.param("campaignId");
+    const [campaignRow] = await db
+      .select()
+      .from(promotionCampaigns)
+      .where(eq(promotionCampaigns.id, campaignId))
+      .limit(1);
+    if (!campaignRow) return c.json({ error: "Campaign not found." }, 404);
+
+    const [evt] = await db.select().from(events).where(eq(events.id, campaignRow.eventId)).limit(1);
+    const cohosts = evt
+      ? await db.select().from(eventCohosts).where(eq(eventCohosts.eventId, evt.id))
+      : [];
+    const canManage =
+      campaignRow.ownerId === session.userId ||
+      evt?.hostId === session.userId ||
+      cohosts.some((ch) => ch.userId === session.userId);
+    if (!canManage) return c.json({ error: "Only the campaign owner or host can view analytics." }, 403);
+
+    const analytics = await getCampaignAnalytics(db, campaignRow);
+    return c.json(analytics);
   });
 
   app.post("/api/v1/events", async (c) => {
@@ -231,6 +496,13 @@ export function createApp(config: AppConfig) {
 
     const eventId = newId("evt");
     const slug = createEventSlug(d.title);
+    const searchText = await computeEventSearchTextForHost(db, session.userId, {
+      title: d.title,
+      venueName: d.venueName,
+      neighborhood: d.neighborhood,
+      description: d.description,
+      category: d.category,
+    });
 
     await db.insert(events).values({
       id: eventId,
@@ -254,6 +526,7 @@ export function createApp(config: AppConfig) {
       visibility: d.visibility,
       capacity: d.capacity ?? null,
       status: "published",
+      searchText,
     });
 
     // Host automatically RSVPs Going
@@ -355,6 +628,21 @@ export function createApp(config: AppConfig) {
     if (d.visibility !== undefined) updates.visibility = d.visibility;
     if (d.capacity !== undefined) updates.capacity = d.capacity;
     if (d.status !== undefined) updates.status = d.status;
+    if (
+      d.title !== undefined ||
+      d.description !== undefined ||
+      d.category !== undefined ||
+      d.venueName !== undefined ||
+      d.neighborhood !== undefined
+    ) {
+      updates.searchText = await computeEventSearchTextForHost(db, evt.hostId, {
+        title: d.title ?? evt.title,
+        venueName: d.venueName ?? evt.venueName,
+        neighborhood: d.neighborhood ?? evt.neighborhood,
+        description: d.description ?? evt.description,
+        category: (d.category ?? evt.category) as EventCategory,
+      });
+    }
 
     await db.update(events).set(updates).where(eq(events.id, evt.id));
 
@@ -410,6 +698,13 @@ export function createApp(config: AppConfig) {
     const newEventId = newId("evt");
     const newTitle = parsed.data.title ?? evt.title;
     const newSlug = createEventSlug(newTitle);
+    const clonedSearchText = await computeEventSearchTextForHost(db, session.userId, {
+      title: newTitle,
+      venueName: evt.venueName,
+      neighborhood: evt.neighborhood,
+      description: evt.description,
+      category: evt.category as EventCategory,
+    });
 
     await db.insert(events).values({
       id: newEventId,
@@ -433,6 +728,7 @@ export function createApp(config: AppConfig) {
       visibility: evt.visibility,
       capacity: evt.capacity,
       status: "published",
+      searchText: clonedSearchText,
     });
 
     await db.insert(rsvps).values({
@@ -580,6 +876,12 @@ export function createApp(config: AppConfig) {
 
     // Auto-promote waitlisted guests if seats freed up
     const promotedWaitlist = await reconcileWaitlist(db, evt.id, evt.capacity);
+
+    // Attribute conversion to any active promotion campaign on this event
+    const rsvpViewerKey = session?.userId ?? resolveAnonId(c) ?? normalizedGuestEmail ?? rsvpId;
+    if (finalStatus === "going" || finalStatus === "maybe" || finalStatus === "waitlisted") {
+      await attributeRsvpToActiveCampaign(db, evt.id, rsvpViewerKey);
+    }
 
     sseHub.publish(slug, "rsvp_updated");
     const detail = await getEventDetailBySlug(db, slug, session?.userId ?? null, normalizedGuestEmail);

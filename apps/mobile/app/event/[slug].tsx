@@ -35,6 +35,7 @@ import {
 } from "@festita/i18n";
 import { mobileApi, useMobileAuth } from "@/lib/auth";
 import { saveEventToDeviceCalendar } from "@/lib/calendar";
+import { trackMobileEventSignal } from "@/lib/signals";
 import { Button } from "@/components/ui/button";
 import { Badge, Input, TicketCard, TicketDivider } from "@/components/ui/card";
 import { EventPosterArt } from "@/components/ui/FestitaMark";
@@ -73,6 +74,16 @@ export default function MobileEventDetailScreen() {
   });
 
   const event = data?.event;
+
+  React.useEffect(() => {
+    if (!event) return;
+    trackMobileEventSignal(
+      "view",
+      { id: event.id, category: event.category, neighborhood: event.neighborhood },
+      "event_detail",
+      event.promotion?.campaignId,
+    );
+  }, [event?.id]);
   const topBarHeight = insets.top + 56;
 
   // Smooth scroll-driven poster-to-topbar interpolations (all native-driver compatible!)

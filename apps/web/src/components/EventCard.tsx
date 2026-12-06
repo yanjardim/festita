@@ -1,17 +1,36 @@
 import { Link } from "@tanstack/react-router";
-import { Calendar, Lock, MapPin, Sparkles } from "lucide-react";
-import type { EventCardDto } from "@festita/shared";
+import { Calendar, Lock, MapPin, Megaphone, Sparkles, X } from "lucide-react";
 import {
-  formatDateSealParts,
+  resolveEventDistanceKm,
+  type DistanceUnit,
+  type EventCardDto,
+  type GeoCoordinates,
+  type MatchReasonCode,
+} from "@festita/shared";
+import {
+  formatEventDistance,
   formatShortDate,
   formatTime24,
   useFestitaLocale,
   useTranslation,
 } from "@festita/i18n";
+import { DistancePill } from "./DistancePill";
 import { EventPosterArt } from "./EventPosterArt";
 import { AvatarStack } from "./UserAvatar";
 import { Badge } from "./ui/badge";
+import { useUserLocation } from "@/lib/location";
 import { cn, isHappeningTonight } from "@/lib/utils";
+
+const MATCH_REASON_KEYS: Record<MatchReasonCode, string> = {
+  promoted: "discovery.reasonPromoted",
+  friends_going: "discovery.reasonFriendsGoing",
+  matches_interest: "discovery.reasonMatchesInterest",
+  in_your_neighborhood: "discovery.reasonInYourNeighborhood",
+  near_you: "discovery.reasonNearYou",
+  happening_soon: "discovery.reasonHappeningSoon",
+  trending: "discovery.reasonTrending",
+  hosted_by_friend: "discovery.reasonHostedByFriend",
+};
 
 export interface EventCardProps {
   event: EventCardDto;
@@ -19,6 +38,10 @@ export interface EventCardProps {
   onDarkStage?: boolean;
   isHighlighted?: boolean;
   onHover?: (id: string | null) => void;
+  onSelect?: (event: EventCardDto) => void;
+  onDismiss?: (event: EventCardDto) => void;
+  userCoords?: GeoCoordinates | null;
+  distanceUnit?: DistanceUnit;
 }
 
 export function EventCard({
@@ -27,13 +50,31 @@ export function EventCard({
   onDarkStage = false,
   isHighlighted = false,
   onHover,
+  onSelect,
+  onDismiss,
+  userCoords,
+  distanceUnit,
 }: EventCardProps) {
   const { t } = useTranslation();
   const { locale } = useFestitaLocale();
+  const location = useUserLocation();
+  const effectiveCoords = userCoords !== undefined ? userCoords : location.coords;
+  const effectiveUnit = distanceUnit ?? location.unit;
+  const distanceKm = resolveEventDistanceKm(event, effectiveCoords);
+  const distanceLabel = formatEventDistance(distanceKm, {
+    unit: effectiveUnit,
+    locale,
+    style: "away",
+    // Only flag as approximate when we fall back to the provider's home/IP coords
+    approximate: userCoords === undefined && location.isApproximate,
+  });
   const tonight = isHappeningTonight(event.startsAt);
+  const isPromoted = Boolean(event.promotion);
+  const secondaryReason = event.matchReasons?.find(
+    (r) => r !== "promoted" && r !== "friends_going",
+  );
   const spotsLeft =
     event.capacity !== null ? Math.max(0, event.capacity - event.goingCount) : null;
-  const dateParts = formatDateSealParts(event.startsAt, locale);
   const dateTimeLabel = t("common.atTime", {
     date: formatShortDate(event.startsAt, locale),
     time: formatTime24(event.startsAt, locale),
@@ -45,6 +86,7 @@ export function EventCard({
       <Link
         to="/e/$slug"
         params={{ slug: event.slug }}
+        onClick={() => onSelect?.(event)}
         onMouseEnter={() => onHover?.(event.id)}
         onMouseLeave={() => onHover?.(null)}
         className={cn(
@@ -63,18 +105,18 @@ export function EventCard({
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B1F1E]/92 via-[#0B1F1E]/38 to-[#0B1F1E]/15" />
           </div>
 
-          {/* Top Date Seal & Live Indicator */}
+          {/* Top Live & Promoted Indicator */}
           <div className="relative z-10 flex flex-wrap items-center gap-2 p-3.5">
-            <span className="inline-flex h-11 w-11 flex-col items-center justify-center rounded-full bg-[var(--accent)] text-[#0B1F1E] shadow-md">
-              <span className="text-[9px] font-bold leading-none">{dateParts.weekday}</span>
-              <span className="tabular-nums text-sm font-extrabold leading-tight">
-                {dateParts.day}
-              </span>
-            </span>
             {tonight && (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#12B886] px-2.5 py-1 text-xs font-bold text-white shadow-xs">
                 <span className="h-1.5 w-1.5 rounded-full bg-white" />
                 {t("discover.liveTonight")}
+              </span>
+            )}
+            {isPromoted && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#FFB800] px-2.5 py-1 text-xs font-extrabold text-[#0B1F1E] shadow-xs">
+                <Megaphone className="h-3 w-3" />
+                {t("discovery.promotedBadge")}
               </span>
             )}
           </div>
@@ -85,16 +127,19 @@ export function EventCard({
             <h2 className="mt-0.5 line-clamp-2 font-display text-xl font-extrabold leading-tight text-white sm:text-2xl">
               {event.title}
             </h2>
-            {event.description && (
+            {(event.promotion?.tagline || event.description) && (
               <p className="mt-1 line-clamp-2 max-w-xl text-xs leading-relaxed text-white/82">
-                {event.description}
+                {event.promotion?.tagline || event.description}
               </p>
             )}
-            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/85">
-              <span className="inline-flex items-center gap-1">
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-white/85">
+              <span className="inline-flex min-w-0 items-center gap-1">
                 <MapPin className="h-3.5 w-3.5 shrink-0 text-[#FFB800]" />
-                {event.venueName}, {event.neighborhood}
+                <span className="truncate">
+                  {event.venueName}, {event.neighborhood}
+                </span>
               </span>
+              {distanceLabel && <DistancePill label={distanceLabel} tone="poster" />}
               {event.isApproximateLocation && (
                 <span className="inline-flex items-center gap-1 text-white/80">
                   <Lock className="h-3 w-3" />
@@ -174,13 +219,16 @@ export function EventCard({
     <Link
       to="/e/$slug"
       params={{ slug: event.slug }}
+      onClick={() => onSelect?.(event)}
       onMouseEnter={() => onHover?.(event.id)}
       onMouseLeave={() => onHover?.(null)}
       className={cn(
-        "group flex flex-col overflow-hidden rounded-[var(--radius-poster)] border bg-[var(--card)] shadow-[var(--shadow-card)] transition-colors duration-150 sm:flex-row",
+        "group relative flex flex-col overflow-hidden rounded-[var(--radius-poster)] border bg-[var(--card)] shadow-[var(--shadow-card)] transition-colors duration-150 sm:flex-row",
         isHighlighted
           ? "border-[var(--primary)] ring-2 ring-[var(--primary)]/20"
-          : "border-[var(--border)] hover:border-[var(--border-strong)]",
+          : isPromoted
+            ? "border-[#FFB800]/70 bg-gradient-to-r from-[#FFFDF7] to-[var(--card)] hover:border-[#FFB800]"
+            : "border-[var(--border)] hover:border-[var(--border-strong)]",
       )}
     >
       <div className="relative h-44 w-full shrink-0 overflow-hidden sm:h-auto sm:w-44">
@@ -189,12 +237,6 @@ export function EventCard({
           coverPreset={event.coverPreset}
           title={event.title}
         />
-        <div className="absolute left-2.5 top-2.5 flex h-10 w-10 flex-col items-center justify-center rounded-full bg-[#FFFDF9]/95 text-[#0B1F1E] shadow-sm backdrop-blur-xs">
-          <span className="text-[9px] font-bold leading-none text-[#556461]">
-            {dateParts.weekday}
-          </span>
-          <span className="tabular-nums text-xs font-extrabold leading-tight">{dateParts.day}</span>
-        </div>
         {tonight && (
           <span className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-[#12B886] px-2.5 py-0.5 text-[11px] font-bold text-white shadow-xs">
             <span className="h-1.5 w-1.5 rounded-full bg-white" />
@@ -210,27 +252,59 @@ export function EventCard({
               <Calendar className="h-3.5 w-3.5" />
               {dateTimeLabel}
             </span>
-            <Badge variant="default" className="text-[11px]">
-              {categoryLabel}
-            </Badge>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {isPromoted && (
+                <Badge variant="marigoldTint" size="sm">
+                  <Megaphone className="h-3 w-3 shrink-0" />
+                  {t("discovery.promotedBadge")}
+                </Badge>
+              )}
+              {!isPromoted && secondaryReason && (
+                <Badge variant="default" size="sm">
+                  <Sparkles className="h-3 w-3 shrink-0 text-[var(--primary)]" />
+                  {t(MATCH_REASON_KEYS[secondaryReason] as never)}
+                </Badge>
+              )}
+              <Badge variant="default" size="sm">
+                {categoryLabel}
+              </Badge>
+              {onDismiss && (
+                <button
+                  type="button"
+                  title={t("discovery.notInterested")}
+                  aria-label={t("discovery.notInterested")}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onDismiss(event);
+                  }}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)] cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
           </div>
 
           <h3 className="mt-1.5 line-clamp-2 font-display text-lg font-bold leading-snug text-[var(--foreground)] group-hover:text-[var(--primary)]">
             {event.title}
           </h3>
 
-          {event.description && (
+          {(event.promotion?.tagline || event.description) && (
             <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[var(--muted-foreground)]">
-              {event.description}
+              {event.promotion?.tagline || event.description}
             </p>
           )}
 
-          <p className="mt-1.5 flex items-center gap-1.5 truncate text-xs text-[var(--muted-foreground)]">
-            <MapPin className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">
-              {event.venueName}, {event.neighborhood}
-            </span>
-          </p>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5">
+            <p className="flex min-w-0 items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
+              <MapPin className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">
+                {event.venueName}, {event.neighborhood}
+              </span>
+            </p>
+            {distanceLabel && <DistancePill label={distanceLabel} />}
+          </div>
         </div>
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
@@ -245,23 +319,18 @@ export function EventCard({
               {t("common.goingCount", { count: event.goingCount })}
             </span>
             {event.friendsGoing.length > 0 && (
-              <span className="inline-flex items-center rounded-full bg-[var(--marigold-tint)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--marigold-ink)]">
+              <Badge variant="marigoldTint" size="sm">
                 {t("common.friendCount", { count: event.friendsGoing.length })}
-              </span>
+              </Badge>
             )}
             {event.myRsvpStatus === "going" && (
-              <span className="rounded-full bg-[var(--going-tint)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--going)]">
+              <Badge variant="going" size="sm">
                 {t("attendance.goingBadge")}
-              </span>
+              </Badge>
             )}
           </div>
 
           <div className="flex items-center gap-2">
-            {event.distanceKm !== null && (
-              <span className="tabular-nums text-xs text-[var(--muted-foreground)]">
-                {t("common.distanceKm", { km: event.distanceKm.toFixed(1) })}
-              </span>
-            )}
             <span
               className={cn(
                 "inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold transition-colors",

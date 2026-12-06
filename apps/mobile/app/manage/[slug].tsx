@@ -51,10 +51,11 @@ import { EventPosterArt } from "@/components/ui/FestitaMark";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { DateTimeCalendarField } from "@/components/ui/DateTimeCalendarPicker";
 import { MobileLocationAddressPicker } from "@/components/ui/LocationAddressPicker";
+import { MobilePromotePanel } from "@/components/ui/MobilePromotePanel";
 
 const C = festitaColors.light;
 
-type ManageTab = "details" | "content" | "people" | "status";
+type ManageTab = "details" | "content" | "people" | "promote" | "status";
 
 export default function MobileManageEventScreen() {
   const { t, i18n } = useTranslation();
@@ -523,6 +524,7 @@ export default function MobileManageEventScreen() {
               { id: "details", label: t("manage.tabDetailsShort"), icon: SlidersHorizontal },
               { id: "content", label: t("manage.tabContentShort"), icon: Megaphone },
               { id: "people", label: t("manage.tabPeopleShort"), icon: Users },
+              { id: "promote", label: t("manage.tabPromoteShort"), icon: BarChart3 },
               { id: "status", label: t("manage.tabStatusShort"), icon: Shield },
             ] as const
           ).map((item) => {
@@ -1119,7 +1121,10 @@ export default function MobileManageEventScreen() {
             </>
           )}
 
-          {/* TAB 4: STATUS & DANGER */}
+          {/* TAB 4: PROMOTE & CAMPAIGNS */}
+          {tab === "promote" && <MobilePromotePanel event={event} />}
+
+          {/* TAB 5: STATUS & DANGER */}
           {tab === "status" && (
             <>
               <View style={styles.cardBox}>

@@ -33,9 +33,30 @@ export function createSecureTokenStore(storage = SecureStore): TokenStore {
 
 export const mobileTokenStore = createSecureTokenStore();
 
+const MOBILE_ANON_ID_KEY = "festita_mobile_anon_id";
+let cachedMobileAnonId: string | null = null;
+
+async function resolveStoredMobileAnonId(): Promise<string | null> {
+  if (cachedMobileAnonId) return cachedMobileAnonId;
+  try {
+    const stored = await SecureStore.getItemAsync(MOBILE_ANON_ID_KEY);
+    if (stored && stored.length >= 6) {
+      cachedMobileAnonId = stored;
+      return stored;
+    }
+    const generated = `mob_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+    cachedMobileAnonId = generated;
+    await SecureStore.setItemAsync(MOBILE_ANON_ID_KEY, generated).catch(() => {});
+    return generated;
+  } catch {
+    return null;
+  }
+}
+
 export const mobileApi = new FestitaClient({
   baseUrl: resolveMobileApiUrl(),
   tokenStore: mobileTokenStore,
+  getAnonId: resolveStoredMobileAnonId,
 });
 
 type MobileUploadPayload =
@@ -104,6 +125,8 @@ export function MobileAuthProvider({ children }: { children: React.ReactNode }) 
       displayName: input.displayName,
       ...(input.handle ? { handle: input.handle } : {}),
       ...(input.homeCity ? { homeCity: input.homeCity } : {}),
+      ...(input.homeLatitude !== undefined ? { homeLatitude: input.homeLatitude } : {}),
+      ...(input.homeLongitude !== undefined ? { homeLongitude: input.homeLongitude } : {}),
     };
     const result = await mobileAuthClient.signUp.email(
       payload as Parameters<typeof mobileAuthClient.signUp.email>[0],

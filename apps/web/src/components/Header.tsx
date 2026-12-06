@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { CalendarDays, Camera, Compass, LogOut, Moon, Plus, Settings, Sun, Users } from "lucide-react";
+import { CalendarDays, Camera, Compass, LogOut, Plus, Settings, Users } from "lucide-react";
 import { useTranslation } from "@festita/i18n";
 import { FestitaLogo } from "./FestitaLogo";
 import { UserAvatar } from "./UserAvatar";
@@ -13,13 +13,11 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { useAuth } from "@/lib/auth";
-import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 export function Header() {
   const { t } = useTranslation();
   const { user, logout, uploadAvatar, toast } = useAuth();
-  const { theme, toggleTheme } = useTheme();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
   const [uploadingPhoto, setUploadingPhoto] = React.useState(false);
@@ -76,15 +74,6 @@ export function Header() {
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={t("common.toggleTheme")}
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/6 text-[var(--stage-foreground)] transition-colors hover:bg-white/14 cursor-pointer"
-          >
-            {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-          </button>
-
           <Button asChild size="sm" className="hidden h-9 rounded-full px-4 md:inline-flex">
             <Link to="/create">
               <Plus className="h-4 w-4" />

@@ -2,6 +2,8 @@ import * as React from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Sparkles } from "lucide-react";
 import { useTranslation } from "@festita/i18n";
+import { HomeLocationPicker } from "@/components/HomeLocationPicker";
+import type { SavedHomeLocation } from "@/lib/location";
 import { useAuth } from "@/lib/auth";
 import { FestitaLogo } from "@/components/FestitaLogo";
 import { Button } from "@/components/ui/button";
@@ -24,7 +26,8 @@ function AuthPage() {
   const [regName, setRegName] = React.useState("");
   const [regEmail, setRegEmail] = React.useState("");
   const [regPassword, setRegPassword] = React.useState("");
-  const [regCity, setRegCity] = React.useState("São Paulo");
+  const [regCity, setRegCity] = React.useState("");
+  const [regHome, setRegHome] = React.useState<SavedHomeLocation | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -63,6 +66,9 @@ function AuthPage() {
         email: regEmail.trim(),
         password: regPassword,
         homeCity: regCity.trim() || undefined,
+        ...(regHome && regHome.label === regCity.trim()
+          ? { homeLatitude: regHome.latitude, homeLongitude: regHome.longitude }
+          : {}),
       });
       toast(t("auth.accountCreatedToast"), "success");
       await navigate({ to: "/discover" });
@@ -74,10 +80,8 @@ function AuthPage() {
   };
 
   return (
-    <div className="bg-[var(--stage)] pb-6">
-      <div className="mx-auto max-w-5xl px-0 pt-4 sm:px-3 lg:px-4">
-        <div className="festita-sheet px-4 py-12 shadow-[0_24px_60px_rgba(0,0,0,0.24)]">
-          <div className="mx-auto max-w-md">
+    <div className="bg-[var(--background)] px-4 py-12 sm:px-6 sm:py-16">
+      <div className="mx-auto max-w-md">
             <div className="mb-6 flex flex-col items-center text-center">
               <FestitaLogo />
               <p className="mt-2 text-sm text-[var(--muted-foreground)]">
@@ -155,10 +159,18 @@ function AuthPage() {
               </div>
               <div>
                 <label className="mb-1 block text-xs font-bold">{t("auth.cityLabel")}</label>
-                <Input
+                <HomeLocationPicker
                   placeholder={t("auth.cityPlaceholder")}
                   value={regCity}
-                  onChange={(e) => setRegCity(e.target.value)}
+                  onChangeText={(next) => {
+                    setRegCity(next);
+                    setRegHome(null);
+                  }}
+                  onSelect={(place) => {
+                    setRegCity(place.label);
+                    setRegHome(place);
+                  }}
+                  onClear={() => setRegHome(null)}
                 />
               </div>
               <Button type="submit" disabled={submitting} className="w-full">
@@ -186,8 +198,6 @@ function AuthPage() {
           </Button>
         </div>
             </TicketCard>
-          </div>
-        </div>
       </div>
     </div>
   );

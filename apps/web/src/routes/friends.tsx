@@ -2,10 +2,18 @@ import * as React from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Search, Settings, UserPlus, X } from "lucide-react";
-import type { UserSummary } from "@festita/shared";
-import { formatShortDate, formatTime24, useFestitaLocale, useTranslation } from "@festita/i18n";
+import { resolveEventDistanceKm, type UserSummary } from "@festita/shared";
+import {
+  formatEventDistance,
+  formatShortDate,
+  formatTime24,
+  useFestitaLocale,
+  useTranslation,
+} from "@festita/i18n";
 import { getApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useUserLocation } from "@/lib/location";
+import { DistancePill } from "@/components/DistancePill";
 import { AvatarStack, UserAvatar } from "@/components/UserAvatar";
 import { EventPosterArt } from "@/components/EventPosterArt";
 import { Button } from "@/components/ui/button";
@@ -20,6 +28,11 @@ function FriendsPage() {
   const { t } = useTranslation();
   const { locale } = useFestitaLocale();
   const { user, toast } = useAuth();
+  const {
+    coords: userCoords,
+    unit: distanceUnit,
+    isApproximate: distanceIsApproximate,
+  } = useUserLocation();
   const queryClient = useQueryClient();
 
   const [searchQ, setSearchQ] = React.useState("");
@@ -87,22 +100,18 @@ function FriendsPage() {
 
   if (!user) {
     return (
-      <div className="bg-[var(--stage)] pb-4">
-        <div className="mx-auto max-w-[1440px] px-0 sm:px-3 lg:px-4">
-          <div className="festita-sheet mx-auto px-4 py-16 text-center">
-            <TicketCard className="mx-auto max-w-md p-8">
-              <h1 className="font-display text-2xl font-extrabold">
-                {t("discover.friendsSignInTitle")}
-              </h1>
-              <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-                {t("discover.friendsSignInSub")}
-              </p>
-              <Button asChild className="mt-6 w-full">
-                <Link to="/auth">{t("common.signIn")}</Link>
-              </Button>
-            </TicketCard>
-          </div>
-        </div>
+      <div className="bg-[var(--background)] px-4 py-16 text-center sm:px-6">
+        <TicketCard className="mx-auto max-w-md p-8">
+          <h1 className="font-display text-2xl font-extrabold">
+            {t("discover.friendsSignInTitle")}
+          </h1>
+          <p className="mt-2 text-sm text-[var(--muted-foreground)]">
+            {t("discover.friendsSignInSub")}
+          </p>
+          <Button asChild className="mt-6 w-full">
+            <Link to="/auth">{t("common.signIn")}</Link>
+          </Button>
+        </TicketCard>
       </div>
     );
   }
@@ -118,14 +127,14 @@ function FriendsPage() {
   );
 
   return (
-    <div className="bg-[var(--stage)] pb-4">
-      <section className="festita-stage">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6 sm:py-6">
+    <div className="bg-[var(--background)] pb-12">
+      <header className="border-b border-[var(--border)]">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-end justify-between gap-4 px-4 pb-6 pt-7 sm:px-6 sm:pt-8">
           <div>
-            <h1 className="font-display text-3xl font-extrabold text-[var(--stage-foreground)]">
+            <h1 className="font-display text-2xl font-extrabold tracking-tight text-[var(--foreground)] sm:text-3xl">
               {t("common.friends")}
             </h1>
-            <p className="mt-1 text-sm font-medium text-[var(--stage-muted)]">
+            <p className="mt-1 text-sm font-medium text-[var(--muted-foreground)]">
               {t("discover.summaryFriends", {
                 friends: accepted.length,
                 plans: friendActivity.length,
@@ -135,23 +144,22 @@ function FriendsPage() {
 
           <Link
             to="/profile"
-            className="inline-flex items-center gap-2.5 rounded-full border border-white/16 bg-white/10 py-1.5 pl-1.5 pr-4 text-xs font-bold text-white transition-colors hover:bg-white/16"
+            className="inline-flex items-center gap-2.5 rounded-full border border-[var(--border)] bg-[var(--card)] py-1.5 pl-1.5 pr-4 text-xs font-bold text-[var(--foreground)] shadow-xs transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--secondary)]"
           >
             <UserAvatar
               name={user.displayName}
               avatarUrl={user.avatarUrl}
               size="md"
-              className="ring-1 ring-white/25"
+              className="ring-1 ring-[var(--border)]"
             />
             <span>{t("common.profileAndSettings")}</span>
-            <Settings className="h-3.5 w-3.5 text-[var(--stage-muted)]" />
+            <Settings className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
           </Link>
         </div>
-      </section>
+      </header>
 
-      <div className="mx-auto max-w-[1440px] px-0 sm:px-3 lg:px-4">
-        <div className="festita-sheet px-4 py-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] sm:px-6 sm:py-6">
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="mx-auto max-w-[1440px] px-4 pt-6 sm:px-6">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <div className="space-y-5 lg:col-span-7">
               {incoming.length > 0 && (
                 <Card className="p-4">
@@ -256,9 +264,18 @@ function FriendsPage() {
                               {evt.description}
                             </p>
                           )}
-                          <p className="mt-1 truncate text-xs font-medium text-[var(--muted-foreground)]">
-                            {evt.venueName}, {evt.neighborhood}
-                          </p>
+                          <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+                            <p className="min-w-0 truncate text-xs font-medium text-[var(--muted-foreground)]">
+                              {evt.venueName}, {evt.neighborhood}
+                            </p>
+                            {(() => {
+                              const label = formatEventDistance(
+                                resolveEventDistanceKm(evt, userCoords),
+                                { unit: distanceUnit, locale, style: "away", approximate: distanceIsApproximate },
+                              );
+                              return label ? <DistancePill label={label} /> : null;
+                            })()}
+                          </div>
                         </div>
                       </div>
                     </Link>
@@ -372,7 +389,6 @@ function FriendsPage() {
                 )}
               </Card>
             </div>
-          </div>
         </div>
       </div>
     </div>

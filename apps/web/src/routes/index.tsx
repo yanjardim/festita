@@ -11,9 +11,22 @@ import {
   Smartphone,
   Unlock,
 } from "lucide-react";
-import type { EventCardDto, UserSummary } from "@festita/shared";
-import { formatShortDate, formatTime24, useFestitaLocale, useTranslation } from "@festita/i18n";
+import {
+  resolveEventDistanceKm,
+  type EventCardDto,
+  type UserSummary,
+} from "@festita/shared";
+import {
+  formatEventDistance,
+  formatShortDate,
+  formatTime24,
+  useFestitaLocale,
+  useTranslation,
+} from "@festita/i18n";
 import { getApiClient } from "@/lib/api";
+import { useUserLocation } from "@/lib/location";
+import { trackWebEventClick, trackWebImpressions } from "@/lib/signals";
+import { DistancePill } from "@/components/DistancePill";
 import { EventCard } from "@/components/EventCard";
 import { EventPosterArt } from "@/components/EventPosterArt";
 import { AvatarStack } from "@/components/UserAvatar";
@@ -22,7 +35,12 @@ import { Button } from "@/components/ui/button";
 export const Route = createFileRoute("/")({
   loader: async () => {
     try {
-      const res = await getApiClient().discoverEvents({ time: "all", limit: 12 });
+      const res = await getApiClient().discoverEvents({
+        time: "all",
+        sort: "recommended",
+        surface: "landing",
+        limit: 12,
+      });
       return { initialEvents: res.events };
     } catch {
       return { initialEvents: [] as EventCardDto[] };
@@ -35,16 +53,35 @@ function LandingPage() {
   const { initialEvents } = Route.useLoaderData();
   const { t } = useTranslation();
   const { locale } = useFestitaLocale();
+  const {
+    coords: userCoords,
+    unit: distanceUnit,
+    isApproximate: distanceIsApproximate,
+  } = useUserLocation();
 
   const { data } = useQuery({
-    queryKey: ["landing-events"],
-    queryFn: () => getApiClient().discoverEvents({ time: "all", limit: 12 }),
+    queryKey: ["landing-events", userCoords?.latitude, userCoords?.longitude],
+    queryFn: () =>
+      getApiClient().discoverEvents({
+        time: "all",
+        sort: "recommended",
+        surface: "landing",
+        lat: userCoords?.latitude,
+        lng: userCoords?.longitude,
+        limit: 12,
+      }),
     initialData: { events: initialEvents },
   });
 
   const events = data?.events ?? initialEvents;
   const heroEvent = events[0];
   const showcaseEvents = events.slice(1, 4);
+
+  React.useEffect(() => {
+    if (events.length > 0) {
+      trackWebImpressions(events.slice(0, 4), "landing");
+    }
+  }, [events]);
 
   const uniquePeople = React.useMemo(() => {
     const seen = new Map<string, UserSummary>();
@@ -58,7 +95,7 @@ function LandingPage() {
   }, [events]);
 
   return (
-    <div className="bg-[var(--stage)]">
+    <div className="bg-[var(--background)]">
       {/* Opening Pine-Teal Hospitality Stage */}
       <section className="festita-stage">
         <div className="mx-auto max-w-[1440px] px-4 pb-9 pt-6 sm:px-6 lg:pb-16 lg:pt-12">
@@ -118,7 +155,12 @@ function LandingPage() {
                     className="pointer-events-none absolute -inset-x-3 -bottom-3 top-4 hidden rounded-[26px] border border-white/10 bg-white/[0.04] sm:block"
                   />
                   <div className="relative">
-                    <EventCard event={heroEvent} featured onDarkStage />
+                    <EventCard
+                      event={heroEvent}
+                      featured
+                      onDarkStage
+                      onSelect={(evt) => trackWebEventClick(evt, "landing")}
+                    />
                   </div>
                 </div>
               ) : (
@@ -136,9 +178,8 @@ function LandingPage() {
         </div>
       </section>
 
-      {/* Floating Porcelain Linen Sheet */}
-      <div className="mx-auto max-w-[1440px] px-0 sm:px-3 lg:px-4">
-        <div className="festita-sheet overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.28)]">
+      {/* Full-bleed Porcelain Linen Showcase */}
+      <div className="bg-[var(--background)]">
           {showcaseEvents.length > 0 && (
             <section className="mx-auto max-w-[1360px] px-5 py-12 sm:px-8 lg:py-16">
               <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -159,11 +200,17 @@ function LandingPage() {
               </div>
 
               <div className="mt-7 grid grid-cols-1 gap-5 md:grid-cols-3">
-                {showcaseEvents.map((evt) => (
+                {showcaseEvents.map((evt) => {
+                  const distanceLabel = formatEventDistance(
+                    resolveEventDistanceKm(evt, userCoords),
+                    { unit: distanceUnit, locale, style: "away", approximate: distanceIsApproximate },
+                  );
+                  return (
                   <Link
                     key={evt.id}
                     to="/e/$slug"
                     params={{ slug: evt.slug }}
+                    onClick={() => trackWebEventClick(evt, "landing")}
                     className="group flex flex-col overflow-hidden rounded-[22px] border border-[var(--border)] bg-[var(--card)] shadow-[var(--shadow-card)] transition-colors hover:border-[var(--border-strong)]"
                   >
                     <div className="relative h-44 w-full overflow-hidden">
@@ -175,6 +222,11 @@ function LandingPage() {
                       <span className="absolute left-3 top-3 rounded-full bg-[#FFFDF9]/95 px-2.5 py-1 text-[11px] font-bold text-[#0B1F1E] shadow-xs">
                         {t(`categories.${evt.category}`)}
                       </span>
+                      {evt.promotion && (
+                        <span className="absolute right-3 top-3 rounded-full bg-[#FFB800] px-2.5 py-1 text-[11px] font-extrabold text-[#0B1F1E] shadow-xs">
+                          {t("discovery.promotedBadge")}
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex flex-1 flex-col justify-between p-4">
@@ -193,6 +245,13 @@ function LandingPage() {
                             {evt.description}
                           </p>
                         )}
+                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                          <span className="inline-flex min-w-0 items-center gap-1 text-xs font-medium text-[var(--muted-foreground)]">
+                            <MapPin className="h-3.5 w-3.5 shrink-0" />
+                            <span className="truncate">{evt.neighborhood}</span>
+                          </span>
+                          {distanceLabel && <DistancePill label={distanceLabel} />}
+                        </div>
                       </div>
 
                       <div className="mt-4 flex items-center justify-between border-t border-[var(--border)] pt-3">
@@ -208,12 +267,13 @@ function LandingPage() {
                           </span>
                         </div>
                         <span className="text-xs font-semibold text-[var(--muted-foreground)]">
-                          {evt.neighborhood}
+                          {evt.venueName}
                         </span>
                       </div>
                     </div>
                   </Link>
-                ))}
+                  );
+                })}
               </div>
             </section>
           )}
@@ -384,7 +444,6 @@ function LandingPage() {
               </div>
             </div>
           </section>
-        </div>
       </div>
     </div>
   );
