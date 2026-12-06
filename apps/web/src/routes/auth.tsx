@@ -1,6 +1,7 @@
 import * as React from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Sparkles } from "lucide-react";
+import { useTranslation } from "@festita/i18n";
 import { useAuth } from "@/lib/auth";
 import { FestitaLogo } from "@/components/FestitaLogo";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,7 @@ export const Route = createFileRoute("/auth")({
 });
 
 function AuthPage() {
+  const { t } = useTranslation();
   const { login, register, toast } = useAuth();
   const navigate = useNavigate();
 
@@ -30,10 +32,10 @@ function AuthPage() {
     setSubmitting(true);
     try {
       await login({ email: loginEmail.trim(), password: loginPassword });
-      toast("Welcome back!", "success");
+      toast(t("auth.welcomeBackToast"), "success");
       await navigate({ to: "/discover" });
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Could not sign in.", "error");
+      toast(err instanceof Error ? err.message : t("auth.signInFailedTitle"), "error");
     } finally {
       setSubmitting(false);
     }
@@ -43,10 +45,10 @@ function AuthPage() {
     setSubmitting(true);
     try {
       await login({ email: "marina@festita.com", password: "festita1234" });
-      toast("Signed in as Marina Costa (demo)", "success");
+      toast(t("auth.demoSignedInToast"), "success");
       await navigate({ to: "/discover" });
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Demo login unavailable.", "error");
+      toast(err instanceof Error ? err.message : t("auth.signInFailedTitle"), "error");
     } finally {
       setSubmitting(false);
     }
@@ -62,10 +64,10 @@ function AuthPage() {
         password: regPassword,
         homeCity: regCity.trim() || undefined,
       });
-      toast("Account created!", "success");
+      toast(t("auth.accountCreatedToast"), "success");
       await navigate({ to: "/discover" });
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Could not create account.", "error");
+      toast(err instanceof Error ? err.message : t("auth.signInFailedTitle"), "error");
     } finally {
       setSubmitting(false);
     }
@@ -79,31 +81,31 @@ function AuthPage() {
             <div className="mb-6 flex flex-col items-center text-center">
               <FestitaLogo />
               <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-                Sign in to host events, follow friends, and sync your calendar.
+                {t("auth.subtitle")}
               </p>
             </div>
 
             <TicketCard className="p-5">
         <Tabs defaultValue="signin">
           <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="signin">Sign in</TabsTrigger>
-            <TabsTrigger value="register">Create account</TabsTrigger>
+            <TabsTrigger value="signin">{t("auth.signInTab")}</TabsTrigger>
+            <TabsTrigger value="register">{t("auth.registerTab")}</TabsTrigger>
           </TabsList>
 
           <TabsContent value="signin">
             <form onSubmit={handleLogin} className="space-y-3">
               <div>
-                <label className="mb-1 block text-xs font-bold">Email</label>
+                <label className="mb-1 block text-xs font-bold">{t("auth.emailLabel")}</label>
                 <Input
                   type="email"
                   required
-                  placeholder="you@example.com"
+                  placeholder={t("auth.emailPlaceholder")}
                   value={loginEmail}
                   onChange={(e) => setLoginEmail(e.target.value)}
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-bold">Password</label>
+                <label className="mb-1 block text-xs font-bold">{t("auth.passwordLabel")}</label>
                 <Input
                   type="password"
                   required
@@ -113,7 +115,7 @@ function AuthPage() {
                 />
               </div>
               <Button type="submit" disabled={submitting} className="w-full">
-                Sign in
+                {t("auth.signInBtn")}
               </Button>
             </form>
           </TabsContent>
@@ -121,46 +123,46 @@ function AuthPage() {
           <TabsContent value="register">
             <form onSubmit={handleRegister} className="space-y-3">
               <div>
-                <label className="mb-1 block text-xs font-bold">Your name</label>
+                <label className="mb-1 block text-xs font-bold">{t("auth.nameLabel")}</label>
                 <Input
                   required
                   minLength={2}
-                  placeholder="e.g. Marina Costa"
+                  placeholder={t("auth.namePlaceholder")}
                   value={regName}
                   onChange={(e) => setRegName(e.target.value)}
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-bold">Email</label>
+                <label className="mb-1 block text-xs font-bold">{t("auth.emailLabel")}</label>
                 <Input
                   type="email"
                   required
-                  placeholder="you@example.com"
+                  placeholder={t("auth.emailPlaceholder")}
                   value={regEmail}
                   onChange={(e) => setRegEmail(e.target.value)}
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-bold">Password (8+ characters)</label>
+                <label className="mb-1 block text-xs font-bold">{t("auth.passwordMinLabel")}</label>
                 <Input
                   type="password"
                   required
                   minLength={8}
-                  placeholder="At least 8 characters"
+                  placeholder={t("auth.passwordPlaceholder")}
                   value={regPassword}
                   onChange={(e) => setRegPassword(e.target.value)}
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-bold">Home city</label>
+                <label className="mb-1 block text-xs font-bold">{t("auth.cityLabel")}</label>
                 <Input
-                  placeholder="São Paulo"
+                  placeholder={t("auth.cityPlaceholder")}
                   value={regCity}
                   onChange={(e) => setRegCity(e.target.value)}
                 />
               </div>
               <Button type="submit" disabled={submitting} className="w-full">
-                Create account
+                {t("auth.createAccountBtn")}
               </Button>
             </form>
           </TabsContent>
@@ -170,7 +172,7 @@ function AuthPage() {
 
         <div className="text-center">
           <p className="mb-2.5 text-xs text-[var(--muted-foreground)]">
-            Exploring locally? Jump right in with our seeded host account.
+            {t("auth.demoHint")}
           </p>
           <Button
             type="button"
@@ -180,7 +182,7 @@ function AuthPage() {
             className="w-full"
           >
             <Sparkles className="h-4 w-4 text-[var(--primary)]" />
-            Try demo account (marina@festita.com)
+            {t("auth.demoBtn")}
           </Button>
         </div>
             </TicketCard>

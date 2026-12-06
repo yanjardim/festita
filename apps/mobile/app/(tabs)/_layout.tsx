@@ -3,10 +3,12 @@ import { Tabs } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CalendarDays, Compass, MapPin, PlusCircle, User } from "lucide-react-native";
 import { festitaColors } from "@festita/design-tokens";
+import { useTranslation } from "@festita/i18n";
 
 const C = festitaColors.light;
 
 export default function TabsLayout() {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, 10);
 
@@ -41,7 +43,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: "Discover",
+          title: t("common.discover"),
           tabBarIcon: ({ color, size, focused }) => (
             <Compass size={size} color={focused ? C.fiesta : color} />
           ),
@@ -50,7 +52,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="map"
         options={{
-          title: "Map",
+          title: t("common.map"),
           tabBarIcon: ({ color, size, focused }) => (
             <MapPin size={size} color={focused ? C.fiesta : color} />
           ),
@@ -59,7 +61,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="create"
         options={{
-          title: "Create",
+          title: t("common.create"),
           tabBarIcon: ({ color, size, focused }) => (
             <PlusCircle size={size} color={focused ? C.fiesta : color} />
           ),
@@ -68,7 +70,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="my-events"
         options={{
-          title: "Calendar",
+          title: t("common.calendar"),
           tabBarIcon: ({ color, size, focused }) => (
             <CalendarDays size={size} color={focused ? C.fiesta : color} />
           ),
@@ -77,7 +79,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="profile"
         options={{
-          title: "Profile",
+          title: t("common.profile"),
           tabBarIcon: ({ color, size, focused }) => (
             <User size={size} color={focused ? C.fiesta : color} />
           ),

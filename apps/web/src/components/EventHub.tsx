@@ -9,6 +9,7 @@ import {
   Send,
 } from "lucide-react";
 import type { EventDetailDto } from "@festita/shared";
+import { formatShortDate, formatTime24, useFestitaLocale, useTranslation } from "@festita/i18n";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 import { Card } from "./ui/card";
 import { Button } from "./ui/button";
@@ -16,7 +17,6 @@ import { Input, Textarea } from "./ui/input";
 import { Badge } from "./ui/badge";
 import { getApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatEventDateShort, formatEventTime } from "@/lib/utils";
 import { UserAvatar } from "./UserAvatar";
 
 export interface EventHubProps {
@@ -25,26 +25,22 @@ export interface EventHubProps {
 }
 
 export function EventHub({ event, onRefresh }: EventHubProps) {
+  const { t } = useTranslation();
+  const { locale } = useFestitaLocale();
   const { user, toast } = useAuth();
 
-  // Broadcast state
   const [broadcastMsg, setBroadcastMsg] = React.useState("");
-
-  // Poll state
   const [pollQuestion, setPollQuestion] = React.useState("");
   const [pollOptionsText, setPollOptionsText] = React.useState("");
   const [showPollForm, setShowPollForm] = React.useState(false);
 
-  // Bring list state
   const [itemLabel, setItemLabel] = React.useState("");
   const [itemQty, setItemQty] = React.useState("1");
   const [guestClaimName, setGuestClaimName] = React.useState("");
 
-  // Comment state
   const [commentBody, setCommentBody] = React.useState("");
   const [guestCommentName, setGuestCommentName] = React.useState("");
 
-  // Live SSE updates
   React.useEffect(() => {
     if (typeof window === "undefined" || typeof EventSource === "undefined") return;
     const url = getApiClient().getEventStreamUrl(event.slug);
@@ -63,10 +59,10 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
     try {
       await getApiClient().addBroadcast(event.slug, broadcastMsg.trim(), true);
       setBroadcastMsg("");
-      toast("Update pinned for guests", "success");
+      toast(t("eventDetail.updatePinnedToast"), "success");
       onRefresh();
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Couldn't post update.", "error");
+      toast(err instanceof Error ? err.message : t("common.tryAgain"), "error");
     }
   };
 
@@ -77,7 +73,7 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
       .map((s) => s.trim())
       .filter(Boolean);
     if (!pollQuestion.trim() || options.length < 2) {
-      toast("Add a question and at least 2 options (one per line).", "error");
+      toast(t("eventDetail.pollValidationToast"), "error");
       return;
     }
     try {
@@ -85,23 +81,23 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
       setPollQuestion("");
       setPollOptionsText("");
       setShowPollForm(false);
-      toast("Poll created", "success");
+      toast(t("eventDetail.pollCreatedToast"), "success");
       onRefresh();
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Couldn't create poll.", "error");
+      toast(err instanceof Error ? err.message : t("common.tryAgain"), "error");
     }
   };
 
   const vote = async (pollId: string, optionId: string) => {
     if (!user) {
-      toast("Sign in to vote in polls", "error");
+      toast(t("eventDetail.signInToVoteToast"), "error");
       return;
     }
     try {
       await getApiClient().votePoll(event.slug, pollId, optionId);
       onRefresh();
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Couldn't record vote.", "error");
+      toast(err instanceof Error ? err.message : t("common.tryAgain"), "error");
     }
   };
 
@@ -115,16 +111,16 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
       });
       setItemLabel("");
       setItemQty("1");
-      toast("Added to bring list", "success");
+      toast(t("eventDetail.bringAddedToast"), "success");
       onRefresh();
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Couldn't add item.", "error");
+      toast(err instanceof Error ? err.message : t("common.tryAgain"), "error");
     }
   };
 
   const claimItem = async (itemId: string) => {
     if (!user && !guestClaimName.trim()) {
-      toast("Enter your name above to claim an item", "error");
+      toast(t("eventDetail.enterNameToClaimToast"), "error");
       return;
     }
     try {
@@ -133,10 +129,10 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
         itemId,
         user ? undefined : guestClaimName.trim(),
       );
-      toast("Bring list updated", "success");
+      toast(t("eventDetail.bringUpdatedToast"), "success");
       onRefresh();
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Couldn't update claim.", "error");
+      toast(err instanceof Error ? err.message : t("common.tryAgain"), "error");
     }
   };
 
@@ -144,7 +140,7 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
     e.preventDefault();
     if (!commentBody.trim()) return;
     if (!user && !guestCommentName.trim()) {
-      toast("Enter your name to post a message", "error");
+      toast(t("eventDetail.enterNameToPostToast"), "error");
       return;
     }
     try {
@@ -156,19 +152,18 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
       setCommentBody("");
       onRefresh();
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Couldn't post comment.", "error");
+      toast(err instanceof Error ? err.message : t("common.tryAgain"), "error");
     }
   };
 
   return (
     <div className="space-y-6">
-      {/* Pinned Host Broadcasts — always visible so key logistics never get buried */}
       {(event.broadcasts.length > 0 || event.canManage) && (
         <Card className="border-[var(--accent)]/40 bg-[var(--marigold-tint)]/55 p-4">
           <div className="flex items-center gap-2">
             <Megaphone className="h-4 w-4 text-[var(--primary)]" />
             <h3 className="font-display text-base font-bold text-[var(--foreground)]">
-              Host updates
+              {t("eventDetail.hostUpdates")}
             </h3>
           </div>
 
@@ -185,16 +180,21 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
                     avatarUrl={bc.author.avatarUrl}
                     size="xs"
                   />
-                  <span className="font-semibold text-[var(--foreground)]">{bc.author.displayName}</span>
+                  <span className="font-semibold text-[var(--foreground)]">
+                    {bc.author.displayName}
+                  </span>
                   <span className="tabular-nums">
-                    {formatEventDateShort(bc.createdAt)} at {formatEventTime(bc.createdAt)}
+                    {t("common.atTime", {
+                      date: formatShortDate(bc.createdAt, locale),
+                      time: formatTime24(bc.createdAt, locale),
+                    })}
                   </span>
                 </div>
               </div>
             ))}
             {event.broadcasts.length === 0 && (
               <p className="text-xs text-[var(--muted-foreground)]">
-                Pin logistics like weather changes or entrance tips here so guests see them right away.
+                {t("eventDetail.hostUpdatesEmpty")}
               </p>
             )}
           </div>
@@ -202,49 +202,47 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
           {event.canManage && (
             <form onSubmit={postBroadcast} className="mt-3 flex min-w-0 gap-2">
               <Input
-                placeholder="Pin an update for all guests..."
+                placeholder={t("eventDetail.pinUpdatePlaceholder")}
                 value={broadcastMsg}
                 onChange={(e) => setBroadcastMsg(e.target.value)}
                 className="min-w-0 flex-1"
               />
               <Button type="submit" size="sm" className="h-10 shrink-0 px-3.5 sm:px-4">
-                Pin update
+                {t("eventDetail.pinUpdateBtn")}
               </Button>
             </form>
           )}
         </Card>
       )}
 
-      {/* Structured Event Hub Tabs */}
       <Tabs defaultValue="bring">
         <TabsList className="w-full justify-start overflow-x-auto">
           <TabsTrigger value="bring">
             <PackageCheck className="h-4 w-4" />
-            Bring list ({event.bringItems.length})
+            {t("eventDetail.bringTab", { count: event.bringItems.length })}
           </TabsTrigger>
           <TabsTrigger value="polls">
             <BarChart3 className="h-4 w-4" />
-            Polls ({event.polls.length})
+            {t("eventDetail.pollsTab", { count: event.polls.length })}
           </TabsTrigger>
           <TabsTrigger value="discussion">
             <MessageSquare className="h-4 w-4" />
-            Discussion ({event.comments.length})
+            {t("eventDetail.discussionTab", { count: event.comments.length })}
           </TabsTrigger>
         </TabsList>
 
-        {/* Potluck Bring List */}
         <TabsContent value="bring">
           <Card className="p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="font-display text-base font-bold">Bring list</h3>
+                <h3 className="font-display text-base font-bold">{t("eventDetail.bringTitle")}</h3>
                 <p className="text-xs text-[var(--muted-foreground)]">
-                  Claim an item in one tap so three people don't bring chips and nobody brings ice.
+                  {t("eventDetail.bringSub")}
                 </p>
               </div>
               {!user && (
                 <Input
-                  placeholder="Your name to claim"
+                  placeholder={t("eventDetail.yourNameToClaim")}
                   value={guestClaimName}
                   onChange={(e) => setGuestClaimName(e.target.value)}
                   className="h-8 w-44 text-xs"
@@ -274,7 +272,7 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
                       {claimed && (
                         <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-[var(--going)]">
                           <CheckCircle2 className="h-3.5 w-3.5" />
-                          Claimed by {item.claimedByName}
+                          {t("eventDetail.claimedBy", { name: item.claimedByName })}
                         </p>
                       )}
                     </div>
@@ -286,7 +284,11 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
                       onClick={() => void claimItem(item.id)}
                       className="shrink-0 whitespace-nowrap"
                     >
-                      {isMine ? "Unclaim" : claimed ? "Claimed" : "Claim"}
+                      {isMine
+                        ? t("eventDetail.unclaim")
+                        : claimed
+                          ? t("eventDetail.claimed")
+                          : t("eventDetail.claim")}
                     </Button>
                   </div>
                 );
@@ -294,7 +296,7 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
 
               {event.bringItems.length === 0 && (
                 <p className="py-4 text-center text-sm text-[var(--muted-foreground)]">
-                  Nothing on the bring list yet.
+                  {t("eventDetail.bringEmpty")}
                 </p>
               )}
             </div>
@@ -302,34 +304,33 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
             {user && (
               <form onSubmit={addBringItem} className="mt-4 flex flex-col gap-2 sm:flex-row">
                 <Input
-                  placeholder="Add item (e.g. Bags of ice)"
+                  placeholder={t("eventDetail.addBringPlaceholder")}
                   value={itemLabel}
                   onChange={(e) => setItemLabel(e.target.value)}
                   className="flex-1"
                 />
                 <Input
-                  placeholder="Qty"
+                  placeholder={t("create.qtyPlaceholder")}
                   value={itemQty}
                   onChange={(e) => setItemQty(e.target.value)}
                   className="sm:w-28"
                 />
                 <Button type="submit" variant="outline">
                   <Plus className="h-4 w-4" />
-                  Add item
+                  {t("eventDetail.addItemBtn")}
                 </Button>
               </form>
             )}
           </Card>
         </TabsContent>
 
-        {/* Live Polls */}
         <TabsContent value="polls">
           <Card className="p-4">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h3 className="font-display text-base font-bold">Quick polls</h3>
+                <h3 className="font-display text-base font-bold">{t("eventDetail.pollsTitle")}</h3>
                 <p className="text-xs text-[var(--muted-foreground)]">
-                  Settle food, start times, or playlists without 40 chat replies.
+                  {t("eventDetail.pollsSub")}
                 </p>
               </div>
               {user && (
@@ -339,7 +340,7 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
                   onClick={() => setShowPollForm((v) => !v)}
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  New poll
+                  {t("eventDetail.newPoll")}
                 </Button>
               )}
             </div>
@@ -350,20 +351,20 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
                 className="mt-4 space-y-2.5 rounded-[var(--radius-poster)] border border-[var(--border)] bg-[var(--background)] p-3"
               >
                 <Input
-                  placeholder="Question (e.g. Pizza or tacos?)"
+                  placeholder={t("eventDetail.pollQuestionPlaceholder")}
                   value={pollQuestion}
                   onChange={(e) => setPollQuestion(e.target.value)}
                   required
                 />
                 <Textarea
-                  placeholder={"One option per line:\nSourdough pizza\nStreet tacos\nCheese board"}
+                  placeholder={t("eventDetail.pollOptionsPlaceholder")}
                   value={pollOptionsText}
                   onChange={(e) => setPollOptionsText(e.target.value)}
                   rows={3}
                   required
                 />
                 <Button type="submit" size="sm">
-                  Publish poll
+                  {t("eventDetail.publishPoll")}
                 </Button>
               </form>
             )}
@@ -379,7 +380,7 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
                       {poll.question}
                     </h4>
                     <Badge variant="default" className="tabular-nums">
-                      {poll.totalVotes} {poll.totalVotes === 1 ? "vote" : "votes"}
+                      {t("eventDetail.votes", { count: poll.totalVotes })}
                     </Badge>
                   </div>
                   <div className="mt-3 space-y-2">
@@ -418,42 +419,43 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
 
               {event.polls.length === 0 && (
                 <p className="py-4 text-center text-sm text-[var(--muted-foreground)]">
-                  No polls yet. Create one to ask the group.
+                  {t("eventDetail.pollsEmpty")}
                 </p>
               )}
             </div>
           </Card>
         </TabsContent>
 
-        {/* Discussion Wall */}
         <TabsContent value="discussion">
           <Card className="p-4">
-            <h3 className="font-display text-base font-bold">Discussion</h3>
+            <h3 className="font-display text-base font-bold">
+              {t("eventDetail.discussionTitle")}
+            </h3>
             <form onSubmit={postComment} className="mt-3 space-y-2">
               {!user && (
                 <Input
-                  placeholder="Your name"
+                  placeholder={t("attendance.yourName")}
                   value={guestCommentName}
                   onChange={(e) => setGuestCommentName(e.target.value)}
                 />
               )}
               <div className="flex min-w-0 gap-2">
                 <Input
-                  placeholder="Ask a question or drop a note..."
+                  placeholder={t("eventDetail.discussionPlaceholder")}
                   value={commentBody}
                   onChange={(e) => setCommentBody(e.target.value)}
                   className="min-w-0 flex-1"
                 />
                 <Button type="submit" size="sm" className="h-10 shrink-0 px-3.5 sm:px-4">
                   <Send className="h-4 w-4" />
-                  Post
+                  {t("common.post")}
                 </Button>
               </div>
             </form>
 
             <div className="mt-4 space-y-3">
               {event.comments.map((cm) => {
-                const name = cm.author?.displayName ?? cm.guestName ?? "Guest";
+                const name = cm.author?.displayName ?? cm.guestName ?? t("common.guest");
                 return (
                   <div
                     key={cm.id}
@@ -467,9 +469,14 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-[var(--foreground)]">{name}</span>
+                        <span className="text-sm font-semibold text-[var(--foreground)]">
+                          {name}
+                        </span>
                         <span className="tabular-nums text-xs text-[var(--muted-foreground)]">
-                          {formatEventDateShort(cm.createdAt)} at {formatEventTime(cm.createdAt)}
+                          {t("common.atTime", {
+                            date: formatShortDate(cm.createdAt, locale),
+                            time: formatTime24(cm.createdAt, locale),
+                          })}
                         </span>
                       </div>
                       <p className="mt-1 text-sm text-[var(--foreground)]">{cm.body}</p>
@@ -480,7 +487,7 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
 
               {event.comments.length === 0 && (
                 <p className="py-4 text-center text-sm text-[var(--muted-foreground)]">
-                  No messages yet. Say hi or ask about parking, drinks, or timing.
+                  {t("eventDetail.discussionEmpty")}
                 </p>
               )}
             </div>

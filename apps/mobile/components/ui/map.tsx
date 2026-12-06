@@ -11,6 +11,7 @@ import Constants, { ExecutionEnvironment } from "expo-constants";
 import { MapPin } from "lucide-react-native";
 import { festitaColors, festitaMapStyles, festitaRadii } from "@festita/design-tokens";
 import type { EventCardDto } from "@festita/shared";
+import { useTranslation } from "@festita/i18n";
 import { formatTime24 } from "@/lib/config";
 
 const C = festitaColors.light;
@@ -147,6 +148,7 @@ function ExpoGoInteractiveMap({
 }
 
 export function FestitaNativeMap(props: FestitaNativeMapProps) {
+  const { t } = useTranslation();
   const ml = React.useMemo(() => tryLoadMapLibre(), []);
   const rnMaps = React.useMemo(() => (ml ? null : tryLoadRNMaps()), [ml]);
 
@@ -206,7 +208,7 @@ export function FestitaNativeMap(props: FestitaNativeMapProps) {
     <View style={styles.fallbackWrap}>
       <View style={styles.fallbackHeader}>
         <MapPin size={16} color={C.fiesta} />
-        <Text style={styles.fallbackTitle}>Nearby spots</Text>
+        <Text style={styles.fallbackTitle}>{t("map.allNearby")}</Text>
       </View>
       <ScrollView contentContainerStyle={styles.fallbackList}>
         {props.events.map((evt) => {
@@ -227,7 +229,7 @@ export function FestitaNativeMap(props: FestitaNativeMapProps) {
                   {evt.title}
                 </Text>
                 <Text style={styles.fallbackSub}>
-                  {evt.neighborhood} ({evt.goingCount} going)
+                  {evt.neighborhood} ({t("common.goingCount", { count: evt.goingCount })})
                 </Text>
               </View>
             </Pressable>

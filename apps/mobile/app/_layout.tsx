@@ -4,6 +4,7 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { festitaColors } from "@festita/design-tokens";
+import { MobileI18nProvider } from "@/lib/i18n";
 import { MobileAuthProvider } from "@/lib/auth";
 
 const queryClient = new QueryClient({
@@ -15,28 +16,30 @@ const queryClient = new QueryClient({
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
-      <QueryClientProvider client={queryClient}>
-        <MobileAuthProvider>
-          <StatusBar style="light" />
-          <Stack
-            screenOptions={{
-              headerStyle: { backgroundColor: festitaColors.light.stage },
-              headerTintColor: festitaColors.light.stageInk,
-              headerTitleStyle: { fontWeight: "800" },
-              contentStyle: { backgroundColor: festitaColors.light.canvas },
-            }}
-          >
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen
-              name="event/[slug]"
-              options={{
-                headerShown: false,
+      <MobileI18nProvider>
+        <QueryClientProvider client={queryClient}>
+          <MobileAuthProvider>
+            <StatusBar style="light" />
+            <Stack
+              screenOptions={{
+                headerStyle: { backgroundColor: festitaColors.light.stage },
+                headerTintColor: festitaColors.light.stageInk,
+                headerTitleStyle: { fontWeight: "800" },
                 contentStyle: { backgroundColor: festitaColors.light.canvas },
               }}
-            />
-          </Stack>
-        </MobileAuthProvider>
-      </QueryClientProvider>
+            >
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              <Stack.Screen
+                name="event/[slug]"
+                options={{
+                  headerShown: false,
+                  contentStyle: { backgroundColor: festitaColors.light.canvas },
+                }}
+              />
+            </Stack>
+          </MobileAuthProvider>
+        </QueryClientProvider>
+      </MobileI18nProvider>
     </SafeAreaProvider>
   );
 }

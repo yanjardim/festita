@@ -1,5 +1,6 @@
 import * as React from "react";
 import type { AuthUser, LoginInput, RegisterInput, UpdateProfileInput } from "@festita/shared";
+import { festitaI18n } from "@festita/i18n";
 import { browserTokenStore, getApiClient } from "./api";
 import { getAuthClient } from "./auth-client";
 
@@ -95,7 +96,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } finally {
       browserTokenStore.clearTokens();
       setUser(null);
-      toast("Signed out");
+      toast(festitaI18n.t("profile.signedOutToast"));
     }
   }, [toast]);
 
@@ -108,7 +109,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (file: File) => {
       const res = await getApiClient().uploadAvatar(file, file.name || "avatar.jpg");
       setUser(res.user);
-      toast("Profile photo updated", "success");
+      toast(festitaI18n.t("profile.photoUpdatedToast"), "success");
     },
     [toast],
   );

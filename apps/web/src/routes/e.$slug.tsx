@@ -2,7 +2,16 @@ import * as React from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Calendar, Clock, Lock, MapPin, ShieldCheck } from "lucide-react";
-import { EVENT_CATEGORY_LABELS, type EventDetailDto } from "@festita/shared";
+import type { EventDetailDto } from "@festita/shared";
+import {
+  DEFAULT_LOCALE,
+  formatDateRange,
+  formatShortDate,
+  formatTime24,
+  normalizeLocale,
+  ptBR,
+  useTranslation,
+} from "@festita/i18n";
 import { getApiClient } from "@/lib/api";
 import { EventPosterArt } from "@/components/EventPosterArt";
 import { TicketRsvpDock } from "@/components/TicketRsvpDock";
@@ -12,7 +21,7 @@ import { Map, MapMarker } from "@/components/ui/map";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { cn, formatEventDateShort, formatEventRange, formatEventTime } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/e/$slug")({
   loader: async ({ params }) => {
@@ -27,11 +36,11 @@ export const Route = createFileRoute("/e/$slug")({
     const evt = loaderData?.initialEvent;
     if (!evt) {
       return {
-        meta: [{ title: "Event not found — Festita" }],
+        meta: [{ title: `${ptBR.eventDetail.notFoundTitle} — Festita` }],
       };
     }
-    const when = formatEventRange(evt.startsAt, evt.endsAt);
-    const desc = `${when} in ${evt.neighborhood}, ${evt.goingCount} going. Join on Festita.`;
+    const when = formatDateRange(evt.startsAt, evt.endsAt, DEFAULT_LOCALE);
+    const desc = `${when}, ${evt.neighborhood}, ${evt.goingCount} vão. Participe no Festita.`;
     return {
       meta: [
         { title: `${evt.title} — Festita` },
@@ -47,6 +56,8 @@ export const Route = createFileRoute("/e/$slug")({
 });
 
 function EventDetailPage() {
+  const { t, i18n } = useTranslation();
+  const locale = normalizeLocale(i18n.language);
   const { slug } = Route.useParams();
   const { initialEvent } = Route.useLoaderData();
   const queryClient = useQueryClient();
@@ -93,7 +104,7 @@ function EventDetailPage() {
       <div className="bg-[var(--stage)] pb-4">
         <div className="mx-auto max-w-6xl px-0 sm:px-3 lg:px-4">
           <div className="festita-sheet px-4 py-16 text-center text-sm text-[var(--muted-foreground)]">
-            Loading event...
+            {t("eventDetail.loading")}
           </div>
         </div>
       </div>
@@ -105,12 +116,12 @@ function EventDetailPage() {
       <div className="bg-[var(--stage)] pb-4">
         <div className="mx-auto max-w-6xl px-0 sm:px-3 lg:px-4">
           <div className="festita-sheet px-4 py-16 text-center">
-            <h1 className="font-display text-2xl font-bold">Event not found</h1>
+            <h1 className="font-display text-2xl font-bold">{t("eventDetail.notFoundTitle")}</h1>
             <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-              The link may have expired or the host removed this event.
+              {t("eventDetail.notFoundSub")}
             </p>
             <Button asChild className="mt-6">
-              <Link to="/discover">Back to Discover</Link>
+              <Link to="/discover">{t("common.backToDiscover")}</Link>
             </Button>
           </div>
         </div>
@@ -118,9 +129,12 @@ function EventDetailPage() {
     );
   }
 
+  const shortDate = formatShortDate(event.startsAt, locale);
+  const shortTime = formatTime24(event.startsAt, locale);
+
   return (
     <div className="bg-[var(--stage)] pb-4">
-      {/* Scroll-triggered collapsing poster top bar (mirrors Mobile's hero-to-topbar animation) */}
+      {/* Scroll-triggered collapsing poster top bar */}
       <div
         aria-hidden={!scrolledPastPoster}
         className={cn(
@@ -145,7 +159,7 @@ function EventDetailPage() {
             <div className="flex min-w-0 items-center gap-3">
               <Link
                 to="/discover"
-                aria-label="Back to Discover"
+                aria-label={t("common.backToDiscover")}
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white transition-colors hover:bg-white/20"
               >
                 <ArrowLeft className="h-4 w-4" />
@@ -155,18 +169,17 @@ function EventDetailPage() {
                   {event.title}
                 </p>
                 <p className="tabular-nums truncate text-[11px] font-medium text-white/75">
-                  {formatEventDateShort(event.startsAt)} at {formatEventTime(event.startsAt)},{" "}
-                  {event.neighborhood}
+                  {t("common.atTime", { date: shortDate, time: shortTime })}, {event.neighborhood}
                 </p>
               </div>
             </div>
 
             <div className="hidden shrink-0 items-center gap-2 sm:flex">
               {event.myRsvpStatus === "going" ? (
-                <Badge variant="going">Going</Badge>
+                <Badge variant="going">{t("attendance.goingBadge")}</Badge>
               ) : (
                 <span className="tabular-nums text-xs font-bold text-white/85">
-                  {event.goingCount} going
+                  {t("common.goingCount", { count: event.goingCount })}
                 </span>
               )}
             </div>
@@ -174,7 +187,7 @@ function EventDetailPage() {
         </div>
       </div>
 
-      {/* Mobile-web full-bleed hero poster with floating back button (matches Mobile) */}
+      {/* Mobile-web full-bleed hero poster with floating back button */}
       <div className="relative h-64 w-full overflow-hidden bg-[var(--stage)] md:hidden">
         <EventPosterArt
           coverUrl={event.coverUrl}
@@ -184,14 +197,16 @@ function EventDetailPage() {
         <div className="pointer-events-none absolute inset-0 bg-[#0B1F1E]/25" />
         <Link
           to="/discover"
-          aria-label="Back to Discover"
+          aria-label={t("common.backToDiscover")}
           className="absolute left-4 top-4 flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-[#0B1F1E]/70 text-white backdrop-blur-xs"
         >
           <ArrowLeft className="h-4 w-4" />
         </Link>
         <div className="absolute bottom-9 left-4 flex flex-wrap gap-2">
-          <Badge variant="marigold">{EVENT_CATEGORY_LABELS[event.category]}</Badge>
-          {event.status === "cancelled" && <Badge variant="destructive">Cancelled</Badge>}
+          <Badge variant="marigold">{t(`categories.${event.category}`)}</Badge>
+          {event.status === "cancelled" && (
+            <Badge variant="destructive">{t("eventDetail.cancelled")}</Badge>
+          )}
         </div>
       </div>
 
@@ -203,7 +218,7 @@ function EventDetailPage() {
             className="mb-5 hidden items-center gap-1.5 text-sm font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] md:inline-flex"
           >
             <ArrowLeft className="h-4 w-4" />
-            Back to Discover
+            {t("common.backToDiscover")}
           </Link>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
@@ -216,11 +231,13 @@ function EventDetailPage() {
                   title={event.title}
                 />
                 <div className="absolute left-4 top-4 flex flex-wrap gap-2">
-                  <Badge variant="marigold">{EVENT_CATEGORY_LABELS[event.category]}</Badge>
-                  {event.status === "cancelled" && <Badge variant="destructive">Cancelled</Badge>}
+                  <Badge variant="marigold">{t(`categories.${event.category}`)}</Badge>
+                  {event.status === "cancelled" && (
+                    <Badge variant="destructive">{t("eventDetail.cancelled")}</Badge>
+                  )}
                   {event.visibility === "invite_only" && (
                     <Badge variant="outline" className="bg-[var(--card)]/95">
-                      Invite only
+                      {t("visibility.invite_only")}
                     </Badge>
                   )}
                 </div>
@@ -239,12 +256,16 @@ function EventDetailPage() {
                       avatarUrl={event.host.avatarUrl}
                       size="md"
                     />
-                    Hosted by {event.host.displayName}
+                    {t("eventDetail.hostedBy", { name: event.host.displayName })}
                   </span>
                   {event.cohosts.length > 0 && (
                     <span className="inline-flex items-center gap-2">
                       <AvatarStack users={event.cohosts} max={3} size="xs" />
-                      <span>with {event.cohosts.map((c) => c.displayName).join(", ")}</span>
+                      <span>
+                        {t("eventDetail.cohostedWith", {
+                          names: event.cohosts.map((c) => c.displayName).join(", "),
+                        })}
+                      </span>
                     </span>
                   )}
                 </div>
@@ -262,7 +283,7 @@ function EventDetailPage() {
                   <Calendar className="mt-0.5 h-5 w-5 shrink-0 text-[var(--primary)]" />
                   <div>
                     <p className="tabular-nums text-sm font-bold text-[var(--foreground)]">
-                      {formatEventRange(event.startsAt, event.endsAt)}
+                      {formatDateRange(event.startsAt, event.endsAt, locale)}
                     </p>
                     <p className="mt-0.5 inline-flex items-center gap-1 text-xs text-[var(--muted-foreground)]">
                       <Clock className="h-3.5 w-3.5" />
@@ -278,7 +299,7 @@ function EventDetailPage() {
                     {event.addressHidden ? (
                       <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-[var(--fiesta-deep)]">
                         <Lock className="h-3.5 w-3.5 shrink-0" />
-                        Confirm you're going to unlock the exact address and entry note
+                        {t("eventDetail.addressHiddenLong")}
                       </p>
                     ) : (
                       <>
@@ -313,7 +334,7 @@ function EventDetailPage() {
                 <div className="flex items-center justify-between bg-[var(--card)] px-3.5 py-2 text-xs text-[var(--muted-foreground)]">
                   <span>
                     {event.addressHidden
-                      ? `Approximate area: ${event.neighborhood}`
+                      ? t("eventDetail.approxArea", { neighborhood: event.neighborhood })
                       : `${event.venueName}, ${event.neighborhood}`}
                   </span>
                   {!event.addressHidden && (
@@ -323,7 +344,7 @@ function EventDetailPage() {
                       rel="noreferrer"
                       className="font-semibold text-[var(--primary)] hover:underline"
                     >
-                      Open directions
+                      {t("eventDetail.openDirections")}
                     </a>
                   )}
                 </div>

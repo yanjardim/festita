@@ -2,13 +2,13 @@ import * as React from "react";
 import { Link } from "@tanstack/react-router";
 import { MapPin, RefreshCw } from "lucide-react";
 import type { EventCardDto } from "@festita/shared";
-import { EVENT_CATEGORY_LABELS } from "@festita/shared";
+import { formatShortDate, formatTime24, useFestitaLocale, useTranslation } from "@festita/i18n";
 import { Map, MapControls, MapMarker, MapPopup, useMap, type MapBoundsPayload } from "./ui/map";
 import { EventPosterArt } from "./EventPosterArt";
 import { AvatarStack } from "./UserAvatar";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { cn, formatEventDateShort, formatEventTime } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 function MapFlySync({ activeEvent }: { activeEvent: EventCardDto | null }) {
   const { map } = useMap();
@@ -43,6 +43,8 @@ export function DiscoveryMap({
   onSearchArea,
   onLocateUser,
 }: DiscoveryMapProps) {
+  const { t } = useTranslation();
+  const { locale } = useFestitaLocale();
   const [pendingBounds, setPendingBounds] = React.useState<MapBoundsPayload | null>(null);
   const [movedByUser, setMovedByUser] = React.useState(false);
 
@@ -89,10 +91,10 @@ export function DiscoveryMap({
                         : "bg-white text-[#0B1F1E] ring-1 ring-[#0B1F1E]/15 hover:scale-105",
                   )}
                 >
-                  <span className="tabular-nums">{formatEventTime(evt.startsAt)}</span>
+                  <span className="tabular-nums">{formatTime24(evt.startsAt, locale)}</span>
                   {hasFriends && (
                     <span
-                      title={`${evt.friendsGoing.length} friends going`}
+                      title={t("common.friendCount", { count: evt.friendsGoing.length })}
                       className="h-2 w-2 rounded-full bg-[var(--accent)]"
                     />
                   )}
@@ -126,12 +128,15 @@ export function DiscoveryMap({
                   title={selectedEvent.title}
                 />
                 <Badge variant="marigold" className="absolute bottom-2 left-2.5 text-[11px]">
-                  {EVENT_CATEGORY_LABELS[selectedEvent.category]}
+                  {t(`categories.${selectedEvent.category}`)}
                 </Badge>
               </div>
               <div className="p-3.5">
                 <p className="tabular-nums text-xs font-bold text-[var(--primary)]">
-                  {formatEventDateShort(selectedEvent.startsAt)} at {formatEventTime(selectedEvent.startsAt)}
+                  {t("common.atTime", {
+                    date: formatShortDate(selectedEvent.startsAt, locale),
+                    time: formatTime24(selectedEvent.startsAt, locale),
+                  })}
                 </p>
                 <h3 className="mt-0.5 line-clamp-2 font-display text-base font-bold leading-snug text-[var(--foreground)]">
                   {selectedEvent.title}
@@ -149,12 +154,12 @@ export function DiscoveryMap({
                       size="xs"
                     />
                     <span className="tabular-nums text-xs font-semibold text-[var(--foreground)]">
-                      {selectedEvent.goingCount} going
+                      {t("common.goingCount", { count: selectedEvent.goingCount })}
                     </span>
                   </div>
                   <Button asChild size="sm" className="h-8 px-3.5 text-xs">
                     <Link to="/e/$slug" params={{ slug: selectedEvent.slug }}>
-                      Open pass
+                      {t("common.openPass")}
                     </Link>
                   </Button>
                 </div>
@@ -178,7 +183,7 @@ export function DiscoveryMap({
             className="rounded-full px-4 shadow-lg"
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            Search this area
+            {t("discover.searchThisArea")}
           </Button>
         </div>
       )}

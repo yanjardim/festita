@@ -15,8 +15,16 @@ import { useQuery } from "@tanstack/react-query";
 import { CalendarPlus, ChevronLeft, ChevronRight, MapPin } from "lucide-react-native";
 import type { EventCardDto } from "@festita/shared";
 import { festitaColors, festitaRadii } from "@festita/design-tokens";
+import {
+  formatDayHeading,
+  formatMonthYear,
+  formatShortDate,
+  formatTime24,
+  getWeekdayHeaders,
+  normalizeLocale,
+  useTranslation,
+} from "@festita/i18n";
 import { mobileApi, useMobileAuth } from "@/lib/auth";
-import { formatShortDate, formatTime24 } from "@/lib/config";
 import { saveEventToDeviceCalendar } from "@/lib/calendar";
 import { AvatarStack } from "@/components/ui/UserAvatar";
 
@@ -30,45 +38,23 @@ interface CalendarEntry {
   kind: CalendarKind;
 }
 
-const KIND_META: Record<
-  CalendarKind,
-  { label: string; color: string; tint: string; ink: string }
-> = {
+const KIND_STYLE: Record<CalendarKind, { color: string; tint: string; ink: string }> = {
   going: {
-    label: "Going",
     color: C.verdigris,
     tint: C.verdigrisTint,
     ink: C.verdigrisDeep,
   },
   promoted: {
-    label: "Promoted",
     color: C.marigold,
     tint: C.marigoldTint,
     ink: C.marigoldInk,
   },
   nearby: {
-    label: "Nearby",
     color: "#0EA5E9",
     tint: "#E0F2FE",
     ink: "#0369A1",
   },
 };
-
-const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
-const MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
 
 function dayKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -76,16 +62,6 @@ function dayKey(d: Date): string {
 
 function isoToDayKey(iso: string): string {
   return dayKey(new Date(iso));
-}
-
-function formatDayHeading(key: string): string {
-  const [y, m, d] = key.split("-").map(Number);
-  const date = new Date(y!, (m ?? 1) - 1, d ?? 1);
-  return date.toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "short",
-    day: "numeric",
-  });
 }
 
 function isPromotedCandidate(evt: EventCardDto): boolean {
@@ -97,6 +73,8 @@ function isPromotedCandidate(evt: EventCardDto): boolean {
 }
 
 export default function CalendarScreen() {
+  const { t, i18n } = useTranslation();
+  const locale = normalizeLocale(i18n.language);
   const { user } = useMobileAuth();
   const router = useRouter();
 
@@ -177,6 +155,14 @@ export default function CalendarScreen() {
     [entries],
   );
 
+  const kindLabel = (kind: CalendarKind) =>
+    kind === "going"
+      ? t("calendar.kindGoing")
+      : kind === "promoted"
+        ? t("calendar.kindPromoted")
+        : t("calendar.kindNearby");
+
+  const weekdays = React.useMemo(() => getWeekdayHeaders(locale), [locale]);
   const firstOfMonth = new Date(viewYear, viewMonth, 1);
   const startWeekday = firstOfMonth.getDay();
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
@@ -203,20 +189,24 @@ export default function CalendarScreen() {
       {/* Unified Pine-Teal Top Stage */}
       <View style={styles.stageHeader}>
         <View style={styles.stageRow}>
-          <View>
-            <Text style={styles.stageTitle}>Calendar</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.stageTitle}>{t("calendar.title")}</Text>
             <Text style={styles.stageSub}>
-              {counts.going} going, {counts.promoted} promoted, {counts.nearby} nearby
+              {t("calendar.summary", {
+                going: counts.going,
+                promoted: counts.promoted,
+                nearby: counts.nearby,
+              })}
             </Text>
           </View>
           {scheduleQuery.data?.webcalUrl && (
             <Pressable
               onPress={() => void Linking.openURL(scheduleQuery.data!.webcalUrl)}
               style={styles.syncPill}
-              accessibilityLabel="Subscribe to live calendar feed"
+              accessibilityLabel={t("calendar.syncToDevice")}
             >
               <CalendarPlus size={14} color={C.marigold} />
-              <Text style={styles.syncPillText}>Sync</Text>
+              <Text style={styles.syncPillText}>{t("calendar.sync")}</Text>
             </Pressable>
           )}
         </View>
@@ -245,14 +235,22 @@ export default function CalendarScreen() {
           >
             {(
               [
-                { key: "all", label: `All (${counts.all})`, dot: null },
-                { key: "going", label: `Going (${counts.going})`, dot: KIND_META.going.color },
+                { key: "all", label: t("calendar.filterAll", { count: counts.all }), dot: null },
+                {
+                  key: "going",
+                  label: t("calendar.filterGoing", { count: counts.going }),
+                  dot: KIND_STYLE.going.color,
+                },
                 {
                   key: "promoted",
-                  label: `Promoted (${counts.promoted})`,
-                  dot: KIND_META.promoted.color,
+                  label: t("calendar.filterPromoted", { count: counts.promoted }),
+                  dot: KIND_STYLE.promoted.color,
                 },
-                { key: "nearby", label: `Nearby (${counts.nearby})`, dot: KIND_META.nearby.color },
+                {
+                  key: "nearby",
+                  label: t("calendar.filterNearby", { count: counts.nearby }),
+                  dot: KIND_STYLE.nearby.color,
+                },
               ] as const
             ).map((pill) => {
               const active = filter === pill.key;
@@ -277,29 +275,29 @@ export default function CalendarScreen() {
               <Pressable
                 onPress={() => shiftMonth(-1)}
                 style={styles.navBtn}
-                accessibilityLabel="Previous month"
+                accessibilityLabel={t("calendar.prevMonth")}
               >
                 <ChevronLeft size={18} color={C.ink} />
               </Pressable>
 
               <Pressable onPress={jumpToToday} style={styles.monthCenter}>
                 <Text style={styles.monthTitle}>
-                  {MONTHS[viewMonth]} {viewYear}
+                  {formatMonthYear(viewYear, viewMonth, locale)}
                 </Text>
               </Pressable>
 
               <Pressable
                 onPress={() => shiftMonth(1)}
                 style={styles.navBtn}
-                accessibilityLabel="Next month"
+                accessibilityLabel={t("calendar.nextMonth")}
               >
                 <ChevronRight size={18} color={C.ink} />
               </Pressable>
             </View>
 
             <View style={styles.weekRow}>
-              {WEEKDAYS.map((w) => (
-                <Text key={w} style={styles.weekLabel}>
+              {weekdays.map((w, idx) => (
+                <Text key={`${w}-${idx}`} style={styles.weekLabel}>
                   {w}
                 </Text>
               ))}
@@ -344,7 +342,7 @@ export default function CalendarScreen() {
                           key={kind}
                           style={[
                             styles.cellDot,
-                            { backgroundColor: KIND_META[kind].color },
+                            { backgroundColor: KIND_STYLE[kind].color },
                           ]}
                         />
                       ))}
@@ -358,11 +356,11 @@ export default function CalendarScreen() {
           {/* Agenda Section Header */}
           <View style={styles.agendaHeader}>
             <Text style={styles.agendaTitle}>
-              {selectedDay ? formatDayHeading(selectedDay) : "Upcoming schedule"}
+              {selectedDay ? formatDayHeading(selectedDay, locale) : t("calendar.upcomingSchedule")}
             </Text>
             {selectedDay && (
               <Pressable onPress={() => setSelectedDay(null)} style={styles.clearDayBtn}>
-                <Text style={styles.clearDayText}>Show all</Text>
+                <Text style={styles.clearDayText}>{t("common.showAll")}</Text>
               </Pressable>
             )}
           </View>
@@ -370,18 +368,20 @@ export default function CalendarScreen() {
           {visibleEntries.length === 0 ? (
             <View style={styles.emptyBox}>
               <Text style={styles.emptyTitle}>
-                {selectedDay ? "Nothing scheduled on this day" : "No events in this filter"}
+                {selectedDay
+                  ? t("calendar.nothingOnDayTitle")
+                  : t("calendar.nothingInFilterTitle")}
               </Text>
               <Text style={styles.emptySub}>
                 {selectedDay
-                  ? "Pick another highlighted date or show all upcoming events."
-                  : "Switch filters or discover events around your neighborhood."}
+                  ? t("calendar.nothingOnDaySub")
+                  : t("calendar.nothingInFilterSub")}
               </Text>
             </View>
           ) : (
             <View style={styles.agendaList}>
               {visibleEntries.map(({ event, kind }) => {
-                const meta = KIND_META[kind];
+                const meta = KIND_STYLE[kind];
                 return (
                   <Pressable
                     key={event.id}
@@ -394,11 +394,16 @@ export default function CalendarScreen() {
                     <View style={styles.eventContent}>
                       <View style={styles.eventTopRow}>
                         <Text style={styles.eventTime}>
-                          {formatShortDate(event.startsAt)} at {formatTime24(event.startsAt)}
+                          {t("common.atTime", {
+                            date: formatShortDate(event.startsAt, locale),
+                            time: formatTime24(event.startsAt, locale),
+                          })}
                         </Text>
                         <View style={[styles.kindBadge, { backgroundColor: meta.tint }]}>
                           <View style={[styles.kindDot, { backgroundColor: meta.color }]} />
-                          <Text style={[styles.kindLabel, { color: meta.ink }]}>{meta.label}</Text>
+                          <Text style={[styles.kindLabel, { color: meta.ink }]}>
+                            {kindLabel(kind)}
+                          </Text>
                         </View>
                       </View>
 
@@ -428,7 +433,9 @@ export default function CalendarScreen() {
                             size={22}
                             borderColor={C.surface}
                           />
-                          <Text style={styles.goingCountText}>{event.goingCount} going</Text>
+                          <Text style={styles.goingCountText}>
+                            {t("common.goingCount", { count: event.goingCount })}
+                          </Text>
                         </View>
 
                         <Pressable
@@ -443,14 +450,17 @@ export default function CalendarScreen() {
                               location: `${event.venueName}, ${event.neighborhood}`,
                             });
                             if (res.savedNatively) {
-                              Alert.alert("Saved to calendar", `${event.title} added to your phone.`);
+                              Alert.alert(
+                                t("calendar.savedToPhoneTitle"),
+                                t("calendar.savedToPhoneMsg", { title: event.title }),
+                              );
                             }
                           }}
                           style={styles.addCalBtn}
-                          accessibilityLabel="Add to phone calendar"
+                          accessibilityLabel={t("eventDetail.saveToCalendar")}
                         >
                           <CalendarPlus size={14} color={C.ink} />
-                          <Text style={styles.addCalText}>Add</Text>
+                          <Text style={styles.addCalText}>{t("calendar.addToPhone")}</Text>
                         </Pressable>
                       </View>
                     </View>

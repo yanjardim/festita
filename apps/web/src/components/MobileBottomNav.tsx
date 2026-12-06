@@ -1,17 +1,19 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { CalendarDays, Compass, PlusCircle, User, Users } from "lucide-react";
+import { useTranslation } from "@festita/i18n";
 import { cn } from "@/lib/utils";
 
-const TABS = [
-  { to: "/discover", label: "Discover", icon: Compass },
-  { to: "/calendar", label: "Calendar", icon: CalendarDays },
-  { to: "/create", label: "Create", icon: PlusCircle },
-  { to: "/friends", label: "Friends", icon: Users },
-  { to: "/profile", label: "Profile", icon: User },
-] as const;
-
 export function MobileBottomNav() {
+  const { t } = useTranslation();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+
+  const tabs = [
+    { to: "/discover", label: t("common.discover"), icon: Compass },
+    { to: "/calendar", label: t("common.calendar"), icon: CalendarDays },
+    { to: "/create", label: t("common.create"), icon: PlusCircle },
+    { to: "/friends", label: t("common.friends"), icon: Users },
+    { to: "/profile", label: t("common.profile"), icon: User },
+  ] as const;
 
   return (
     <nav
@@ -20,7 +22,7 @@ export function MobileBottomNav() {
       style={{ paddingBottom: "max(0.65rem, env(safe-area-inset-bottom))" }}
     >
       <div className="mx-auto grid max-w-md grid-cols-5 items-center">
-        {TABS.map((tab) => {
+        {tabs.map((tab) => {
           const Icon = tab.icon;
           const active = pathname.startsWith(tab.to);
           return (

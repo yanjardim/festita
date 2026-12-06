@@ -6,14 +6,18 @@ import { useQuery } from "@tanstack/react-query";
 import { LocateFixed, MapPin } from "lucide-react-native";
 import {
   EVENT_CATEGORIES,
-  EVENT_CATEGORY_LABELS,
   type EventCardDto,
   type EventCategory,
 } from "@festita/shared";
 import { festitaColors, festitaRadii } from "@festita/design-tokens";
+import {
+  formatShortDate,
+  formatTime24,
+  normalizeLocale,
+  useTranslation,
+} from "@festita/i18n";
 import { mobileApi } from "@/lib/auth";
-import { formatShortDate, formatTime24 } from "@/lib/config";
-import { formatDistanceKm, requestUserCoords } from "@/lib/location";
+import { requestUserCoords } from "@/lib/location";
 import { FestitaNativeMap } from "@/components/ui/map";
 import { TicketCard } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -22,6 +26,8 @@ import { AvatarStack } from "@/components/ui/UserAvatar";
 const C = festitaColors.light;
 
 export default function NearbyMapScreen() {
+  const { t, i18n } = useTranslation();
+  const locale = normalizeLocale(i18n.language);
   const router = useRouter();
   const [category, setCategory] = React.useState<EventCategory | undefined>(undefined);
   const [userCoords, setUserCoords] = React.useState<{ latitude: number; longitude: number } | null>(
@@ -53,20 +59,28 @@ export default function NearbyMapScreen() {
     if (coords) setUserCoords(coords);
   };
 
+  const formatDistance = (km: number | null): string | null => {
+    if (km === null || Number.isNaN(km)) return null;
+    if (km < 1) {
+      return t("common.distanceMetersAway", { meters: Math.max(100, Math.round(km * 1000)) });
+    }
+    return t("common.distanceKmAway", { km: km.toFixed(1) });
+  };
+
   return (
     <SafeAreaView style={styles.screen} edges={["top"]}>
       <View style={styles.stageHeader}>
         <View style={styles.headerRow}>
           <View>
-            <Text style={styles.stageTitle}>Map</Text>
+            <Text style={styles.stageTitle}>{t("map.title")}</Text>
             <Text style={styles.stageSub}>
-              {events.length} {events.length === 1 ? "event" : "events"} nearby
+              {t("map.eventsNearby", { count: events.length })}
             </Text>
           </View>
           <Pressable
             onPress={() => void handleLocate()}
             style={styles.locateBtn}
-            accessibilityLabel="Center near me"
+            accessibilityLabel={t("map.centerNearMe")}
           >
             <LocateFixed size={18} color={C.stageInk} />
           </Pressable>
@@ -77,7 +91,9 @@ export default function NearbyMapScreen() {
             onPress={() => setCategory(undefined)}
             style={[styles.pill, !category && styles.pillActive]}
           >
-            <Text style={[styles.pillText, !category && styles.pillTextActive]}>All nearby</Text>
+            <Text style={[styles.pillText, !category && styles.pillTextActive]}>
+              {t("map.allNearby")}
+            </Text>
           </Pressable>
           {EVENT_CATEGORIES.map((cat) => {
             const active = category === cat;
@@ -88,7 +104,7 @@ export default function NearbyMapScreen() {
                 style={[styles.pill, active && styles.pillActive]}
               >
                 <Text style={[styles.pillText, active && styles.pillTextActive]}>
-                  {EVENT_CATEGORY_LABELS[cat]}
+                  {t(`categories.${cat}`)}
                 </Text>
               </Pressable>
             );
@@ -109,10 +125,13 @@ export default function NearbyMapScreen() {
             <TicketCard style={styles.previewCard}>
               <View style={styles.dateRow}>
                 <Text style={styles.dateLine}>
-                  {formatShortDate(activeEvent.startsAt)} at {formatTime24(activeEvent.startsAt)}
+                  {t("common.atTime", {
+                    date: formatShortDate(activeEvent.startsAt, locale),
+                    time: formatTime24(activeEvent.startsAt, locale),
+                  })}
                 </Text>
-                {formatDistanceKm(activeEvent.distanceKm) && (
-                  <Text style={styles.distanceText}>{formatDistanceKm(activeEvent.distanceKm)}</Text>
+                {formatDistance(activeEvent.distanceKm) && (
+                  <Text style={styles.distanceText}>{formatDistance(activeEvent.distanceKm)}</Text>
                 )}
               </View>
               <Text style={styles.title} numberOfLines={1}>
@@ -133,10 +152,12 @@ export default function NearbyMapScreen() {
                     size={24}
                     borderColor={C.surface}
                   />
-                  <Text style={styles.goingText}>{activeEvent.goingCount} going</Text>
+                  <Text style={styles.goingText}>
+                    {t("common.goingCount", { count: activeEvent.goingCount })}
+                  </Text>
                 </View>
                 <Button
-                  label="Open pass"
+                  label={t("common.openPass")}
                   compact
                   onPress={() =>
                     router.push({ pathname: "/event/[slug]", params: { slug: activeEvent.slug } })

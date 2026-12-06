@@ -3,11 +3,18 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-nati
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CalendarDays, ChevronLeft, ChevronRight, Clock, X } from "lucide-react-native";
 import { festitaColors, festitaRadii } from "@festita/design-tokens";
+import {
+  formatMonthYear,
+  formatShortDate,
+  formatTime24,
+  getWeekdayHeaders,
+  normalizeLocale,
+  useTranslation,
+} from "@festita/i18n";
 import { Button } from "./button";
 
 const C = festitaColors.light;
 
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const QUICK_TIMES = [
   { label: "14:00", hour: 14, minute: 0 },
   { label: "17:00", hour: 17, minute: 0 },
@@ -37,17 +44,6 @@ function isSameDay(a: Date, b: Date): boolean {
   );
 }
 
-function formatDateButtonLabel(date: Date): string {
-  const d = date.toLocaleDateString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
-  const hh = String(date.getHours()).padStart(2, "0");
-  const mm = String(date.getMinutes()).padStart(2, "0");
-  return `${d} at ${hh}:${mm}`;
-}
-
 export function DateTimeCalendarField({
   label,
   value,
@@ -61,6 +57,8 @@ export function DateTimeCalendarField({
   optional?: boolean;
   onClear?: () => void;
 }) {
+  const { t, i18n } = useTranslation();
+  const locale = normalizeLocale(i18n.language);
   const insets = useSafeAreaInsets();
   const [open, setOpen] = React.useState(false);
 
@@ -85,16 +83,20 @@ export function DateTimeCalendarField({
   };
 
   const today = React.useMemo(() => {
-    const t = new Date();
-    t.setHours(0, 0, 0, 0);
-    return t;
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return d;
   }, []);
 
   const cells = React.useMemo(() => buildMonthGrid(viewYear, viewMonth), [viewYear, viewMonth]);
-  const monthTitle = new Date(viewYear, viewMonth, 1).toLocaleDateString("en-US", {
-    month: "long",
-    year: "numeric",
-  });
+  const monthTitle = formatMonthYear(viewYear, viewMonth, locale);
+  const weekdays = React.useMemo(() => getWeekdayHeaders(locale), [locale]);
+
+  const formatButtonDate = (date: Date) =>
+    t("common.atTime", {
+      date: formatShortDate(date, locale),
+      time: formatTime24(date, locale),
+    });
 
   const shiftMonth = (delta: number) => {
     const next = new Date(viewYear, viewMonth + delta, 1);
@@ -129,11 +131,15 @@ export function DateTimeCalendarField({
         <Pressable onPress={openPicker} style={styles.trigger}>
           <CalendarDays size={16} color={C.fiesta} />
           <Text style={[styles.triggerText, !value && styles.triggerPlaceholder]}>
-            {value ? formatDateButtonLabel(value) : "Pick date & time from calendar"}
+            {value ? formatButtonDate(value) : t("create.chooseDateTime")}
           </Text>
         </Pressable>
         {optional && value && onClear && (
-          <Pressable onPress={onClear} style={styles.clearBtn} accessibilityLabel="Clear date">
+          <Pressable
+            onPress={onClear}
+            style={styles.clearBtn}
+            accessibilityLabel={t("create.clearEndTime")}
+          >
             <X size={16} color={C.graphite} />
           </Pressable>
         )}
@@ -163,8 +169,8 @@ export function DateTimeCalendarField({
 
               {/* Weekday header */}
               <View style={styles.weekRow}>
-                {WEEKDAYS.map((w) => (
-                  <Text key={w} style={styles.weekText}>
+                {weekdays.map((w, idx) => (
+                  <Text key={`${w}-${idx}`} style={styles.weekText}>
                     {w}
                   </Text>
                 ))}
@@ -213,7 +219,7 @@ export function DateTimeCalendarField({
                 <View style={styles.timeHeader}>
                   <View style={styles.timeTitleRow}>
                     <Clock size={15} color={C.fiesta} />
-                    <Text style={styles.timeLabel}>Time</Text>
+                    <Text style={styles.timeLabel}>{t("create.timeLabel")}</Text>
                   </View>
                   <View style={styles.timeStepper}>
                     <Pressable onPress={() => nudgeMinutes(-15)} style={styles.stepBtn}>
@@ -251,7 +257,7 @@ export function DateTimeCalendarField({
               </View>
 
               <Button
-                label={`Confirm ${formatDateButtonLabel(draft)}`}
+                label={`${t("common.done")} (${formatButtonDate(draft)})`}
                 onPress={() => {
                   onChange(draft);
                   setOpen(false);

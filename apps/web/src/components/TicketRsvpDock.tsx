@@ -15,9 +15,9 @@ import {
   buildGoogleCalendarUrl,
   buildOutlookCalendarUrl,
   type EventDetailDto,
-  type FriendCircleDto,
   type FriendshipDto,
 } from "@festita/shared";
+import { useTranslation } from "@festita/i18n";
 import { TicketCard, TicketDivider } from "./ui/card";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
@@ -52,39 +52,34 @@ export function TicketRsvpDock({
   onGuestEmailSaved,
   onEventUpdated,
 }: TicketRsvpDockProps) {
+  const { t } = useTranslation();
   const { user, toast } = useAuth();
   const navigate = useNavigate();
 
   const [plusOnes, setPlusOnes] = React.useState(event.myRsvp?.plusOnes ?? 0);
   const [submitting, setSubmitting] = React.useState(false);
 
-  // Guest RSVP dialog
   const [guestModalOpen, setGuestModalOpen] = React.useState(false);
   const [pendingStatus, setPendingStatus] = React.useState<"going" | "maybe" | "cant_go">("going");
   const [guestName, setGuestName] = React.useState("");
   const [guestEmailInput, setGuestEmailInput] = React.useState(guestEmail);
   const [guestNote, setGuestNote] = React.useState("");
 
-  // QR & Share dialog
   const [shareOpen, setShareOpen] = React.useState(false);
   const [qrDataUrl, setQrDataUrl] = React.useState<string>("");
 
-  // Invite friends & circles dialog
   const [inviteOpen, setInviteOpen] = React.useState(false);
   const [friends, setFriends] = React.useState<FriendshipDto[]>([]);
-  const [circles, setCircles] = React.useState<FriendCircleDto[]>([]);
   const [selectedFriends, setSelectedFriends] = React.useState<string[]>([]);
-  const [selectedCircles, setSelectedCircles] = React.useState<string[]>([]);
   const [inviteEmails, setInviteEmails] = React.useState("");
 
-  // Run it back (clone) dialog
   const [cloneOpen, setCloneOpen] = React.useState(false);
   const [cloneDate, setCloneDate] = React.useState(() => {
     const d = new Date(event.startsAt);
     d.setDate(d.getDate() + 7);
     return d.toISOString().slice(0, 16);
   });
-  const [cloneTitle, setCloneTitle] = React.useState(`${event.title} (round 2)`);
+  const [cloneTitle, setCloneTitle] = React.useState(`${event.title} (2)`);
 
   const shareUrl =
     typeof window !== "undefined" ? `${window.location.origin}/e/${event.slug}` : `/e/${event.slug}`;
@@ -100,11 +95,10 @@ export function TicketRsvpDock({
 
   React.useEffect(() => {
     if (!inviteOpen || !user) return;
-    const api = getApiClient();
-    void Promise.all([api.listFriends(), api.listCircles()])
-      .then(([f, c]) => {
+    void getApiClient()
+      .listFriends()
+      .then((f) => {
         setFriends(f.friends.filter((item) => item.status === "accepted"));
-        setCircles(c.circles);
       })
       .catch(() => {});
   }, [inviteOpen, user]);
@@ -134,16 +128,19 @@ export function TicketRsvpDock({
       onEventUpdated(res.event);
       setGuestModalOpen(false);
       if (res.rsvp.status === "waitlisted") {
-        toast(`Added to waitlist (#${res.rsvp.waitlistPosition ?? 1})`, "default");
+        toast(
+          t("attendance.toastWaitlist", { position: res.rsvp.waitlistPosition ?? 1 }),
+          "default",
+        );
       } else if (status === "going") {
-        toast("You're going!", "success");
+        toast(t("attendance.toastGoing"), "success");
       } else if (status === "maybe") {
-        toast("Marked as maybe", "default");
+        toast(t("attendance.toastMaybe"), "default");
       } else {
-        toast("Updated to can't make it", "default");
+        toast(t("attendance.toastCantGo"), "default");
       }
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Could not save your response.", "error");
+      toast(err instanceof Error ? err.message : t("attendance.errorSave"), "error");
     } finally {
       setSubmitting(false);
     }
@@ -152,9 +149,9 @@ export function TicketRsvpDock({
   const handleCopyLink = async () => {
     try {
       await navigator.clipboard.writeText(shareUrl);
-      toast("Invite link copied", "success");
+      toast(t("eventDetail.linkCopiedToast"), "success");
     } catch {
-      toast("Copy the link from the address bar", "default");
+      toast(t("eventDetail.copyFromBarToast"), "default");
     }
   };
 
@@ -166,19 +163,20 @@ export function TicketRsvpDock({
     try {
       const res = await getApiClient().sendInvites(event.slug, {
         userIds: selectedFriends,
-        circleIds: selectedCircles,
+        circleIds: [],
         emails,
       });
       toast(
-        res.sentCount > 0 ? `Invited ${res.sentCount} people` : "Everyone selected was already invited",
+        res.sentCount > 0
+          ? t("eventDetail.invitedCountToast", { count: res.sentCount })
+          : t("eventDetail.alreadyInvitedToast"),
         "success",
       );
       setInviteOpen(false);
       setSelectedFriends([]);
-      setSelectedCircles([]);
       setInviteEmails("");
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Couldn't send invites.", "error");
+      toast(err instanceof Error ? err.message : t("common.tryAgain"), "error");
     }
   };
 
@@ -191,16 +189,16 @@ export function TicketRsvpDock({
         title: cloneTitle.trim() || event.title,
         invitePreviousAttendees: true,
       });
-      toast("New plan created and crew invited", "success");
+      toast(t("eventDetail.clonedToast"), "success");
       setCloneOpen(false);
       await navigate({ to: "/e/$slug", params: { slug: res.event.slug } });
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Couldn't clone this plan.", "error");
+      toast(err instanceof Error ? err.message : t("common.tryAgain"), "error");
     }
   };
 
   const locationString = event.addressHidden
-    ? `${event.neighborhood} (Confirm you're going on Festita to unlock the exact address)`
+    ? `${event.neighborhood} (${t("eventDetail.addressHiddenShort")})`
     : [event.venueName, event.address].filter(Boolean).join(", ");
 
   const googleCalUrl = buildGoogleCalendarUrl({
@@ -232,6 +230,13 @@ export function TicketRsvpDock({
   const capacityPct =
     event.capacity !== null ? Math.min(100, Math.round((event.goingCount / event.capacity) * 100)) : null;
 
+  const pendingStatusLabel =
+    pendingStatus === "going"
+      ? t("attendance.going")
+      : pendingStatus === "maybe"
+        ? t("attendance.maybe")
+        : t("attendance.cantMakeIt");
+
   return (
     <div className="space-y-4">
       <TicketCard className="p-4 sm:p-5">
@@ -239,18 +244,22 @@ export function TicketRsvpDock({
           <div>
             <h2 className="font-display text-lg font-extrabold text-[var(--foreground)]">
               {myStatus === "going"
-                ? "You're on the list"
+                ? t("attendance.onTheList")
                 : myStatus === "waitlisted"
-                  ? `Waitlist spot #${event.myRsvp?.waitlistPosition ?? 1}`
-                  : "Are you coming?"}
+                  ? t("attendance.waitlistSpot", { position: event.myRsvp?.waitlistPosition ?? 1 })
+                  : t("attendance.areYouComing")}
             </h2>
             <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
-              {user ? `Responding as ${user.displayName}` : "No account needed to join"}
+              {user
+                ? t("attendance.respondingAs", { name: user.displayName })
+                : t("attendance.noAccountNeeded")}
             </p>
           </div>
-          {myStatus === "going" && <Badge variant="going">Going</Badge>}
-          {myStatus === "maybe" && <Badge variant="marigold">Maybe</Badge>}
-          {myStatus === "waitlisted" && <Badge variant="fiesta">Waitlisted</Badge>}
+          {myStatus === "going" && <Badge variant="going">{t("attendance.goingBadge")}</Badge>}
+          {myStatus === "maybe" && <Badge variant="marigold">{t("attendance.maybe")}</Badge>}
+          {myStatus === "waitlisted" && (
+            <Badge variant="fiesta">{t("attendance.waitlistedBadge")}</Badge>
+          )}
         </div>
 
         <div className="mt-4 flex items-center gap-1.5 sm:gap-2">
@@ -258,37 +267,39 @@ export function TicketRsvpDock({
             variant={myStatus === "going" ? "going" : "default"}
             disabled={submitting || event.status === "cancelled"}
             onClick={() => void submitRsvp("going")}
-            className="min-w-0 flex-[1.05] gap-1 whitespace-nowrap px-2 text-xs sm:px-3 sm:text-sm"
+            className="min-w-0 flex-1 gap-1 whitespace-nowrap px-2 text-xs sm:px-3 sm:text-sm"
           >
             {myStatus === "going" && <Check className="h-3.5 w-3.5 shrink-0" />}
-            I'm going
+            {t("attendance.going")}
           </Button>
           <Button
             variant={myStatus === "maybe" ? "ink" : "outline"}
             disabled={submitting || event.status === "cancelled"}
             onClick={() => void submitRsvp("maybe")}
-            className="min-w-0 flex-[0.8] whitespace-nowrap px-2 text-xs sm:px-3 sm:text-sm"
+            className="min-w-0 flex-1 whitespace-nowrap px-2 text-xs sm:px-3 sm:text-sm"
           >
-            Maybe
+            {t("attendance.maybe")}
           </Button>
           <Button
             variant={myStatus === "cant_go" ? "destructive" : "secondary"}
             disabled={submitting || event.status === "cancelled"}
             onClick={() => void submitRsvp("cant_go")}
-            className="min-w-0 flex-[1.2] whitespace-nowrap px-2 text-xs sm:px-3 sm:text-sm"
+            className="min-w-0 flex-1 whitespace-nowrap px-2 text-xs sm:px-3 sm:text-sm"
           >
-            Can't make it
+            {t("attendance.cantMakeIt")}
           </Button>
         </div>
 
         <div className="mt-3 flex items-center justify-between rounded-xl bg-[var(--secondary)] px-3.5 py-2.5">
-          <span className="text-xs font-semibold text-[var(--foreground)]">Bringing extra guests?</span>
+          <span className="text-xs font-semibold text-[var(--foreground)]">
+            {t("attendance.bringingExtra")}
+          </span>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setPlusOnes((n) => Math.max(0, n - 1))}
               className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--card)] text-xs font-bold text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer"
-              aria-label="Decrease guests"
+              aria-label={t("attendance.decreaseGuests")}
             >
               -
             </button>
@@ -297,20 +308,21 @@ export function TicketRsvpDock({
               type="button"
               onClick={() => setPlusOnes((n) => Math.min(5, n + 1))}
               className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--card)] text-xs font-bold text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer"
-              aria-label="Increase guests"
+              aria-label={t("attendance.increaseGuests")}
             >
               +
             </button>
-            {(myStatus === "going" || myStatus === "maybe") && plusOnes !== (event.myRsvp?.plusOnes ?? 0) && (
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => void submitRsvp(myStatus)}
-                className="ml-1 rounded-full bg-[var(--primary)] px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer"
-              >
-                Save
-              </button>
-            )}
+            {(myStatus === "going" || myStatus === "maybe") &&
+              plusOnes !== (event.myRsvp?.plusOnes ?? 0) && (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void submitRsvp(myStatus)}
+                  className="ml-1 rounded-full bg-[var(--primary)] px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer"
+                >
+                  {t("common.save")}
+                </button>
+              )}
           </div>
         </div>
 
@@ -318,12 +330,12 @@ export function TicketRsvpDock({
           <div className="mt-4">
             <div className="flex items-center justify-between text-xs font-semibold">
               <span className="tabular-nums text-[var(--foreground)]">
-                {event.goingCount} / {event.capacity} spots filled
+                {t("common.spotsFilled", { going: event.goingCount, capacity: event.capacity })}
               </span>
               <span className="text-[var(--muted-foreground)]">
                 {spotsLeft === 0
-                  ? `${event.waitlistCount} on waitlist`
-                  : `${spotsLeft} left`}
+                  ? t("common.waitlistCount", { count: event.waitlistCount })
+                  : t("common.spotsLeft", { count: spotsLeft ?? 0 })}
               </span>
             </div>
             <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--secondary)]">
@@ -342,23 +354,23 @@ export function TicketRsvpDock({
             <DropdownMenuTrigger asChild>
               <Button variant="outline" className="w-full justify-center">
                 <CalendarPlus className="h-4 w-4" />
-                Save to calendar
+                {t("eventDetail.saveToCalendar")}
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent className="w-60">
               <DropdownMenuItem asChild>
                 <a href={googleCalUrl} target="_blank" rel="noreferrer">
-                  Google Calendar
+                  {t("eventDetail.googleCalendar")}
                 </a>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
                 <a href={icsUrl} download={`${event.slug}.ics`}>
-                  Apple Calendar / Outlook (.ics)
+                  {t("eventDetail.appleOutlookIcs")}
                 </a>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
                 <a href={outlookCalUrl} target="_blank" rel="noreferrer">
-                  Outlook Web
+                  {t("eventDetail.outlookWeb")}
                 </a>
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -367,25 +379,25 @@ export function TicketRsvpDock({
           <div className="grid grid-cols-2 gap-2">
             <Button variant="secondary" onClick={() => void handleCopyLink()} className="w-full">
               <Copy className="h-4 w-4" />
-              Copy link
+              {t("eventDetail.copyLink")}
             </Button>
             <Button variant="secondary" onClick={() => setShareOpen(true)} className="w-full">
               <QrCode className="h-4 w-4" />
-              Share & QR
+              {t("eventDetail.shareAndQr")}
             </Button>
           </div>
 
           {user && (
             <Button variant="outline" onClick={() => setInviteOpen(true)} className="w-full">
               <UserPlus className="h-4 w-4" />
-              Invite friends or circle
+              {t("eventDetail.inviteFriends")}
             </Button>
           )}
 
           {event.canManage && (
             <Button variant="ghost" onClick={() => setCloneOpen(true)} className="w-full text-xs">
               <Repeat2 className="h-3.5 w-3.5" />
-              Run it back (duplicate plan)
+              {t("eventDetail.runItBack")}
             </Button>
           )}
         </div>
@@ -396,10 +408,10 @@ export function TicketRsvpDock({
         <div className="flex items-center justify-between">
           <h3 className="flex items-center gap-2 font-display text-base font-bold text-[var(--foreground)]">
             <Users className="h-4 w-4 text-[var(--going)]" />
-            Who's going
+            {t("eventDetail.whosGoing")}
           </h3>
           <span className="tabular-nums text-xs font-semibold text-[var(--muted-foreground)]">
-            {event.goingCount} going, {event.maybeCount} maybe
+            {t("common.goingAndMaybe", { going: event.goingCount, maybe: event.maybeCount })}
           </span>
         </div>
 
@@ -410,7 +422,7 @@ export function TicketRsvpDock({
             .map((attendee) => (
               <div
                 key={attendee.id}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--background)] pl-1 pr-2.5 py-1 text-xs font-medium text-[var(--foreground)]"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--background)] py-1 pl-1 pr-2.5 text-xs font-medium text-[var(--foreground)]"
               >
                 <UserAvatar
                   name={attendee.displayName}
@@ -429,14 +441,12 @@ export function TicketRsvpDock({
         </div>
       </div>
 
-      {/* Zero-Friction Guest RSVP Dialog */}
+      {/* Zero-Friction Guest Dialog */}
       <Dialog open={guestModalOpen} onOpenChange={setGuestModalOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Join as a guest</DialogTitle>
-            <DialogDescription>
-              No account needed. If you sign up later with this email, your plans sync automatically.
-            </DialogDescription>
+            <DialogTitle>{t("attendance.joinAsGuestTitle")}</DialogTitle>
+            <DialogDescription>{t("attendance.joinAsGuestDesc")}</DialogDescription>
           </DialogHeader>
           <form
             className="space-y-3"
@@ -451,39 +461,39 @@ export function TicketRsvpDock({
           >
             <div>
               <label className="mb-1 block text-xs font-semibold text-[var(--foreground)]">
-                Your name
+                {t("attendance.yourName")}
               </label>
               <Input
                 required
-                placeholder="e.g. Alex Silva"
+                placeholder={t("attendance.yourNamePlaceholder")}
                 value={guestName}
                 onChange={(e) => setGuestName(e.target.value)}
               />
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold text-[var(--foreground)]">
-                Email (for updates & address reveal)
+                {t("attendance.guestEmailLabel")}
               </label>
               <Input
                 required
                 type="email"
-                placeholder="alex@example.com"
+                placeholder={t("attendance.guestEmailPlaceholder")}
                 value={guestEmailInput}
                 onChange={(e) => setGuestEmailInput(e.target.value)}
               />
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold text-[var(--foreground)]">
-                Optional note to host
+                {t("attendance.optionalNoteLabel")}
               </label>
               <Input
-                placeholder="Bringing sparkling water!"
+                placeholder={t("attendance.optionalNotePlaceholder")}
                 value={guestNote}
                 onChange={(e) => setGuestNote(e.target.value)}
               />
             </div>
             <Button type="submit" disabled={submitting} className="w-full">
-              Confirm {pendingStatus === "going" ? "I'm going" : pendingStatus === "maybe" ? "Maybe" : "Can't make it"}
+              {t("attendance.confirmStatus", { status: pendingStatusLabel })}
             </Button>
           </form>
         </DialogContent>
@@ -493,83 +503,52 @@ export function TicketRsvpDock({
       <Dialog open={shareOpen} onOpenChange={setShareOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Share this Festita</DialogTitle>
-            <DialogDescription>
-              Drop the link in WhatsApp or let friends scan the code in person.
-            </DialogDescription>
+            <DialogTitle>{t("eventDetail.shareTitle")}</DialogTitle>
+            <DialogDescription>{t("eventDetail.shareDesc")}</DialogDescription>
           </DialogHeader>
           <div className="flex flex-col items-center gap-4">
             {qrDataUrl && (
               <div className="rounded-[var(--radius-poster)] border border-[var(--border)] bg-white p-3 shadow-xs">
-                <img src={qrDataUrl} alt="Event QR code" className="h-48 w-48" />
+                <img src={qrDataUrl} alt="QR code" className="h-48 w-48" />
               </div>
             )}
             <div className="flex w-full gap-2">
               <Input readOnly value={shareUrl} className="text-xs" />
               <Button type="button" onClick={() => void handleCopyLink()}>
                 <Copy className="h-4 w-4" />
-                Copy
+                {t("common.copy")}
               </Button>
             </div>
             <a
-              href={`https://wa.me/?text=${encodeURIComponent(`${event.title} — Join on Festita: ${shareUrl}`)}`}
+              href={`https://wa.me/?text=${encodeURIComponent(
+                t("eventDetail.whatsappMessage", { title: event.title, url: shareUrl }),
+              )}`}
               target="_blank"
               rel="noreferrer"
               className="w-full"
             >
               <Button type="button" variant="going" className="w-full">
                 <Share2 className="h-4 w-4" />
-                Send via WhatsApp
+                {t("eventDetail.sendViaWhatsapp")}
               </Button>
             </a>
           </div>
         </DialogContent>
       </Dialog>
 
-      {/* Invite Friends & Circles Modal */}
+      {/* Invite Friends Modal */}
       <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Invite friends & circles</DialogTitle>
-            <DialogDescription>
-              Pick a saved Friend Circle for one-tap invites, or add email addresses.
-            </DialogDescription>
+            <DialogTitle>{t("eventDetail.inviteTitle")}</DialogTitle>
+            <DialogDescription>{t("eventDetail.inviteDesc")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
-            {circles.length > 0 && (
-              <div>
-                <p className="mb-2 text-xs font-semibold text-[var(--muted-foreground)]">
-                  Friend circles
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {circles.map((c) => {
-                    const active = selectedCircles.includes(c.id);
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() =>
-                          setSelectedCircles((prev) =>
-                            active ? prev.filter((id) => id !== c.id) : [...prev, c.id],
-                          )
-                        }
-                        className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                          active
-                            ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-foreground)]"
-                            : "border-[var(--border)] bg-[var(--secondary)] text-[var(--foreground)] hover:bg-[var(--border)]/50"
-                        }`}
-                      >
-                        {c.name} ({c.members.length})
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
             {friends.length > 0 && (
               <div>
-                <p className="mb-2 text-xs font-semibold text-[var(--muted-foreground)]">Friends</p>
+                <p className="mb-2 text-xs font-semibold text-[var(--muted-foreground)]">
+                  {t("common.friends")}
+                </p>
                 <div className="flex max-h-36 flex-wrap gap-2 overflow-y-auto">
                   {friends.map((f) => {
                     const active = selectedFriends.includes(f.friend.id);
@@ -584,7 +563,7 @@ export function TicketRsvpDock({
                               : [...prev, f.friend.id],
                           )
                         }
-                        className={`inline-flex items-center gap-1.5 rounded-full border pl-1 pr-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                        className={`inline-flex items-center gap-1.5 rounded-full border py-1 pl-1 pr-3 text-xs font-semibold transition-colors cursor-pointer ${
                           active
                             ? "border-[var(--going)] bg-[var(--going)] text-[var(--going-foreground)]"
                             : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)]"
@@ -605,17 +584,17 @@ export function TicketRsvpDock({
 
             <div>
               <label className="mb-1 block text-xs font-semibold text-[var(--foreground)]">
-                Invite by email (comma-separated)
+                {t("eventDetail.inviteByEmailLabel")}
               </label>
               <Input
-                placeholder="friend@example.com, buddy@example.com"
+                placeholder={t("eventDetail.inviteByEmailPlaceholder")}
                 value={inviteEmails}
                 onChange={(e) => setInviteEmails(e.target.value)}
               />
             </div>
 
             <Button type="button" onClick={() => void handleSendInvites()} className="w-full">
-              Send invites
+              {t("eventDetail.sendInvitesBtn")}
             </Button>
           </div>
         </DialogContent>
@@ -625,18 +604,20 @@ export function TicketRsvpDock({
       <Dialog open={cloneOpen} onOpenChange={setCloneOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Run it back</DialogTitle>
-            <DialogDescription>
-              Duplicate this event for a new date and automatically invite everyone who went last time.
-            </DialogDescription>
+            <DialogTitle>{t("eventDetail.cloneTitle")}</DialogTitle>
+            <DialogDescription>{t("eventDetail.cloneDesc")}</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleClone} className="space-y-3">
             <div>
-              <label className="mb-1 block text-xs font-semibold">New title</label>
+              <label className="mb-1 block text-xs font-semibold">
+                {t("eventDetail.cloneNewTitle")}
+              </label>
               <Input value={cloneTitle} onChange={(e) => setCloneTitle(e.target.value)} required />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold">New start date & time</label>
+              <label className="mb-1 block text-xs font-semibold">
+                {t("eventDetail.cloneNewDate")}
+              </label>
               <Input
                 type="datetime-local"
                 value={cloneDate}
@@ -645,7 +626,7 @@ export function TicketRsvpDock({
               />
             </div>
             <Button type="submit" className="w-full">
-              Create next edition
+              {t("eventDetail.cloneSubmit")}
             </Button>
           </form>
         </DialogContent>

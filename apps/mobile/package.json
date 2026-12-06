@@ -16,6 +16,7 @@
     "@better-auth/expo": "^1.7.29",
     "@festita/api-client": "workspace:*",
     "@festita/design-tokens": "workspace:*",
+    "@festita/i18n": "workspace:*",
     "@festita/shared": "workspace:*",
     "@maplibre/maplibre-react-native": "^11.5.2",
     "@tanstack/react-query": "^5.108.5",

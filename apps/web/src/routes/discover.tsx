@@ -4,12 +4,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, List, Map as MapIcon, Plus, Search, UserPlus, X } from "lucide-react";
 import {
   EVENT_CATEGORIES,
-  EVENT_CATEGORY_LABELS,
   type EventCardDto,
   type EventCategory,
   type TimeFilter,
   type UserSummary,
 } from "@festita/shared";
+import { formatShortDate, formatTime24, useFestitaLocale, useTranslation } from "@festita/i18n";
 import { getApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { EventCard } from "@/components/EventCard";
@@ -20,22 +20,9 @@ import type { MapBoundsPayload } from "@/components/ui/map";
 import { Button } from "@/components/ui/button";
 import { Card, TicketCard } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { cn, formatEventDateShort, formatEventTime, isHappeningTonight } from "@/lib/utils";
+import { cn, isHappeningTonight } from "@/lib/utils";
 
-const TIME_CHIPS: { value: TimeFilter; label: string }[] = [
-  { value: "all", label: "All upcoming" },
-  { value: "tonight", label: "Tonight" },
-  { value: "weekend", label: "This weekend" },
-  { value: "week", label: "This week" },
-];
-
-function formatFriendNames(friends: UserSummary[]): string {
-  const names = friends.map((f) => f.displayName.split(" ")[0] ?? f.displayName);
-  if (names.length === 0) return "";
-  if (names.length === 1) return `${names[0]} is going`;
-  if (names.length === 2) return `${names[0]} and ${names[1]} are going`;
-  return `${names[0]}, ${names[1]} and ${names.length - 2} more are going`;
-}
+const TIME_FILTER_KEYS: TimeFilter[] = ["all", "tonight", "weekend", "week"];
 
 export const Route = createFileRoute("/discover")({
   loader: async () => {
@@ -51,6 +38,8 @@ export const Route = createFileRoute("/discover")({
 
 function DiscoverPage() {
   const { initialEvents } = Route.useLoaderData();
+  const { t } = useTranslation();
+  const { locale } = useFestitaLocale();
   const { user, toast } = useAuth();
   const queryClient = useQueryClient();
 
@@ -71,8 +60,8 @@ function DiscoverPage() {
   const [friendResults, setFriendResults] = React.useState<UserSummary[]>([]);
 
   React.useEffect(() => {
-    const t = setTimeout(() => setDebouncedQuery(searchText.trim()), 250);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setDebouncedQuery(searchText.trim()), 250);
+    return () => clearTimeout(timer);
   }, [searchText]);
 
   const hasCustomFilters =
@@ -120,10 +109,32 @@ function DiscoverPage() {
   const cityLabel = user?.homeCity || "São Paulo";
   const stageSummary =
     view === "nearby"
-      ? `${cityLabel}, ${events.length} upcoming${tonightCount > 0 ? `, ${tonightCount} tonight` : ""}`
+      ? tonightCount > 0
+        ? t("discover.summaryNearbyTonight", {
+            city: cityLabel,
+            total: events.length,
+            tonight: tonightCount,
+          })
+        : t("discover.summaryNearby", { city: cityLabel, total: events.length })
       : user
-        ? `${acceptedFriends.length} ${acceptedFriends.length === 1 ? "friend" : "friends"}, ${friendActivityEvents.length} active ${friendActivityEvents.length === 1 ? "plan" : "plans"}`
-        : "Sign in to follow what friends are attending";
+        ? t("discover.summaryFriends", {
+            friends: acceptedFriends.length,
+            plans: friendActivityEvents.length,
+          })
+        : t("discover.summaryFriendsSignedOut");
+
+  const formatFriendNames = (friends: UserSummary[]) => {
+    const names = friends.map((f) => f.displayName.split(" ")[0] ?? f.displayName);
+    if (names.length === 0) return "";
+    if (names.length === 1) return t("discover.friendGoingOne", { first: names[0] });
+    if (names.length === 2)
+      return t("discover.friendGoingTwo", { first: names[0], second: names[1] });
+    return t("discover.friendGoingMany", {
+      first: names[0],
+      second: names[1],
+      rest: names.length - 2,
+    });
+  };
 
   const clearFilters = () => {
     setSearchText("");
@@ -141,42 +152,44 @@ function DiscoverPage() {
       const res = await getApiClient().searchUsers(friendSearchQ.trim());
       setFriendResults(res.users);
     } catch {
-      toast("Could not search people", "error");
+      toast(t("discover.searchError"), "error");
     }
   };
 
   const addFriend = async (targetUserId: string) => {
     try {
       await getApiClient().sendFriendRequest({ targetUserId });
-      toast("Friend request sent", "success");
+      toast(t("discover.requestSentTitle"), "success");
       await queryClient.invalidateQueries({ queryKey: ["friends"] });
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Could not send request", "error");
+      toast(err instanceof Error ? err.message : t("discover.requestError"), "error");
     }
   };
 
   const respondFriend = async (id: string, action: "accept" | "decline") => {
     try {
       await getApiClient().respondFriendRequest(id, action);
-      toast(action === "accept" ? "Friend added" : "Request declined", "success");
+      toast(
+        action === "accept" ? t("discover.requestAccepted") : t("discover.requestDeclined"),
+        "success",
+      );
       await queryClient.invalidateQueries({ queryKey: ["friends"] });
       await queryClient.invalidateQueries({ queryKey: ["events"] });
     } catch {
-      toast("Could not update request", "error");
+      toast(t("discover.updateRequestError"), "error");
     }
   };
 
   return (
     <div className="bg-[var(--stage)] pb-4">
-      {/* Unified Pine-Teal Stage Header */}
       <section className="festita-stage">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-4 py-6 sm:px-6">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6 sm:py-6">
           <div>
             <h1 className="font-display text-3xl font-extrabold text-[var(--stage-foreground)]">
-              Discover
+              {t("discover.title")}
             </h1>
             <p className="mt-1 text-sm font-medium text-[var(--stage-muted)]">
-              {isFetching ? "Updating events..." : stageSummary}
+              {isFetching ? t("discover.updating") : stageSummary}
             </p>
           </div>
 
@@ -192,7 +205,7 @@ function DiscoverPage() {
                     : "text-[var(--stage-muted)] hover:text-white",
                 )}
               >
-                Nearby
+                {t("discover.nearby")}
               </button>
               <button
                 type="button"
@@ -204,7 +217,7 @@ function DiscoverPage() {
                     : "text-[var(--stage-muted)] hover:text-white",
                 )}
               >
-                Friends
+                {t("discover.friends")}
                 {incomingRequests.length > 0 && (
                   <span className="h-2 w-2 rounded-full bg-[#FFB800]" />
                 )}
@@ -214,19 +227,17 @@ function DiscoverPage() {
         </div>
       </section>
 
-      {/* Floating Porcelain Linen Canvas Sheet */}
       <div className="mx-auto max-w-[1440px] px-0 sm:px-3 lg:px-4">
-        <div className="festita-sheet px-4 py-6 shadow-[0_24px_60px_rgba(0,0,0,0.22)] sm:px-6">
+        <div className="festita-sheet px-4 py-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] sm:px-6 sm:py-6">
           {view === "nearby" ? (
             <>
-              {/* Search + Filter Ribbon */}
               <div className="flex flex-col gap-3 border-b border-[var(--border)] pb-4">
                 <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
                   <div className="flex items-center gap-2 md:w-full md:max-w-sm">
                     <div className="relative min-w-0 flex-1">
                       <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted-foreground)]" />
                       <Input
-                        placeholder="Search neighborhood, music, dinner..."
+                        placeholder={t("discover.searchPlaceholder")}
                         value={searchText}
                         onChange={(e) => setSearchText(e.target.value)}
                         className="rounded-full pl-10 pr-9"
@@ -234,7 +245,7 @@ function DiscoverPage() {
                       {searchText && (
                         <button
                           type="button"
-                          aria-label="Clear search"
+                          aria-label={t("common.reset")}
                           onClick={() => setSearchText("")}
                           className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
                         >
@@ -255,7 +266,7 @@ function DiscoverPage() {
                         )}
                       >
                         <List className="h-3.5 w-3.5" />
-                        List
+                        {t("discover.list")}
                       </button>
                       <button
                         type="button"
@@ -268,19 +279,19 @@ function DiscoverPage() {
                         )}
                       >
                         <MapIcon className="h-3.5 w-3.5" />
-                        Map
+                        {t("discover.map")}
                       </button>
                     </div>
                   </div>
 
                   <div className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5">
-                    {TIME_CHIPS.map((chip) => {
-                      const active = timeFilter === chip.value;
+                    {TIME_FILTER_KEYS.map((tf) => {
+                      const active = timeFilter === tf;
                       return (
                         <button
-                          key={chip.value}
+                          key={tf}
                           type="button"
-                          onClick={() => setTimeFilter(chip.value)}
+                          onClick={() => setTimeFilter(tf)}
                           className={cn(
                             "shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer",
                             active
@@ -288,26 +299,25 @@ function DiscoverPage() {
                               : "border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)]",
                           )}
                         >
-                          {chip.label}
+                          {t(`timeFilters.${tf}`)}
                         </button>
                       );
                     })}
                   </div>
                 </div>
 
-                {/* Category Pills */}
                 <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
                   <button
                     type="button"
                     onClick={() => setCategory(undefined)}
                     className={cn(
-                      "shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
+                      "shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
                       !category
                         ? "bg-[var(--stage)] text-[var(--stage-foreground)]"
                         : "bg-[var(--secondary)] text-[var(--foreground)] hover:bg-[var(--border)]/70",
                     )}
                   >
-                    Everything
+                    {t("categories.all")}
                   </button>
                   {EVENT_CATEGORIES.map((cat) => {
                     const active = category === cat;
@@ -317,13 +327,13 @@ function DiscoverPage() {
                         type="button"
                         onClick={() => setCategory(active ? undefined : cat)}
                         className={cn(
-                          "shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
+                          "shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
                           active
                             ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
                             : "bg-[var(--secondary)] text-[var(--foreground)] hover:bg-[var(--border)]/70",
                         )}
                       >
-                        {EVENT_CATEGORY_LABELS[cat]}
+                        {t(`categories.${cat}`)}
                       </button>
                     );
                   })}
@@ -331,16 +341,15 @@ function DiscoverPage() {
                     <button
                       type="button"
                       onClick={clearFilters}
-                      className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold text-[var(--primary)] hover:bg-[var(--fiesta-tint)] cursor-pointer"
+                      className="ml-auto inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold text-[var(--primary)] hover:bg-[var(--fiesta-tint)] cursor-pointer"
                     >
                       <X className="h-3.5 w-3.5" />
-                      Reset
+                      {t("common.reset")}
                     </button>
                   )}
                 </div>
               </div>
 
-              {/* Asymmetric Split Stage: Event Feed + Sticky Map */}
               <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
                 <section
                   className={cn(
@@ -350,7 +359,7 @@ function DiscoverPage() {
                 >
                   <div className="flex items-center justify-between">
                     <h2 className="font-display text-xl font-bold text-[var(--foreground)]">
-                      {hasCustomFilters ? "Matching events" : "Upcoming events"}
+                      {hasCustomFilters ? t("discover.matchingEvents") : t("discover.upcomingEvents")}
                     </h2>
                     {bounds && (
                       <button
@@ -358,7 +367,7 @@ function DiscoverPage() {
                         onClick={() => setBounds(null)}
                         className="text-xs font-semibold text-[var(--primary)] hover:underline cursor-pointer"
                       >
-                        Show full city
+                        {t("discover.showFullCity")}
                       </button>
                     )}
                   </div>
@@ -366,21 +375,21 @@ function DiscoverPage() {
                   {events.length === 0 ? (
                     <div className="rounded-[var(--radius-ticket)] border border-dashed border-[var(--border-strong)] bg-[var(--card)] p-10 text-center">
                       <h3 className="font-display text-xl font-bold text-[var(--foreground)]">
-                        No events match right now
+                        {t("discover.emptyTitle")}
                       </h3>
                       <p className="mx-auto mt-1.5 max-w-md text-sm text-[var(--muted-foreground)]">
-                        Clear your filters, pan the map to another neighborhood, or create a new event.
+                        {t("discover.emptySub")}
                       </p>
                       <div className="mt-5 flex flex-wrap justify-center gap-2">
                         {hasCustomFilters && (
                           <Button variant="outline" onClick={clearFilters}>
-                            Clear filters
+                            {t("common.clearFilters")}
                           </Button>
                         )}
                         <Button asChild>
                           <Link to="/create">
                             <Plus className="h-4 w-4" />
-                            Create event
+                            {t("common.createEvent")}
                           </Link>
                         </Button>
                       </div>
@@ -425,29 +434,30 @@ function DiscoverPage() {
             <div className="mx-auto max-w-md py-12 text-center">
               <TicketCard className="p-8">
                 <h2 className="font-display text-2xl font-extrabold">
-                  Follow what your friends are attending
+                  {t("discover.friendsSignInTitle")}
                 </h2>
                 <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-                  Sign in to see friend activity, accept requests, and join plans your crew is already on.
+                  {t("discover.friendsSignInSub")}
                 </p>
                 <Button asChild className="mt-6 w-full">
-                  <Link to="/auth">Sign in</Link>
+                  <Link to="/auth">{t("common.signIn")}</Link>
                 </Button>
               </TicketCard>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-              {/* Friend Activity Feed */}
               <div className="space-y-4 lg:col-span-7">
                 <h2 className="font-display text-xl font-bold text-[var(--foreground)]">
-                  Friend activity
+                  {t("discover.friendActivity")}
                 </h2>
 
                 {friendActivityEvents.length === 0 ? (
                   <Card className="p-8 text-center">
-                    <p className="font-display text-base font-bold">No friend activity yet</p>
+                    <p className="font-display text-base font-bold">
+                      {t("discover.noFriendActivityTitle")}
+                    </p>
                     <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-                      When your friends mark Going on an event, their plans show up here.
+                      {t("discover.noFriendActivitySub")}
                     </p>
                   </Card>
                 ) : (
@@ -476,7 +486,10 @@ function DiscoverPage() {
                           </div>
                           <div className="min-w-0 flex-1">
                             <p className="tabular-nums text-xs font-bold text-[var(--primary)]">
-                              {formatEventDateShort(evt.startsAt)} at {formatEventTime(evt.startsAt)}
+                              {t("common.atTime", {
+                                date: formatShortDate(evt.startsAt, locale),
+                                time: formatTime24(evt.startsAt, locale),
+                              })}
                             </p>
                             <p className="truncate font-display text-base font-bold text-[var(--foreground)] group-hover:text-[var(--primary)]">
                               {evt.title}
@@ -492,11 +505,12 @@ function DiscoverPage() {
                 )}
               </div>
 
-              {/* Friends & Search Sidebar */}
               <div className="space-y-4 lg:col-span-5">
                 {incomingRequests.length > 0 && (
                   <Card className="p-4">
-                    <h3 className="font-display text-base font-bold">Friend requests</h3>
+                    <h3 className="font-display text-base font-bold">
+                      {t("discover.friendRequests")}
+                    </h3>
                     <div className="mt-3 space-y-2">
                       {incomingRequests.map((req) => (
                         <div
@@ -542,7 +556,7 @@ function DiscoverPage() {
 
                 <Card className="p-4">
                   <h3 className="font-display text-base font-bold">
-                    Your friends ({acceptedFriends.length})
+                    {t("discover.yourFriends", { count: acceptedFriends.length })}
                   </h3>
                   <div className="mt-3 grid grid-cols-2 gap-2">
                     {acceptedFriends.map((item) => (
@@ -567,16 +581,16 @@ function DiscoverPage() {
                 </Card>
 
                 <Card className="p-4">
-                  <h3 className="font-display text-base font-bold">Find people</h3>
+                  <h3 className="font-display text-base font-bold">{t("discover.findPeople")}</h3>
                   <form onSubmit={runFriendSearch} className="mt-2.5 flex gap-2">
                     <Input
-                      placeholder="Search by name or @handle"
+                      placeholder={t("discover.findPeoplePlaceholder")}
                       value={friendSearchQ}
                       onChange={(e) => setFriendSearchQ(e.target.value)}
                       className="rounded-full"
                     />
                     <Button type="submit" variant="outline" size="sm">
-                      Search
+                      {t("common.search")}
                     </Button>
                   </form>
 
@@ -598,7 +612,7 @@ function DiscoverPage() {
                           </div>
                           <Button size="sm" variant="outline" onClick={() => void addFriend(p.id)}>
                             <UserPlus className="h-3.5 w-3.5" />
-                            Add
+                            {t("common.add")}
                           </Button>
                         </div>
                       ))}
@@ -608,7 +622,7 @@ function DiscoverPage() {
                   {suggestions.length > 0 && (
                     <div className="mt-4 space-y-2 border-t border-[var(--border)] pt-3">
                       <p className="text-xs font-bold text-[var(--muted-foreground)]">
-                        People on Festita
+                        {t("discover.peopleOnFestita")}
                       </p>
                       {suggestions.map((s) => (
                         <div
@@ -626,7 +640,7 @@ function DiscoverPage() {
                           </div>
                           <Button size="sm" variant="outline" onClick={() => void addFriend(s.id)}>
                             <UserPlus className="h-3.5 w-3.5" />
-                            Add
+                            {t("common.add")}
                           </Button>
                         </div>
                       ))}

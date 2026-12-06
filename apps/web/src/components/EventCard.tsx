@@ -1,16 +1,17 @@
 import { Link } from "@tanstack/react-router";
 import { Calendar, Lock, MapPin, Sparkles } from "lucide-react";
 import type { EventCardDto } from "@festita/shared";
-import { EVENT_CATEGORY_LABELS } from "@festita/shared";
+import {
+  formatDateSealParts,
+  formatShortDate,
+  formatTime24,
+  useFestitaLocale,
+  useTranslation,
+} from "@festita/i18n";
 import { EventPosterArt } from "./EventPosterArt";
 import { AvatarStack } from "./UserAvatar";
 import { Badge } from "./ui/badge";
-import {
-  cn,
-  formatEventDateShort,
-  formatEventTime,
-  isHappeningTonight,
-} from "@/lib/utils";
+import { cn, isHappeningTonight } from "@/lib/utils";
 
 export interface EventCardProps {
   event: EventCardDto;
@@ -20,14 +21,6 @@ export interface EventCardProps {
   onHover?: (id: string | null) => void;
 }
 
-function getDateBadgeParts(iso: string): { weekday: string; day: string } {
-  const d = new Date(iso);
-  return {
-    weekday: d.toLocaleDateString("en-US", { weekday: "short" }),
-    day: String(d.getDate()),
-  };
-}
-
 export function EventCard({
   event,
   featured = false,
@@ -35,10 +28,17 @@ export function EventCard({
   isHighlighted = false,
   onHover,
 }: EventCardProps) {
+  const { t } = useTranslation();
+  const { locale } = useFestitaLocale();
   const tonight = isHappeningTonight(event.startsAt);
   const spotsLeft =
     event.capacity !== null ? Math.max(0, event.capacity - event.goingCount) : null;
-  const dateParts = getDateBadgeParts(event.startsAt);
+  const dateParts = formatDateSealParts(event.startsAt, locale);
+  const dateTimeLabel = t("common.atTime", {
+    date: formatShortDate(event.startsAt, locale),
+    time: formatTime24(event.startsAt, locale),
+  });
+  const categoryLabel = t(`categories.${event.category}`);
 
   if (featured) {
     return (
@@ -67,21 +67,21 @@ export function EventCard({
           <div className="relative z-10 flex flex-wrap items-center gap-2 p-3.5">
             <span className="inline-flex h-11 w-11 flex-col items-center justify-center rounded-full bg-[var(--accent)] text-[#0B1F1E] shadow-md">
               <span className="text-[9px] font-bold leading-none">{dateParts.weekday}</span>
-              <span className="tabular-nums text-sm font-extrabold leading-tight">{dateParts.day}</span>
+              <span className="tabular-nums text-sm font-extrabold leading-tight">
+                {dateParts.day}
+              </span>
             </span>
             {tonight && (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#12B886] px-2.5 py-1 text-xs font-bold text-white shadow-xs">
                 <span className="h-1.5 w-1.5 rounded-full bg-white" />
-                Live tonight
+                {t("discover.liveTonight")}
               </span>
             )}
           </div>
 
           {/* Bottom Poster Copy */}
           <div className="relative z-10 p-4 pt-6 text-white">
-            <p className="tabular-nums text-xs font-semibold text-[#FFE082]">
-              {formatEventDateShort(event.startsAt)} at {formatEventTime(event.startsAt)}
-            </p>
+            <p className="tabular-nums text-xs font-semibold text-[#FFE082]">{dateTimeLabel}</p>
             <h2 className="mt-0.5 line-clamp-2 font-display text-xl font-extrabold leading-tight text-white sm:text-2xl">
               {event.title}
             </h2>
@@ -98,7 +98,7 @@ export function EventCard({
               {event.isApproximateLocation && (
                 <span className="inline-flex items-center gap-1 text-white/80">
                   <Lock className="h-3 w-3" />
-                  Address unlocks when you join
+                  {t("discover.addressUnlocksShort")}
                 </span>
               )}
             </div>
@@ -125,10 +125,10 @@ export function EventCard({
           <div className="flex flex-row items-center gap-3 sm:w-full sm:flex-col sm:gap-0 sm:text-center">
             <span className="hidden items-center gap-1 rounded-full bg-[#0B1F1E] px-2.5 py-1 text-[11px] font-bold text-[#F8F6F1] sm:inline-flex">
               <Sparkles className="h-3 w-3 text-[#FFB800]" />
-              Featured
+              {t("discover.featured")}
             </span>
             <p className="hidden text-xs font-semibold text-[#556461] sm:mt-2 sm:block">
-              {EVENT_CATEGORY_LABELS[event.category]}
+              {categoryLabel}
             </p>
             {event.goingPreview.length > 0 && (
               <div className="sm:mt-2">
@@ -143,11 +143,13 @@ export function EventCard({
             )}
             <div className="sm:mt-1.5">
               <p className="tabular-nums text-sm font-bold text-[#0B1F1E]">
-                {event.goingCount} going
+                {t("common.goingCount", { count: event.goingCount })}
               </p>
               {spotsLeft !== null && (
                 <p className="tabular-nums text-[11px] font-medium text-[#556461]">
-                  {spotsLeft === 0 ? "Waitlist open" : `${spotsLeft} spots left`}
+                  {spotsLeft === 0
+                    ? t("common.waitlistOpen")
+                    : t("common.spotsLeft", { count: spotsLeft })}
                 </p>
               )}
             </div>
@@ -161,7 +163,7 @@ export function EventCard({
                 : "bg-[#F22E5B] text-white group-hover:bg-[#D9214D]",
             )}
           >
-            {event.myRsvpStatus === "going" ? "Going" : "Join"}
+            {event.myRsvpStatus === "going" ? t("attendance.going") : t("attendance.join")}
           </span>
         </div>
       </Link>
@@ -191,14 +193,12 @@ export function EventCard({
           <span className="text-[9px] font-bold leading-none text-[#556461]">
             {dateParts.weekday}
           </span>
-          <span className="tabular-nums text-xs font-extrabold leading-tight">
-            {dateParts.day}
-          </span>
+          <span className="tabular-nums text-xs font-extrabold leading-tight">{dateParts.day}</span>
         </div>
         {tonight && (
           <span className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-[#12B886] px-2.5 py-0.5 text-[11px] font-bold text-white shadow-xs">
             <span className="h-1.5 w-1.5 rounded-full bg-white" />
-            Tonight
+            {t("discover.tonight")}
           </span>
         )}
       </div>
@@ -208,10 +208,10 @@ export function EventCard({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="tabular-nums inline-flex items-center gap-1.5 text-xs font-bold text-[var(--primary)]">
               <Calendar className="h-3.5 w-3.5" />
-              {formatEventDateShort(event.startsAt)} at {formatEventTime(event.startsAt)}
+              {dateTimeLabel}
             </span>
             <Badge variant="default" className="text-[11px]">
-              {EVENT_CATEGORY_LABELS[event.category]}
+              {categoryLabel}
             </Badge>
           </div>
 
@@ -242,16 +242,16 @@ export function EventCard({
               size="sm"
             />
             <span className="tabular-nums text-xs font-semibold text-[var(--foreground)]">
-              {event.goingCount} going
+              {t("common.goingCount", { count: event.goingCount })}
             </span>
             {event.friendsGoing.length > 0 && (
               <span className="inline-flex items-center rounded-full bg-[var(--marigold-tint)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--marigold-ink)]">
-                {event.friendsGoing.length} {event.friendsGoing.length === 1 ? "friend" : "friends"}
+                {t("common.friendCount", { count: event.friendsGoing.length })}
               </span>
             )}
             {event.myRsvpStatus === "going" && (
               <span className="rounded-full bg-[var(--going-tint)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--going)]">
-                Going
+                {t("attendance.goingBadge")}
               </span>
             )}
           </div>
@@ -259,7 +259,7 @@ export function EventCard({
           <div className="flex items-center gap-2">
             {event.distanceKm !== null && (
               <span className="tabular-nums text-xs text-[var(--muted-foreground)]">
-                {event.distanceKm.toFixed(1)} km
+                {t("common.distanceKm", { km: event.distanceKm.toFixed(1) })}
               </span>
             )}
             <span
@@ -270,7 +270,7 @@ export function EventCard({
                   : "border-[var(--border)] bg-[var(--secondary)] text-[var(--foreground)] group-hover:border-[var(--primary)] group-hover:bg-[var(--primary)] group-hover:text-white",
               )}
             >
-              {event.myRsvpStatus === "going" ? "Going" : "Join"}
+              {event.myRsvpStatus === "going" ? t("attendance.going") : t("attendance.join")}
             </span>
           </div>
         </div>

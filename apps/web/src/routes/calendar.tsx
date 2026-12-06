@@ -11,13 +11,22 @@ import {
   Plus,
 } from "lucide-react";
 import type { EventCardDto } from "@festita/shared";
+import {
+  formatDayHeading,
+  formatMonthYear,
+  formatShortDate,
+  formatTime24,
+  getWeekdayHeaders,
+  useFestitaLocale,
+  useTranslation,
+} from "@festita/i18n";
 import { getApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { AvatarStack } from "@/components/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { cn, formatEventDateShort, formatEventTime } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 type CalendarKind = "going" | "promoted" | "nearby";
 type CalendarFilter = "all" | CalendarKind;
@@ -27,45 +36,11 @@ interface CalendarEntry {
   kind: CalendarKind;
 }
 
-const KIND_META: Record<
-  CalendarKind,
-  { label: string; color: string; tint: string; ink: string }
-> = {
-  going: {
-    label: "Going",
-    color: "#12B886",
-    tint: "#E6F8F2",
-    ink: "#0A7C59",
-  },
-  promoted: {
-    label: "Promoted",
-    color: "#FFB800",
-    tint: "#FFF5D6",
-    ink: "#8A6200",
-  },
-  nearby: {
-    label: "Nearby",
-    color: "#0EA5E9",
-    tint: "#E0F2FE",
-    ink: "#0369A1",
-  },
+const KIND_STYLE: Record<CalendarKind, { color: string; tint: string; ink: string }> = {
+  going: { color: "#12B886", tint: "#E6F8F2", ink: "#0A7C59" },
+  promoted: { color: "#FFB800", tint: "#FFF5D6", ink: "#8A6200" },
+  nearby: { color: "#0EA5E9", tint: "#E0F2FE", ink: "#0369A1" },
 };
-
-const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
-const MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
 
 function dayKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -73,16 +48,6 @@ function dayKey(d: Date): string {
 
 function isoToDayKey(iso: string): string {
   return dayKey(new Date(iso));
-}
-
-function formatDayHeading(key: string): string {
-  const [y, m, d] = key.split("-").map(Number);
-  const date = new Date(y!, (m ?? 1) - 1, d ?? 1);
-  return date.toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "short",
-    day: "numeric",
-  });
 }
 
 function isPromotedCandidate(evt: EventCardDto): boolean {
@@ -103,10 +68,13 @@ export const Route = createFileRoute("/calendar")({
 
 function CalendarPage() {
   const { initialEvents } = Route.useLoaderData();
+  const { t } = useTranslation();
+  const { locale } = useFestitaLocale();
   const { user, toast } = useAuth();
 
   const today = React.useMemo(() => new Date(), []);
   const todayKey = React.useMemo(() => dayKey(today), [today]);
+  const weekdays = getWeekdayHeaders(locale);
 
   const [viewYear, setViewYear] = React.useState(today.getFullYear());
   const [viewMonth, setViewMonth] = React.useState(today.getMonth());
@@ -207,23 +175,33 @@ function CalendarPage() {
   const copyFeed = async (url: string) => {
     try {
       await navigator.clipboard.writeText(url);
-      toast("Calendar feed URL copied", "success");
+      toast(t("calendar.feedCopied"), "success");
     } catch {
-      toast("Copy the URL from the box", "default");
+      toast(t("calendar.copyFromBox"), "default");
     }
   };
 
+  const kindLabel = (kind: CalendarKind) =>
+    kind === "going"
+      ? t("calendar.kindGoing")
+      : kind === "promoted"
+        ? t("calendar.kindPromoted")
+        : t("calendar.kindNearby");
+
   return (
     <div className="bg-[var(--stage)] pb-4">
-      {/* Pine-Teal Stage Header */}
       <section className="festita-stage">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-end justify-between gap-4 px-4 py-6 sm:px-6">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-end justify-between gap-4 px-4 py-5 sm:px-6 sm:py-6">
           <div>
             <h1 className="font-display text-3xl font-extrabold text-[var(--stage-foreground)]">
-              Calendar
+              {t("calendar.title")}
             </h1>
             <p className="mt-1 text-sm font-medium text-[var(--stage-muted)]">
-              {counts.going} going, {counts.promoted} promoted, {counts.nearby} nearby
+              {t("calendar.summary", {
+                going: counts.going,
+                promoted: counts.promoted,
+                nearby: counts.nearby,
+              })}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
@@ -236,35 +214,41 @@ function CalendarPage() {
               >
                 <a href={scheduleQuery.data.webcalUrl}>
                   <CalendarPlus className="h-4 w-4 text-[#FFB800]" />
-                  Sync to device calendar
+                  {t("calendar.syncToDevice")}
                 </a>
               </Button>
             )}
             <Button asChild size="sm">
               <Link to="/create">
                 <Plus className="h-4 w-4" />
-                Create event
+                {t("common.createEvent")}
               </Link>
             </Button>
           </div>
         </div>
       </section>
 
-      {/* Floating Porcelain Linen Sheet */}
       <div className="mx-auto max-w-[1440px] px-0 sm:px-3 lg:px-4">
         <div className="festita-sheet px-4 py-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] sm:px-6 sm:py-6">
-          {/* Color-coded Filter Pills */}
           <div className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto border-b border-[var(--border)] pb-4">
             {(
               [
-                { key: "all", label: `All (${counts.all})`, dot: null },
-                { key: "going", label: `Going (${counts.going})`, dot: KIND_META.going.color },
+                { key: "all", label: t("calendar.filterAll", { count: counts.all }), dot: null },
+                {
+                  key: "going",
+                  label: t("calendar.filterGoing", { count: counts.going }),
+                  dot: KIND_STYLE.going.color,
+                },
                 {
                   key: "promoted",
-                  label: `Promoted (${counts.promoted})`,
-                  dot: KIND_META.promoted.color,
+                  label: t("calendar.filterPromoted", { count: counts.promoted }),
+                  dot: KIND_STYLE.promoted.color,
                 },
-                { key: "nearby", label: `Nearby (${counts.nearby})`, dot: KIND_META.nearby.color },
+                {
+                  key: "nearby",
+                  label: t("calendar.filterNearby", { count: counts.nearby }),
+                  dot: KIND_STYLE.nearby.color,
+                },
               ] as const
             ).map((pill) => {
               const active = filter === pill.key;
@@ -293,7 +277,6 @@ function CalendarPage() {
           </div>
 
           <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-12">
-            {/* Left Column: Real Interactive Month Grid + Sync Box */}
             <aside className="space-y-4 lg:col-span-5">
               <div className="space-y-4 lg:sticky lg:top-20">
                 <Card className="p-4 sm:p-5">
@@ -301,7 +284,7 @@ function CalendarPage() {
                     <button
                       type="button"
                       onClick={() => shiftMonth(-1)}
-                      aria-label="Previous month"
+                      aria-label={t("calendar.prevMonth")}
                       className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:bg-[var(--secondary)] cursor-pointer"
                     >
                       <ChevronLeft className="h-4 w-4" />
@@ -312,13 +295,13 @@ function CalendarPage() {
                       onClick={jumpToToday}
                       className="font-display text-lg font-extrabold text-[var(--foreground)] hover:text-[var(--primary)] cursor-pointer"
                     >
-                      {MONTHS[viewMonth]} {viewYear}
+                      {formatMonthYear(viewYear, viewMonth, locale)}
                     </button>
 
                     <button
                       type="button"
                       onClick={() => shiftMonth(1)}
-                      aria-label="Next month"
+                      aria-label={t("calendar.nextMonth")}
                       className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:bg-[var(--secondary)] cursor-pointer"
                     >
                       <ChevronRight className="h-4 w-4" />
@@ -326,7 +309,7 @@ function CalendarPage() {
                   </div>
 
                   <div className="mb-2 grid grid-cols-7 text-center">
-                    {WEEKDAYS.map((w) => (
+                    {weekdays.map((w) => (
                       <span
                         key={w}
                         className="text-xs font-bold text-[var(--muted-foreground)]"
@@ -339,7 +322,7 @@ function CalendarPage() {
                   <div className="grid grid-cols-7 gap-1">
                     {cells.map((dayNum, idx) => {
                       if (dayNum === null) {
-                        return <div key={`empty-${idx}`} className="h-12" />;
+                        return <div key={`empty-${idx}`} className="h-11 sm:h-12" />;
                       }
                       const cellDate = new Date(viewYear, viewMonth, dayNum);
                       const key = dayKey(cellDate);
@@ -370,7 +353,7 @@ function CalendarPage() {
                               <span
                                 key={kind}
                                 className="h-1.5 w-1.5 rounded-full"
-                                style={{ backgroundColor: KIND_META[kind].color }}
+                                style={{ backgroundColor: KIND_STYLE[kind].color }}
                               />
                             ))}
                           </span>
@@ -380,15 +363,16 @@ function CalendarPage() {
                   </div>
                 </Card>
 
-                {/* Live Subscription Card (if signed in) or Sign-in Prompt */}
                 {user && scheduleQuery.data ? (
                   <Card className="p-4">
                     <div className="flex items-center gap-2">
                       <CalendarPlus className="h-4 w-4 text-[var(--primary)]" />
-                      <h2 className="font-display text-sm font-bold">Live calendar feed</h2>
+                      <h2 className="font-display text-sm font-bold">
+                        {t("calendar.liveFeedTitle")}
+                      </h2>
                     </div>
                     <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                      Subscribe once in Apple, Google, or Outlook Calendar so Going events stay updated automatically.
+                      {t("calendar.liveFeedSub")}
                     </p>
                     <div className="mt-3 flex gap-2">
                       <Input
@@ -408,30 +392,33 @@ function CalendarPage() {
                       <Button asChild size="sm" variant="going" className="w-full">
                         <a href={scheduleQuery.data.webcalUrl}>
                           <ExternalLink className="h-3.5 w-3.5" />
-                          Open in Calendar app
+                          {t("calendar.openInCalendarApp")}
                         </a>
                       </Button>
                     </div>
                   </Card>
                 ) : (
                   <Card className="p-4">
-                    <h2 className="font-display text-sm font-bold">Track your Going plans</h2>
+                    <h2 className="font-display text-sm font-bold">
+                      {t("calendar.trackPlansTitle")}
+                    </h2>
                     <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                      Sign in to highlight events you're going to in green and unlock automatic calendar sync.
+                      {t("calendar.trackPlansSub")}
                     </p>
                     <Button asChild size="sm" variant="outline" className="mt-3 w-full">
-                      <Link to="/auth">Sign in</Link>
+                      <Link to="/auth">{t("common.signIn")}</Link>
                     </Button>
                   </Card>
                 )}
               </div>
             </aside>
 
-            {/* Right Column: Color-Coded Schedule Agenda */}
             <section className="space-y-4 lg:col-span-7">
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-xl font-bold text-[var(--foreground)]">
-                  {selectedDay ? formatDayHeading(selectedDay) : "Upcoming schedule"}
+                  {selectedDay
+                    ? formatDayHeading(selectedDay, locale)
+                    : t("calendar.upcomingSchedule")}
                 </h2>
                 {selectedDay && (
                   <button
@@ -439,7 +426,7 @@ function CalendarPage() {
                     onClick={() => setSelectedDay(null)}
                     className="rounded-full bg-[var(--secondary)] px-3 py-1 text-xs font-bold text-[var(--foreground)] hover:bg-[var(--border)]/70 cursor-pointer"
                   >
-                    Show all upcoming
+                    {t("common.showAllUpcoming")}
                   </button>
                 )}
               </div>
@@ -447,53 +434,50 @@ function CalendarPage() {
               {visibleEntries.length === 0 ? (
                 <Card className="border-dashed p-10 text-center">
                   <p className="font-display text-lg font-bold text-[var(--foreground)]">
-                    {selectedDay ? "Nothing scheduled on this day" : "No events in this filter"}
+                    {selectedDay ? t("calendar.nothingOnDayTitle") : t("calendar.nothingInFilterTitle")}
                   </p>
                   <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-                    {selectedDay
-                      ? "Pick another highlighted date or view all upcoming events."
-                      : "Switch filters or explore events around the city."}
+                    {selectedDay ? t("calendar.nothingOnDaySub") : t("calendar.nothingInFilterSub")}
                   </p>
                   <div className="mt-4 flex justify-center gap-2">
                     {selectedDay && (
                       <Button size="sm" variant="outline" onClick={() => setSelectedDay(null)}>
-                        Show all upcoming
+                        {t("common.showAllUpcoming")}
                       </Button>
                     )}
                     <Button asChild size="sm">
-                      <Link to="/discover">Explore events</Link>
+                      <Link to="/discover">{t("landing.exploreCta")}</Link>
                     </Button>
                   </div>
                 </Card>
               ) : (
                 <div className="space-y-3">
                   {visibleEntries.map(({ event, kind }) => {
-                    const meta = KIND_META[kind];
+                    const style = KIND_STYLE[kind];
                     const icsUrl = getApiClient().getEventIcsUrl(event.slug);
                     return (
                       <div
                         key={event.id}
                         className="group flex overflow-hidden rounded-[var(--radius-poster)] border border-[var(--border)] bg-[var(--card)] shadow-[var(--shadow-card)] transition-colors hover:border-[var(--border-strong)]"
                       >
-                        <div
-                          className="w-1.5 shrink-0"
-                          style={{ backgroundColor: meta.color }}
-                        />
+                        <div className="w-1.5 shrink-0" style={{ backgroundColor: style.color }} />
                         <div className="flex min-w-0 flex-1 flex-col gap-2 p-4">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="tabular-nums text-xs font-bold text-[var(--primary)]">
-                              {formatEventDateShort(event.startsAt)} at{" "}
-                              {formatEventTime(event.startsAt)}
+                              {t("common.atTime", {
+                                date: formatShortDate(event.startsAt, locale),
+                                time: formatTime24(event.startsAt, locale),
+                              })}
                             </span>
                             <span
                               className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold"
-                              style={{ backgroundColor: meta.tint, color: meta.ink }}
+                              style={{ backgroundColor: style.tint, color: style.ink }}
                             >
                               <span
                                 className="h-1.5 w-1.5 rounded-full"
-                                style={{ backgroundColor: meta.color }}
+                                style={{ backgroundColor: style.color }}
                               />
-                              {meta.label}
+                              {kindLabel(kind)}
                             </span>
                           </div>
 
@@ -527,7 +511,7 @@ function CalendarPage() {
                                 size="sm"
                               />
                               <span className="tabular-nums text-xs font-semibold text-[var(--foreground)]">
-                                {event.goingCount} going
+                                {t("common.goingCount", { count: event.goingCount })}
                               </span>
                             </div>
 
@@ -545,7 +529,7 @@ function CalendarPage() {
                                 params={{ slug: event.slug }}
                                 className="inline-flex items-center rounded-full bg-[var(--secondary)] px-3 py-1 text-xs font-bold text-[var(--foreground)] hover:bg-[var(--primary)] hover:text-white"
                               >
-                                Open
+                                {t("common.open")}
                               </Link>
                             </div>
                           </div>

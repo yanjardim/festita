@@ -6,11 +6,11 @@ import * as ImagePicker from "expo-image-picker";
 import { ImagePlus, X } from "lucide-react-native";
 import {
   EVENT_CATEGORIES,
-  EVENT_CATEGORY_LABELS,
   type EventCategory,
   type EventVisibility,
 } from "@festita/shared";
 import { festitaColors, festitaCoverPresets, festitaRadii } from "@festita/design-tokens";
+import { useTranslation } from "@festita/i18n";
 import { mobileApi, useMobileAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input, TicketCard } from "@/components/ui/card";
@@ -27,6 +27,7 @@ function defaultStartDate(): Date {
 }
 
 export default function CreateEventScreen() {
+  const { t } = useTranslation();
   const { user } = useMobileAuth();
   const router = useRouter();
 
@@ -52,10 +53,7 @@ export default function CreateEventScreen() {
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
-        Alert.alert(
-          "Photo access needed",
-          "Allow photo library access in Settings to upload an event poster.",
-        );
+        Alert.alert(t("create.photoAccessTitle"), t("create.photoAccessPosterSub"));
         return;
       }
 
@@ -91,8 +89,8 @@ export default function CreateEventScreen() {
       setCoverUrl(uploaded.url);
     } catch (err) {
       Alert.alert(
-        "Could not upload poster",
-        err instanceof Error ? err.message : "Try another image.",
+        t("create.uploadFailedTitle"),
+        err instanceof Error ? err.message : t("common.tryAgain"),
       );
     } finally {
       setUploadingCover(false);
@@ -101,7 +99,7 @@ export default function CreateEventScreen() {
 
   const handleCreate = async () => {
     if (!title.trim() || !venueName.trim() || !neighborhood.trim()) {
-      Alert.alert("Missing details", "Add a title, venue, and neighborhood to publish.");
+      Alert.alert(t("create.missingDetailsTitle"), t("create.missingDetailsSub"));
       return;
     }
     setSubmitting(true);
@@ -136,7 +134,10 @@ export default function CreateEventScreen() {
       setEndsAt(null);
       router.push({ pathname: "/event/[slug]", params: { slug: res.event.slug } });
     } catch (err) {
-      Alert.alert("Could not publish event", err instanceof Error ? err.message : "Try again.");
+      Alert.alert(
+        t("create.publishFailedTitle"),
+        err instanceof Error ? err.message : t("common.tryAgain"),
+      );
     } finally {
       setSubmitting(false);
     }
@@ -145,19 +146,17 @@ export default function CreateEventScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={["top"]}>
       <View style={styles.stageHeader}>
-        <Text style={styles.stageTitle}>Create event</Text>
-        <Text style={styles.stageSub}>Add a poster, pick a date, and publish your invite.</Text>
+        <Text style={styles.stageTitle}>{t("create.title")}</Text>
+        <Text style={styles.stageSub}>{t("create.subtitle")}</Text>
       </View>
 
       <View style={styles.body}>
         {!user ? (
           <View style={styles.authGate}>
             <TicketCard style={{ gap: 12 }}>
-              <Text style={styles.heading}>Sign in to create an event</Text>
-              <Text style={styles.sub}>
-                Open the Profile tab to sign in (or use the one-tap demo account) and publish your first event.
-              </Text>
-              <Button label="Go to Profile" onPress={() => router.push("/profile")} />
+              <Text style={styles.heading}>{t("create.signInTitle")}</Text>
+              <Text style={styles.sub}>{t("create.signInMobileSub")}</Text>
+              <Button label={t("create.goToProfile")} onPress={() => router.push("/profile")} />
             </TicketCard>
           </View>
         ) : (
@@ -173,14 +172,18 @@ export default function CreateEventScreen() {
                 >
                   <ImagePlus size={15} color={C.stageInk} />
                   <Text style={styles.uploadBtnText}>
-                    {uploadingCover ? "Uploading..." : coverUrl ? "Change poster" : "Upload poster photo"}
+                    {uploadingCover
+                      ? t("create.uploading")
+                      : coverUrl
+                        ? t("create.changePoster")
+                        : t("create.uploadPoster")}
                   </Text>
                 </Pressable>
                 {coverUrl && (
                   <Pressable
                     onPress={() => setCoverUrl(null)}
                     style={styles.removePhotoBtn}
-                    accessibilityLabel="Remove uploaded poster"
+                    accessibilityLabel={t("create.removePoster")}
                   >
                     <X size={15} color="#FFFFFF" />
                   </Pressable>
@@ -189,7 +192,7 @@ export default function CreateEventScreen() {
             </View>
 
             <View style={styles.field}>
-              <Text style={styles.label}>Or pick a poster backdrop</Text>
+              <Text style={styles.label}>{t("create.orPickBackdrop")}</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rowGap}>
                 {festitaCoverPresets.map((p) => {
                   const active = !coverUrl && coverPreset === p.id;
@@ -206,7 +209,9 @@ export default function CreateEventScreen() {
                         active && styles.presetActive,
                       ]}
                     >
-                      <Text style={[styles.presetText, { color: p.ink }]}>{p.label}</Text>
+                      <Text style={[styles.presetText, { color: p.ink }]}>
+                        {t(`coverPresets.${p.id}` as const, { defaultValue: p.label })}
+                      </Text>
                     </Pressable>
                   );
                 })}
@@ -214,18 +219,22 @@ export default function CreateEventScreen() {
             </View>
 
             <View style={styles.field}>
-              <Text style={styles.label}>Event title</Text>
-              <Input placeholder="Rooftop vinyl & tacos" value={title} onChangeText={setTitle} />
+              <Text style={styles.label}>{t("create.eventTitleLabel")}</Text>
+              <Input
+                placeholder={t("create.eventTitlePlaceholder")}
+                value={title}
+                onChangeText={setTitle}
+              />
             </View>
 
             <DateTimeCalendarField
-              label="Starts"
+              label={t("create.startsLabel")}
               value={startsAt}
               onChange={(next) => setStartsAt(next)}
             />
 
             <DateTimeCalendarField
-              label="Ends (optional)"
+              label={t("create.endsLabel")}
               value={endsAt}
               optional
               onChange={(next) => setEndsAt(next)}
@@ -233,7 +242,7 @@ export default function CreateEventScreen() {
             />
 
             <View style={styles.field}>
-              <Text style={styles.label}>Category</Text>
+              <Text style={styles.label}>{t("create.categoryLabel")}</Text>
               <View style={styles.wrapRow}>
                 {EVENT_CATEGORIES.map((cat) => (
                   <Pressable
@@ -242,7 +251,7 @@ export default function CreateEventScreen() {
                     style={[styles.catChip, category === cat && styles.catChipFiesta]}
                   >
                     <Text style={[styles.catText, category === cat && styles.catTextActive]}>
-                      {EVENT_CATEGORY_LABELS[cat]}
+                      {t(`categories.${cat}`)}
                     </Text>
                   </Pressable>
                 ))}
@@ -250,24 +259,36 @@ export default function CreateEventScreen() {
             </View>
 
             <View style={styles.field}>
-              <Text style={styles.label}>Venue name</Text>
-              <Input placeholder="Terraço Pinheiros" value={venueName} onChangeText={setVenueName} />
+              <Text style={styles.label}>{t("create.venueLabel")}</Text>
+              <Input
+                placeholder={t("create.venuePlaceholder")}
+                value={venueName}
+                onChangeText={setVenueName}
+              />
             </View>
 
             <View style={styles.field}>
-              <Text style={styles.label}>Neighborhood</Text>
-              <Input placeholder="Pinheiros" value={neighborhood} onChangeText={setNeighborhood} />
+              <Text style={styles.label}>{t("create.neighborhoodLabel")}</Text>
+              <Input
+                placeholder={t("create.neighborhoodPlaceholder")}
+                value={neighborhood}
+                onChangeText={setNeighborhood}
+              />
             </View>
 
             <View style={styles.field}>
-              <Text style={styles.label}>Street address</Text>
-              <Input placeholder="Rua dos Pinheiros, 612" value={address} onChangeText={setAddress} />
+              <Text style={styles.label}>{t("create.addressLabel")}</Text>
+              <Input
+                placeholder={t("create.addressPlaceholder")}
+                value={address}
+                onChangeText={setAddress}
+              />
             </View>
 
             <View style={styles.switchRow}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.label}>Unlock exact address only for confirmed guests</Text>
-                <Text style={styles.helper}>Hide door address until guests confirm they're going.</Text>
+                <Text style={styles.label}>{t("create.revealTitle")}</Text>
+                <Text style={styles.helper}>{t("create.revealSub")}</Text>
               </View>
               <Switch
                 value={revealAddressOnRsvp}
@@ -277,7 +298,7 @@ export default function CreateEventScreen() {
             </View>
 
             <View style={styles.field}>
-              <Text style={styles.label}>Visibility</Text>
+              <Text style={styles.label}>{t("create.visibilityLabel")}</Text>
               <View style={styles.rowGap}>
                 {(["public", "friends", "invite_only"] as const).map((v) => (
                   <Pressable
@@ -286,7 +307,7 @@ export default function CreateEventScreen() {
                     style={[styles.catChip, visibility === v && styles.catChipActive]}
                   >
                     <Text style={[styles.catText, visibility === v && styles.catTextActive]}>
-                      {v === "invite_only" ? "Invite only" : v === "friends" ? "Friends" : "Public"}
+                      {t(`visibility.${v}`)}
                     </Text>
                   </Pressable>
                 ))}
@@ -294,21 +315,21 @@ export default function CreateEventScreen() {
             </View>
 
             <View style={styles.field}>
-              <Text style={styles.label}>Max spots (optional, auto-waitlist)</Text>
+              <Text style={styles.label}>{t("create.capacityLabel")}</Text>
               <Input
                 keyboardType="number-pad"
-                placeholder="Unlimited"
+                placeholder={t("create.capacityPlaceholder")}
                 value={capacity}
                 onChangeText={setCapacity}
               />
             </View>
 
             <View style={styles.field}>
-              <Text style={styles.label}>Details</Text>
+              <Text style={styles.label}>{t("create.detailsLabel")}</Text>
               <Input
                 multiline
                 numberOfLines={3}
-                placeholder="What should guests expect?"
+                placeholder={t("create.detailsPlaceholder")}
                 value={description}
                 onChangeText={setDescription}
                 style={{ minHeight: 88, borderRadius: festitaRadii.poster, textAlignVertical: "top" }}
@@ -316,7 +337,7 @@ export default function CreateEventScreen() {
             </View>
 
             <Button
-              label={submitting ? "Publishing event..." : "Publish event"}
+              label={submitting ? t("create.publishingCta") : t("create.publishCta")}
               disabled={submitting || uploadingCover}
               onPress={() => void handleCreate()}
             />

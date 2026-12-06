@@ -1,8 +1,14 @@
 import * as React from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Clock, X } from "lucide-react";
+import {
+  formatFriendlyDateTime,
+  formatMonthYear,
+  getWeekdayHeaders,
+  useFestitaLocale,
+  useTranslation,
+} from "@festita/i18n";
 import { cn } from "@/lib/utils";
 
-const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] as const;
 const QUICK_TIMES = ["17:00", "18:30", "19:30", "20:00", "21:00", "22:00", "23:00"] as const;
 
 function buildMonthGrid(year: number, month: number): (Date | null)[] {
@@ -27,17 +33,6 @@ function toLocalInputString(d: Date): string {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
-function formatReadable(d: Date): string {
-  const datePart = d.toLocaleDateString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
-  const hh = String(d.getHours()).padStart(2, "0");
-  const mm = String(d.getMinutes()).padStart(2, "0");
-  return `${datePart} at ${hh}:${mm}`;
-}
-
 export function DateCalendarPicker({
   label,
   value,
@@ -49,6 +44,9 @@ export function DateCalendarPicker({
   onChange: (nextLocalIso: string) => void;
   optional?: boolean;
 }) {
+  const { t } = useTranslation();
+  const { locale } = useFestitaLocale();
+  const weekdays = getWeekdayHeaders(locale);
   const [open, setOpen] = React.useState(false);
   const containerRef = React.useRef<HTMLDivElement>(null);
 
@@ -87,10 +85,7 @@ export function DateCalendarPicker({
   }, []);
 
   const cells = React.useMemo(() => buildMonthGrid(viewYear, viewMonth), [viewYear, viewMonth]);
-  const monthLabel = new Date(viewYear, viewMonth, 1).toLocaleDateString("en-US", {
-    month: "long",
-    year: "numeric",
-  });
+  const monthLabel = formatMonthYear(viewYear, viewMonth, locale);
 
   const shiftMonth = (delta: number) => {
     const next = new Date(viewYear, viewMonth + delta, 1);
@@ -132,14 +127,16 @@ export function DateCalendarPicker({
           )}
         >
           <CalendarDays className="h-4 w-4 shrink-0 text-[var(--primary)]" />
-          <span className="truncate">{parsed ? formatReadable(parsed) : "Choose date & time"}</span>
+          <span className="truncate">
+            {parsed ? formatFriendlyDateTime(parsed, locale) : t("create.chooseDateTime")}
+          </span>
         </button>
 
         {optional && parsed && (
           <button
             type="button"
             onClick={() => onChange("")}
-            aria-label="Clear end time"
+            aria-label={t("create.clearEndTime")}
             className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--input)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
           >
             <X className="h-4 w-4" />
@@ -154,7 +151,7 @@ export function DateCalendarPicker({
               type="button"
               onClick={() => shiftMonth(-1)}
               className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer"
-              aria-label="Previous month"
+              aria-label={t("calendar.prevMonth")}
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
@@ -165,14 +162,14 @@ export function DateCalendarPicker({
               type="button"
               onClick={() => shiftMonth(1)}
               className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer"
-              aria-label="Next month"
+              aria-label={t("calendar.nextMonth")}
             >
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
 
           <div className="mt-3 grid grid-cols-7 gap-1 text-center">
-            {WEEKDAYS.map((w) => (
+            {weekdays.map((w) => (
               <span key={w} className="text-[11px] font-bold text-[var(--muted-foreground)]">
                 {w}
               </span>
@@ -207,7 +204,7 @@ export function DateCalendarPicker({
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--foreground)]">
                 <Clock className="h-3.5 w-3.5 text-[var(--primary)]" />
-                Time
+                {t("create.timeLabel")}
               </span>
               <input
                 type="time"
@@ -243,7 +240,7 @@ export function DateCalendarPicker({
             onClick={() => setOpen(false)}
             className="mt-3 w-full rounded-full bg-[var(--primary)] py-2 text-xs font-bold text-white hover:brightness-95 cursor-pointer"
           >
-            Done
+            {t("common.done")}
           </button>
         </div>
       )}

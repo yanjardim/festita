@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Search, Settings, UserPlus, X } from "lucide-react";
 import type { UserSummary } from "@festita/shared";
+import { formatShortDate, formatTime24, useFestitaLocale, useTranslation } from "@festita/i18n";
 import { getApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { AvatarStack, UserAvatar } from "@/components/UserAvatar";
@@ -10,21 +11,14 @@ import { EventPosterArt } from "@/components/EventPosterArt";
 import { Button } from "@/components/ui/button";
 import { Card, TicketCard } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { formatEventDateShort, formatEventTime } from "@/lib/utils";
-
-function formatFriendNames(friends: UserSummary[]): string {
-  const names = friends.map((f) => f.displayName.split(" ")[0] ?? f.displayName);
-  if (names.length === 0) return "";
-  if (names.length === 1) return `${names[0]} is going`;
-  if (names.length === 2) return `${names[0]} and ${names[1]} are going`;
-  return `${names[0]}, ${names[1]} and ${names.length - 2} more are going`;
-}
 
 export const Route = createFileRoute("/friends")({
   component: FriendsPage,
 });
 
 function FriendsPage() {
+  const { t } = useTranslation();
+  const { locale } = useFestitaLocale();
   const { user, toast } = useAuth();
   const queryClient = useQueryClient();
 
@@ -43,6 +37,19 @@ function FriendsPage() {
     enabled: Boolean(user),
   });
 
+  const formatFriendNames = (friends: UserSummary[]) => {
+    const names = friends.map((f) => f.displayName.split(" ")[0] ?? f.displayName);
+    if (names.length === 0) return "";
+    if (names.length === 1) return t("discover.friendGoingOne", { first: names[0] });
+    if (names.length === 2)
+      return t("discover.friendGoingTwo", { first: names[0], second: names[1] });
+    return t("discover.friendGoingMany", {
+      first: names[0],
+      second: names[1],
+      rest: names.length - 2,
+    });
+  };
+
   const runSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!searchQ.trim()) return;
@@ -50,28 +57,31 @@ function FriendsPage() {
       const res = await getApiClient().searchUsers(searchQ.trim());
       setSearchResults(res.users);
     } catch {
-      toast("Couldn't search users", "error");
+      toast(t("discover.searchError"), "error");
     }
   };
 
   const addFriend = async (targetUserId: string) => {
     try {
       await getApiClient().sendFriendRequest({ targetUserId });
-      toast("Friend request sent", "success");
+      toast(t("discover.requestSentTitle"), "success");
       await queryClient.invalidateQueries({ queryKey: ["friends"] });
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Couldn't send request", "error");
+      toast(err instanceof Error ? err.message : t("discover.requestError"), "error");
     }
   };
 
   const respond = async (friendshipId: string, action: "accept" | "decline") => {
     try {
       await getApiClient().respondFriendRequest(friendshipId, action);
-      toast(action === "accept" ? "Friend added" : "Request declined", "success");
+      toast(
+        action === "accept" ? t("discover.requestAccepted") : t("discover.requestDeclined"),
+        "success",
+      );
       await queryClient.invalidateQueries({ queryKey: ["friends"] });
       await queryClient.invalidateQueries({ queryKey: ["friends-activity-events"] });
     } catch {
-      toast("Couldn't update request", "error");
+      toast(t("discover.updateRequestError"), "error");
     }
   };
 
@@ -81,12 +91,14 @@ function FriendsPage() {
         <div className="mx-auto max-w-[1440px] px-0 sm:px-3 lg:px-4">
           <div className="festita-sheet mx-auto px-4 py-16 text-center">
             <TicketCard className="mx-auto max-w-md p-8">
-              <h1 className="font-display text-2xl font-extrabold">Friends &amp; activity</h1>
+              <h1 className="font-display text-2xl font-extrabold">
+                {t("discover.friendsSignInTitle")}
+              </h1>
               <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-                Sign in to see what gatherings your friends are attending and connect with people you know.
+                {t("discover.friendsSignInSub")}
               </p>
               <Button asChild className="mt-6 w-full">
-                <Link to="/auth">Sign in</Link>
+                <Link to="/auth">{t("common.signIn")}</Link>
               </Button>
             </TicketCard>
           </div>
@@ -108,14 +120,16 @@ function FriendsPage() {
   return (
     <div className="bg-[var(--stage)] pb-4">
       <section className="festita-stage">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-4 py-6 sm:px-6">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6 sm:py-6">
           <div>
             <h1 className="font-display text-3xl font-extrabold text-[var(--stage-foreground)]">
-              Friends &amp; activity
+              {t("common.friends")}
             </h1>
             <p className="mt-1 text-sm font-medium text-[var(--stage-muted)]">
-              {accepted.length} {accepted.length === 1 ? "friend" : "friends"},{" "}
-              {friendActivity.length} active {friendActivity.length === 1 ? "plan" : "plans"}
+              {t("discover.summaryFriends", {
+                friends: accepted.length,
+                plans: friendActivity.length,
+              })}
             </p>
           </div>
 
@@ -129,20 +143,21 @@ function FriendsPage() {
               size="md"
               className="ring-1 ring-white/25"
             />
-            <span>Profile &amp; settings</span>
+            <span>{t("common.profileAndSettings")}</span>
             <Settings className="h-3.5 w-3.5 text-[var(--stage-muted)]" />
           </Link>
         </div>
       </section>
 
       <div className="mx-auto max-w-[1440px] px-0 sm:px-3 lg:px-4">
-        <div className="festita-sheet px-4 py-6 shadow-[0_24px_60px_rgba(0,0,0,0.22)] sm:px-6">
+        <div className="festita-sheet px-4 py-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] sm:px-6 sm:py-6">
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            {/* Left: Live Friend Activity Feed */}
             <div className="space-y-5 lg:col-span-7">
               {incoming.length > 0 && (
                 <Card className="p-4">
-                  <h2 className="font-display text-base font-bold">Friend requests</h2>
+                  <h2 className="font-display text-base font-bold">
+                    {t("discover.friendRequests")}
+                  </h2>
                   <div className="mt-3 space-y-2">
                     {incoming.map((req) => (
                       <div
@@ -171,7 +186,6 @@ function FriendsPage() {
                             onClick={() => void respond(req.id, "accept")}
                           >
                             <Check className="h-3.5 w-3.5" />
-                            Accept
                           </Button>
                           <Button
                             size="sm"
@@ -189,17 +203,19 @@ function FriendsPage() {
 
               <div className="space-y-3">
                 <h2 className="font-display text-xl font-bold text-[var(--foreground)]">
-                  What friends are up to
+                  {t("discover.whatFriendsAreUpTo")}
                 </h2>
 
                 {friendActivity.length === 0 ? (
                   <Card className="border-dashed p-8 text-center">
-                    <p className="font-display text-base font-bold">No friend activity yet</p>
+                    <p className="font-display text-base font-bold">
+                      {t("discover.noFriendActivityTitle")}
+                    </p>
                     <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-                      When your friends mark Going on an event, their plans appear here.
+                      {t("discover.noFriendActivitySub")}
                     </p>
                     <Button asChild size="sm" variant="outline" className="mt-4">
-                      <Link to="/discover">Explore nearby events</Link>
+                      <Link to="/discover">{t("landing.exploreCta")}</Link>
                     </Button>
                   </Card>
                 ) : (
@@ -227,7 +243,10 @@ function FriendsPage() {
                         </div>
                         <div className="min-w-0 flex-1">
                           <p className="tabular-nums text-xs font-bold text-[var(--primary)]">
-                            {formatEventDateShort(evt.startsAt)} at {formatEventTime(evt.startsAt)}
+                            {t("common.atTime", {
+                              date: formatShortDate(evt.startsAt, locale),
+                              time: formatTime24(evt.startsAt, locale),
+                            })}
                           </p>
                           <p className="truncate font-display text-base font-bold text-[var(--foreground)] group-hover:text-[var(--primary)]">
                             {evt.title}
@@ -248,22 +267,21 @@ function FriendsPage() {
               </div>
             </div>
 
-            {/* Right: Find People & Your Friends */}
             <div className="space-y-5 lg:col-span-5">
               <Card className="p-4">
-                <h2 className="font-display text-base font-bold">Find people</h2>
-                <form onSubmit={runSearch} className="mt-2.5 flex gap-2">
-                  <div className="relative flex-1">
+                <h2 className="font-display text-base font-bold">{t("discover.findPeople")}</h2>
+                <form onSubmit={runSearch} className="mt-2.5 flex min-w-0 gap-2">
+                  <div className="relative min-w-0 flex-1">
                     <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted-foreground)]" />
                     <Input
-                      placeholder="Search by name or @handle..."
+                      placeholder={t("discover.findPeoplePlaceholder")}
                       value={searchQ}
                       onChange={(e) => setSearchQ(e.target.value)}
                       className="rounded-full pl-9"
                     />
                   </div>
-                  <Button type="submit" variant="outline">
-                    Search
+                  <Button type="submit" variant="outline" className="shrink-0">
+                    {t("common.search")}
                   </Button>
                 </form>
 
@@ -285,7 +303,7 @@ function FriendsPage() {
                         </div>
                         <Button size="sm" variant="outline" onClick={() => void addFriend(u.id)}>
                           <UserPlus className="h-3.5 w-3.5" />
-                          Add
+                          {t("common.add")}
                         </Button>
                       </div>
                     ))}
@@ -295,7 +313,7 @@ function FriendsPage() {
 
               <Card className="p-4">
                 <h2 className="font-display text-base font-bold">
-                  Your friends ({accepted.length})
+                  {t("discover.yourFriends", { count: accepted.length })}
                 </h2>
                 <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {accepted.map((item) => (
@@ -318,7 +336,7 @@ function FriendsPage() {
                   ))}
                   {accepted.length === 0 && (
                     <p className="text-sm text-[var(--muted-foreground)]">
-                      Add a few friends so you see who's going nearby.
+                      {t("discover.noFriendsYet")}
                     </p>
                   )}
                 </div>
@@ -326,7 +344,7 @@ function FriendsPage() {
                 {suggestions.length > 0 && (
                   <div className="mt-5 border-t border-[var(--border)] pt-4">
                     <p className="mb-2 text-xs font-bold text-[var(--muted-foreground)]">
-                      People on Festita
+                      {t("discover.peopleOnFestita")}
                     </p>
                     <div className="space-y-2">
                       {suggestions.map((s) => (
@@ -345,7 +363,7 @@ function FriendsPage() {
                           </div>
                           <Button size="sm" variant="outline" onClick={() => void addFriend(s.id)}>
                             <UserPlus className="h-3.5 w-3.5" />
-                            Add
+                            {t("common.add")}
                           </Button>
                         </div>
                       ))}

@@ -22,10 +22,14 @@ import {
   Share2,
   Users,
 } from "lucide-react-native";
-import { EVENT_CATEGORY_LABELS } from "@festita/shared";
 import { festitaColors, festitaRadii } from "@festita/design-tokens";
+import {
+  formatShortDate,
+  formatTime24,
+  normalizeLocale,
+  useTranslation,
+} from "@festita/i18n";
 import { mobileApi, useMobileAuth } from "@/lib/auth";
-import { formatShortDate, formatTime24 } from "@/lib/config";
 import { saveEventToDeviceCalendar } from "@/lib/calendar";
 import { Button } from "@/components/ui/button";
 import { Badge, Input, TicketCard, TicketDivider } from "@/components/ui/card";
@@ -36,6 +40,8 @@ const C = festitaColors.light;
 const HERO_HEIGHT = 286;
 
 export default function MobileEventDetailScreen() {
+  const { t, i18n } = useTranslation();
+  const locale = normalizeLocale(i18n.language);
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const router = useRouter();
   const { user } = useMobileAuth();
@@ -94,10 +100,7 @@ export default function MobileEventDetailScreen() {
   const handleRsvp = async (status: "going" | "maybe" | "cant_go") => {
     if (!event) return;
     if (!user && (!guestName.trim() || !guestEmail.trim())) {
-      Alert.alert(
-        "Join as a guest",
-        "Enter your name and email below to respond without an account.",
-      );
+      Alert.alert(t("attendance.joinAsGuestTitle"), t("attendance.guestPromptAlert"));
       return;
     }
     setBusy(true);
@@ -111,12 +114,15 @@ export default function MobileEventDetailScreen() {
       await refetch();
       if (res.rsvp.status === "waitlisted") {
         Alert.alert(
-          "Added to waitlist",
-          `You're #${res.rsvp.waitlistPosition ?? 1} on the waitlist.`,
+          t("attendance.waitlistedBadge"),
+          t("attendance.toastWaitlist", { position: res.rsvp.waitlistPosition ?? 1 }),
         );
       }
     } catch (err) {
-      Alert.alert("Could not save response", err instanceof Error ? err.message : "Try again.");
+      Alert.alert(
+        t("attendance.errorSave"),
+        err instanceof Error ? err.message : t("common.tryAgain"),
+      );
     } finally {
       setBusy(false);
     }
@@ -127,7 +133,12 @@ export default function MobileEventDetailScreen() {
     const shareUrl = `https://festita.com/e/${event.slug}`;
     await Share.share({
       title: event.title,
-      message: `${event.title} (${formatShortDate(event.startsAt)} at ${formatTime24(event.startsAt)}). Join on Festita: ${shareUrl}`,
+      message: t("eventDetail.shareMessage", {
+        title: event.title,
+        date: formatShortDate(event.startsAt, locale),
+        time: formatTime24(event.startsAt, locale),
+        url: shareUrl,
+      }),
       url: shareUrl,
     });
   };
@@ -135,7 +146,7 @@ export default function MobileEventDetailScreen() {
   const handleSaveCalendar = async () => {
     if (!event) return;
     const location = event.addressHidden
-      ? `${event.neighborhood} (Confirm you're going on Festita to unlock the exact address)`
+      ? `${event.neighborhood} (${t("eventDetail.addressHiddenShort")})`
       : [event.venueName, event.address].filter(Boolean).join(", ");
     const res = await saveEventToDeviceCalendar({
       id: event.id,
@@ -148,7 +159,7 @@ export default function MobileEventDetailScreen() {
       url: `https://festita.com/e/${event.slug}`,
     });
     if (res.savedNatively) {
-      Alert.alert("Saved to calendar", "A 2-hour reminder was added automatically.");
+      Alert.alert(t("calendar.savedToPhoneTitle"), t("calendar.savedReminderMsg"));
     }
   };
 
@@ -158,14 +169,19 @@ export default function MobileEventDetailScreen() {
         <Pressable
           onPress={handleBack}
           style={[styles.backCircle, { position: "absolute", top: insets.top + 8, left: 16 }]}
-          accessibilityLabel="Go back"
+          accessibilityLabel={t("common.back")}
         >
           <ChevronLeft size={22} color="#FFFFFF" />
         </Pressable>
-        <Text style={styles.sub}>Loading event...</Text>
+        <Text style={styles.sub}>{t("eventDetail.loading")}</Text>
       </View>
     );
   }
+
+  const whenLabel = t("common.atTime", {
+    date: formatShortDate(event.startsAt, locale),
+    time: formatTime24(event.startsAt, locale),
+  });
 
   return (
     <View style={styles.root}>
@@ -197,7 +213,7 @@ export default function MobileEventDetailScreen() {
           </Animated.View>
 
           <View style={styles.heroBadgeRow}>
-            <Badge label={EVENT_CATEGORY_LABELS[event.category]} tone="marigold" />
+            <Badge label={t(`categories.${event.category}`)} tone="marigold" />
           </View>
         </View>
 
@@ -213,7 +229,9 @@ export default function MobileEventDetailScreen() {
                 avatarUrl={event.host.avatarUrl}
                 size={28}
               />
-              <Text style={styles.hostText}>Hosted by {event.host.displayName}</Text>
+              <Text style={styles.hostText}>
+                {t("eventDetail.hostedBy", { name: event.host.displayName })}
+              </Text>
             </View>
 
             {event.description ? (
@@ -223,9 +241,7 @@ export default function MobileEventDetailScreen() {
 
           {/* Date & Venue Card */}
           <View style={styles.infoBox}>
-            <Text style={styles.dateText}>
-              {formatShortDate(event.startsAt)} at {formatTime24(event.startsAt)}
-            </Text>
+            <Text style={styles.dateText}>{whenLabel}</Text>
             <View style={styles.row}>
               <MapPin size={15} color={C.fiesta} />
               <Text style={styles.venueText}>
@@ -235,9 +251,7 @@ export default function MobileEventDetailScreen() {
             {event.addressHidden ? (
               <View style={styles.row}>
                 <Lock size={14} color={C.fiestaDeep} />
-                <Text style={styles.lockedText}>
-                  Confirm you're going to unlock the exact address
-                </Text>
+                <Text style={styles.lockedText}>{t("eventDetail.addressHiddenShort")}</Text>
               </View>
             ) : (
               <>
@@ -252,24 +266,26 @@ export default function MobileEventDetailScreen() {
           {/* Ticket Response Dock — crisp single-line pills (zero awkward wrapping) */}
           <TicketCard style={{ gap: 10 }}>
             <View style={styles.between}>
-              <Text style={styles.sectionTitle}>Are you coming?</Text>
+              <Text style={styles.sectionTitle}>{t("attendance.areYouComing")}</Text>
               <View style={styles.row}>
                 <Users size={14} color={C.verdigris} />
-                <Text style={styles.goingCount}>{event.goingCount} going</Text>
+                <Text style={styles.goingCount}>
+                  {t("common.goingCount", { count: event.goingCount })}
+                </Text>
               </View>
             </View>
 
             {!user && (
               <View style={{ gap: 8 }}>
                 <Input
-                  placeholder="Your name (join as guest)"
+                  placeholder={t("attendance.yourNameGuestPlaceholder")}
                   value={guestName}
                   onChangeText={setGuestName}
                 />
                 <Input
                   autoCapitalize="none"
                   keyboardType="email-address"
-                  placeholder="Your email"
+                  placeholder={t("attendance.yourEmailPlaceholder")}
                   value={guestEmail}
                   onChangeText={setGuestEmail}
                 />
@@ -282,7 +298,7 @@ export default function MobileEventDetailScreen() {
                 onPress={() => void handleRsvp("going")}
                 style={[
                   styles.responseBtn,
-                  { flex: 1.05 },
+                  { flex: 1 },
                   event.myRsvpStatus === "going"
                     ? styles.responseGoing
                     : styles.responsePrimary,
@@ -296,7 +312,7 @@ export default function MobileEventDetailScreen() {
                   minimumFontScale={0.85}
                   style={styles.responseTextLight}
                 >
-                  I'm going
+                  {t("attendance.going")}
                 </Text>
               </Pressable>
 
@@ -305,7 +321,7 @@ export default function MobileEventDetailScreen() {
                 onPress={() => void handleRsvp("maybe")}
                 style={[
                   styles.responseBtn,
-                  { flex: 0.85 },
+                  { flex: 0.95 },
                   event.myRsvpStatus === "maybe"
                     ? styles.responseInk
                     : styles.responseOutline,
@@ -322,7 +338,7 @@ export default function MobileEventDetailScreen() {
                       : styles.responseTextDark
                   }
                 >
-                  Maybe
+                  {t("attendance.maybe")}
                 </Text>
               </Pressable>
 
@@ -331,7 +347,7 @@ export default function MobileEventDetailScreen() {
                 onPress={() => void handleRsvp("cant_go")}
                 style={[
                   styles.responseBtn,
-                  { flex: 1.2 },
+                  { flex: 1.15 },
                   event.myRsvpStatus === "cant_go"
                     ? styles.responseDanger
                     : styles.responseMuted,
@@ -348,7 +364,7 @@ export default function MobileEventDetailScreen() {
                       : styles.responseTextDark
                   }
                 >
-                  Can't make it
+                  {t("attendance.cantMakeIt")}
                 </Text>
               </Pressable>
             </View>
@@ -358,7 +374,7 @@ export default function MobileEventDetailScreen() {
             <View style={styles.rsvpRow}>
               <View style={{ flex: 1 }}>
                 <Button
-                  label="Save to calendar"
+                  label={t("eventDetail.saveToCalendar")}
                   variant="outline"
                   compact
                   icon={<CalendarPlus size={14} color={C.ink} />}
@@ -367,7 +383,7 @@ export default function MobileEventDetailScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <Button
-                  label="Share invite"
+                  label={t("eventDetail.shareInvite")}
                   variant="secondary"
                   compact
                   icon={<Share2 size={14} color={C.ink} />}
@@ -382,9 +398,12 @@ export default function MobileEventDetailScreen() {
             0 && (
             <View style={styles.infoBox}>
               <View style={styles.between}>
-                <Text style={styles.sectionTitle}>Who's going</Text>
+                <Text style={styles.sectionTitle}>{t("eventDetail.whosGoing")}</Text>
                 <Text style={styles.sub}>
-                  {event.goingCount} going, {event.maybeCount} maybe
+                  {t("common.goingAndMaybe", {
+                    going: event.goingCount,
+                    maybe: event.maybeCount,
+                  })}
                 </Text>
               </View>
               <View style={styles.attendeeWrap}>
@@ -414,7 +433,7 @@ export default function MobileEventDetailScreen() {
             <View style={styles.broadcastCard}>
               <View style={styles.row}>
                 <Megaphone size={15} color={C.fiesta} />
-                <Text style={styles.sectionTitle}>Host updates</Text>
+                <Text style={styles.sectionTitle}>{t("eventDetail.hostUpdates")}</Text>
               </View>
               {event.broadcasts.map((b) => (
                 <View key={b.id} style={{ gap: 4 }}>
@@ -440,18 +459,18 @@ export default function MobileEventDetailScreen() {
           >
             {(
               [
-                { k: "bring", label: `Bring list (${event.bringItems.length})` },
-                { k: "polls", label: `Polls (${event.polls.length})` },
-                { k: "chat", label: `Discussion (${event.comments.length})` },
+                { k: "bring", label: t("eventDetail.bringTab", { count: event.bringItems.length }) },
+                { k: "polls", label: t("eventDetail.pollsTab", { count: event.polls.length }) },
+                { k: "chat", label: t("eventDetail.discussionTab", { count: event.comments.length }) },
               ] as const
-            ).map((t) => (
+            ).map((tab) => (
               <Pressable
-                key={t.k}
-                onPress={() => setHubTab(t.k)}
-                style={[styles.tabPill, hubTab === t.k && styles.tabPillActive]}
+                key={tab.k}
+                onPress={() => setHubTab(tab.k)}
+                style={[styles.tabPill, hubTab === tab.k && styles.tabPillActive]}
               >
-                <Text style={[styles.tabText, hubTab === t.k && styles.tabTextActive]}>
-                  {t.label}
+                <Text style={[styles.tabText, hubTab === tab.k && styles.tabTextActive]}>
+                  {tab.label}
                 </Text>
               </Pressable>
             ))}
@@ -471,11 +490,19 @@ export default function MobileEventDetailScreen() {
                         {item.label} ({item.quantity})
                       </Text>
                       {claimed && (
-                        <Text style={styles.claimedText}>Claimed by {item.claimedByName}</Text>
+                        <Text style={styles.claimedText}>
+                          {t("eventDetail.claimedBy", { name: item.claimedByName })}
+                        </Text>
                       )}
                     </View>
                     <Button
-                      label={isMine ? "Unclaim" : claimed ? "Claimed" : "Claim"}
+                      label={
+                        isMine
+                          ? t("eventDetail.unclaim")
+                          : claimed
+                            ? t("eventDetail.claimed")
+                            : t("eventDetail.claim")
+                      }
                       variant={isMine ? "outline" : claimed ? "secondary" : "going"}
                       disabled={claimed && !isMine}
                       compact
@@ -484,13 +511,13 @@ export default function MobileEventDetailScreen() {
                           await mobileApi.toggleClaimBringItem(
                             event.slug,
                             item.id,
-                            user ? undefined : guestName.trim() || "Guest",
+                            user ? undefined : guestName.trim() || t("common.guest"),
                           );
                           await refetch();
                         } catch (err) {
                           Alert.alert(
-                            "Could not update item",
-                            err instanceof Error ? err.message : "Try again.",
+                            t("eventDetail.bringTitle"),
+                            err instanceof Error ? err.message : t("common.tryAgain"),
                           );
                         }
                       }}
@@ -499,7 +526,7 @@ export default function MobileEventDetailScreen() {
                 );
               })}
               {event.bringItems.length === 0 && (
-                <Text style={styles.sub}>Nothing on the bring list yet.</Text>
+                <Text style={styles.sub}>{t("eventDetail.bringEmpty")}</Text>
               )}
             </View>
           )}
@@ -517,7 +544,7 @@ export default function MobileEventDetailScreen() {
                         key={opt.id}
                         onPress={async () => {
                           if (!user) {
-                            Alert.alert("Sign in", "Sign in on the Profile tab to vote in polls.");
+                            Alert.alert(t("common.signIn"), t("eventDetail.signInToVoteMobile"));
                             return;
                           }
                           await mobileApi.votePoll(event.slug, poll.id, opt.id);
@@ -535,7 +562,9 @@ export default function MobileEventDetailScreen() {
                   })}
                 </View>
               ))}
-              {event.polls.length === 0 && <Text style={styles.sub}>No polls yet.</Text>}
+              {event.polls.length === 0 && (
+                <Text style={styles.sub}>{t("eventDetail.pollsEmptyMobile")}</Text>
+              )}
             </View>
           )}
 
@@ -544,20 +573,20 @@ export default function MobileEventDetailScreen() {
               <View style={styles.rsvpRow}>
                 <View style={{ flex: 1 }}>
                   <Input
-                    placeholder="Write a message..."
+                    placeholder={t("eventDetail.discussionPlaceholderMobile")}
                     value={commentText}
                     onChangeText={setCommentText}
                   />
                 </View>
                 <Button
-                  label="Post"
+                  label={t("common.post")}
                   compact
                   onPress={async () => {
                     if (!commentText.trim()) return;
                     await mobileApi.addComment(
                       event.slug,
                       commentText.trim(),
-                      user ? undefined : guestName.trim() || "Guest",
+                      user ? undefined : guestName.trim() || t("common.guest"),
                     );
                     setCommentText("");
                     await refetch();
@@ -565,7 +594,7 @@ export default function MobileEventDetailScreen() {
                 />
               </View>
               {event.comments.map((cm) => {
-                const name = cm.author?.displayName ?? cm.guestName ?? "Guest";
+                const name = cm.author?.displayName ?? cm.guestName ?? t("common.guest");
                 return (
                   <View key={cm.id} style={styles.commentRow}>
                     <UserAvatar
@@ -616,12 +645,12 @@ export default function MobileEventDetailScreen() {
             {event.title}
           </Text>
           <Text style={styles.collapsedMeta} numberOfLines={1}>
-            {formatShortDate(event.startsAt)} at {formatTime24(event.startsAt)}
+            {whenLabel}
           </Text>
         </Animated.View>
       </Animated.View>
 
-      {/* Clean Floating Back Button Only (no "tabs" label) */}
+      {/* Clean Floating Back Button Only */}
       <View
         pointerEvents="box-none"
         style={[styles.floatingBar, { top: insets.top + 8 }]}
@@ -629,7 +658,7 @@ export default function MobileEventDetailScreen() {
         <Pressable
           onPress={handleBack}
           style={styles.backCircle}
-          accessibilityLabel="Go back"
+          accessibilityLabel={t("common.back")}
         >
           <ChevronLeft size={22} color="#FFFFFF" />
         </Pressable>

@@ -11,13 +11,13 @@ import {
   Smartphone,
   Unlock,
 } from "lucide-react";
-import { EVENT_CATEGORY_LABELS, type EventCardDto, type UserSummary } from "@festita/shared";
+import type { EventCardDto, UserSummary } from "@festita/shared";
+import { formatShortDate, formatTime24, useFestitaLocale, useTranslation } from "@festita/i18n";
 import { getApiClient } from "@/lib/api";
 import { EventCard } from "@/components/EventCard";
 import { EventPosterArt } from "@/components/EventPosterArt";
 import { AvatarStack } from "@/components/UserAvatar";
 import { Button } from "@/components/ui/button";
-import { formatEventDateShort, formatEventTime } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
   loader: async () => {
@@ -33,6 +33,8 @@ export const Route = createFileRoute("/")({
 
 function LandingPage() {
   const { initialEvents } = Route.useLoaderData();
+  const { t } = useTranslation();
+  const { locale } = useFestitaLocale();
 
   const { data } = useQuery({
     queryKey: ["landing-events"],
@@ -61,23 +63,20 @@ function LandingPage() {
       <section className="festita-stage">
         <div className="mx-auto max-w-[1440px] px-4 pb-9 pt-6 sm:px-6 lg:pb-16 lg:pt-12">
           <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
-            {/* Editorial Headline & Grounded Actions */}
             <div className="lg:col-span-5">
               <h1 className="font-display text-[34px] font-extrabold leading-[1.06] tracking-tight text-[var(--stage-foreground)] sm:text-5xl lg:text-[52px]">
-                Gatherings your friends actually show up to.
+                {t("landing.headline")}
               </h1>
 
               <p className="mt-4 max-w-lg text-sm leading-relaxed text-[var(--stage-muted)] sm:mt-5 sm:text-base">
-                Publish a poster, pin the neighborhood, and send one link. Guests confirm in two
-                taps, claim what they're bringing, and unlock the exact door address only when
-                they're going.
+                {t("landing.subtitle")}
               </p>
 
               <div className="mt-6 flex flex-wrap items-center gap-2.5 sm:mt-7 sm:gap-3">
                 <Button asChild size="lg" className="h-11 px-5 text-sm sm:h-12 sm:px-6">
                   <Link to="/discover">
                     <Compass className="h-4 w-4" />
-                    Explore events
+                    {t("landing.exploreCta")}
                   </Link>
                 </Button>
                 <Button
@@ -88,7 +87,7 @@ function LandingPage() {
                 >
                   <Link to="/create">
                     <Plus className="h-4 w-4" />
-                    Host an event
+                    {t("landing.hostCta")}
                   </Link>
                 </Button>
               </div>
@@ -102,14 +101,15 @@ function LandingPage() {
                     ringClassName="ring-2 ring-[var(--stage)]"
                   />
                   <p className="text-xs leading-snug text-[var(--stage-muted)]">
-                    <span className="font-bold text-white">{events.length} upcoming gatherings</span>{" "}
-                    hosted across São Paulo this week
+                    <span className="font-bold text-white">
+                      {t("landing.socialProofBold", { count: events.length })}
+                    </span>{" "}
+                    {t("landing.socialProofRest")}
                   </p>
                 </div>
               )}
             </div>
 
-            {/* Live Die-Cut Ticket Showcase */}
             <div className="relative lg:col-span-7">
               {heroEvent ? (
                 <div className="relative">
@@ -124,10 +124,10 @@ function LandingPage() {
               ) : (
                 <div className="rounded-[24px] border border-white/15 bg-white/6 p-10 text-center text-white/80">
                   <p className="font-display text-xl font-bold text-white">
-                    Ready for your first plan
+                    {t("landing.emptyHeroTitle")}
                   </p>
                   <p className="mt-2 text-sm text-[var(--stage-muted)]">
-                    Publish a poster and invite friends in under a minute.
+                    {t("landing.emptyHeroSub")}
                   </p>
                 </div>
               )}
@@ -136,25 +136,24 @@ function LandingPage() {
         </div>
       </section>
 
-      {/* Floating Porcelain Linen Sheet (mirrors Mobile's Velvet Frame) */}
+      {/* Floating Porcelain Linen Sheet */}
       <div className="mx-auto max-w-[1440px] px-0 sm:px-3 lg:px-4">
         <div className="festita-sheet overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.28)]">
-          {/* 1. Live Upcoming Lineup */}
           {showcaseEvents.length > 0 && (
             <section className="mx-auto max-w-[1360px] px-5 py-12 sm:px-8 lg:py-16">
               <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
                 <div>
                   <h2 className="font-display text-2xl font-extrabold text-[var(--foreground)] sm:text-3xl">
-                    Happening around the city
+                    {t("landing.happeningTitle")}
                   </h2>
                   <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-                    Live public gatherings open to join right now.
+                    {t("landing.happeningSub")}
                   </p>
                 </div>
                 <Button asChild variant="outline" size="sm">
                   <Link to="/discover">
                     <MapPin className="h-4 w-4 text-[var(--primary)]" />
-                    Open map &amp; full lineup
+                    {t("landing.openMapLineup")}
                   </Link>
                 </Button>
               </div>
@@ -174,14 +173,17 @@ function LandingPage() {
                         title={evt.title}
                       />
                       <span className="absolute left-3 top-3 rounded-full bg-[#FFFDF9]/95 px-2.5 py-1 text-[11px] font-bold text-[#0B1F1E] shadow-xs">
-                        {EVENT_CATEGORY_LABELS[evt.category]}
+                        {t(`categories.${evt.category}`)}
                       </span>
                     </div>
 
                     <div className="flex flex-1 flex-col justify-between p-4">
                       <div>
                         <p className="tabular-nums text-xs font-bold text-[var(--primary)]">
-                          {formatEventDateShort(evt.startsAt)} at {formatEventTime(evt.startsAt)}
+                          {t("common.atTime", {
+                            date: formatShortDate(evt.startsAt, locale),
+                            time: formatTime24(evt.startsAt, locale),
+                          })}
                         </p>
                         <h3 className="mt-1 line-clamp-2 font-display text-lg font-bold leading-snug text-[var(--foreground)] group-hover:text-[var(--primary)]">
                           {evt.title}
@@ -202,7 +204,7 @@ function LandingPage() {
                             size="sm"
                           />
                           <span className="tabular-nums text-xs font-semibold text-[var(--foreground)]">
-                            {evt.goingCount} going
+                            {t("common.goingCount", { count: evt.goingCount })}
                           </span>
                         </div>
                         <span className="text-xs font-semibold text-[var(--muted-foreground)]">
@@ -216,86 +218,84 @@ function LandingPage() {
             </section>
           )}
 
-          {/* 2. Tactile Product Vignettes (Real UI Artifacts, not empty icon cards) */}
+          {/* Tactile Product Vignettes */}
           <section className="border-t border-[var(--border)] bg-[var(--card)]/55">
             <div className="mx-auto max-w-[1360px] px-5 py-12 sm:px-8 lg:py-16">
               <div className="max-w-xl">
                 <h2 className="font-display text-2xl font-extrabold text-[var(--foreground)] sm:text-3xl">
-                  Built for the whole night, not just the invite link
+                  {t("landing.vignettesTitle")}
                 </h2>
                 <p className="mt-2 text-sm leading-relaxed text-[var(--muted-foreground)]">
-                  Every event gets a live bring list, quick polls, private door-code unlock, and
-                  automatic calendar sync — without making guests download anything first.
+                  {t("landing.vignettesSub")}
                 </p>
               </div>
 
               <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-3">
-                {/* Vignette 1: Bring List & Poll */}
                 <div className="flex flex-col justify-between rounded-[22px] border border-[var(--border)] bg-[var(--card)] p-5 shadow-[var(--shadow-card)]">
                   <div>
                     <h3 className="font-display text-lg font-bold text-[var(--foreground)]">
-                      Coordinate drinks and food without 40 messages
+                      {t("landing.v1Title")}
                     </h3>
                     <p className="mt-1.5 text-xs leading-relaxed text-[var(--muted-foreground)]">
-                      Guests claim items from the bring list in one tap and vote in quick polls right on the event page.
+                      {t("landing.v1Sub")}
                     </p>
                   </div>
 
                   <div className="mt-5 space-y-2 rounded-2xl border border-[var(--border)] bg-[var(--background)] p-3.5">
                     <div className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-xs">
                       <div>
-                        <p className="font-semibold text-[var(--foreground)]">Bags of ice (2)</p>
+                        <p className="font-semibold text-[var(--foreground)]">
+                          {t("landing.v1Item1")}
+                        </p>
                         <p className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--going)]">
                           <CheckCircle2 className="h-3 w-3" />
-                          Claimed by Lucas
+                          {t("landing.v1Item1Claimed")}
                         </p>
                       </div>
                       <span className="rounded-full bg-[var(--secondary)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--muted-foreground)]">
-                        Claimed
+                        {t("landing.v1Item1Badge")}
                       </span>
                     </div>
                     <div className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-xs">
                       <p className="font-semibold text-[var(--foreground)]">
-                        Sparkling water &amp; limes
+                        {t("landing.v1Item2")}
                       </p>
                       <span className="rounded-full bg-[var(--going)] px-2.5 py-0.5 text-[11px] font-bold text-white">
-                        Claim
+                        {t("landing.v1Item2Badge")}
                       </span>
                     </div>
                   </div>
                 </div>
 
-                {/* Vignette 2: Reveal Address on Going */}
                 <div className="flex flex-col justify-between rounded-[22px] border border-[var(--border)] bg-[var(--card)] p-5 shadow-[var(--shadow-card)]">
                   <div>
                     <h3 className="font-display text-lg font-bold text-[var(--foreground)]">
-                      Keep apartment addresses private until confirmed
+                      {t("landing.v2Title")}
                     </h3>
                     <p className="mt-1.5 text-xs leading-relaxed text-[var(--muted-foreground)]">
-                      Public discovery shows only the neighborhood. Once someone marks Going, the exact address and entry note unlock.
+                      {t("landing.v2Sub")}
                     </p>
                   </div>
 
                   <div className="mt-5 space-y-2 rounded-2xl border border-[var(--border)] bg-[var(--background)] p-3.5 text-xs">
                     <div className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-[var(--muted-foreground)]">
                       <Lock className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
-                      <span>Before joining: Pinheiros (approximate area)</span>
+                      <span>{t("landing.v2Locked")}</span>
                     </div>
                     <div className="flex items-center gap-2 rounded-xl border border-[var(--going)]/35 bg-[var(--going-tint)] px-3 py-2 font-semibold text-[var(--going)]">
                       <Unlock className="h-3.5 w-3.5 shrink-0" />
-                      <span>Unlocked: Rua dos Pinheiros, 612 (Buzz 14B)</span>
+                      <span>{t("landing.v2Unlocked")}</span>
                     </div>
                   </div>
                 </div>
 
-                {/* Vignette 3: Color-coded Month Calendar */}
                 <div className="flex flex-col justify-between rounded-[22px] border border-[var(--border)] bg-[var(--card)] p-5 shadow-[var(--shadow-card)]">
                   <div>
                     <h3 className="font-display text-lg font-bold text-[var(--foreground)]">
-                      See your whole month at a glance
+                      {t("landing.v3Title")}
                     </h3>
                     <p className="mt-1.5 text-xs leading-relaxed text-[var(--muted-foreground)]">
-                      Color-coded dots separate plans you're going to, promoted highlights, and nearby suggestions — synced to Apple or Google Calendar.
+                      {t("landing.v3Sub")}
                     </p>
                   </div>
 
@@ -330,15 +330,15 @@ function LandingPage() {
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-[var(--muted-foreground)]">
                       <span className="inline-flex items-center gap-1.5">
                         <span className="h-2 w-2 rounded-full bg-[#12B886]" />
-                        Going
+                        {t("calendar.kindGoing")}
                       </span>
                       <span className="inline-flex items-center gap-1.5">
                         <span className="h-2 w-2 rounded-full bg-[#FFB800]" />
-                        Promoted
+                        {t("calendar.kindPromoted")}
                       </span>
                       <span className="inline-flex items-center gap-1.5">
                         <span className="h-2 w-2 rounded-full bg-[#0EA5E9]" />
-                        Nearby
+                        {t("calendar.kindNearby")}
                       </span>
                     </div>
                   </div>
@@ -347,19 +347,19 @@ function LandingPage() {
             </div>
           </section>
 
-          {/* 3. Cross-Platform + Closing Invitation Band */}
+          {/* Cross-Platform Band */}
           <section className="mx-auto max-w-[1360px] px-5 py-12 sm:px-8 lg:py-16">
             <div className="festita-stage flex flex-col items-start justify-between gap-6 rounded-[24px] p-7 sm:p-10 lg:flex-row lg:items-center">
               <div className="max-w-xl">
                 <div className="inline-flex items-center gap-2 rounded-full border border-white/18 bg-white/10 px-3 py-1 text-xs font-semibold text-[var(--stage-foreground)]">
                   <Smartphone className="h-3.5 w-3.5 text-[#FFB800]" />
-                  Synced across web and mobile
+                  {t("landing.crossBadge")}
                 </div>
                 <h2 className="mt-4 font-display text-2xl font-extrabold text-white sm:text-3xl">
-                  Plan on desktop, check in from your pocket
+                  {t("landing.crossTitle")}
                 </h2>
                 <p className="mt-2 text-sm leading-relaxed text-[var(--stage-muted)]">
-                  Your account, profile photo, friend activity, and live calendar stay in sync across browser and phone automatically.
+                  {t("landing.crossSub")}
                 </p>
               </div>
 
@@ -367,7 +367,7 @@ function LandingPage() {
                 <Button asChild size="lg" className="h-11 px-6">
                   <Link to="/create">
                     <Plus className="h-4 w-4" />
-                    Host your first event
+                    {t("landing.hostFirstCta")}
                   </Link>
                 </Button>
                 <Button
@@ -378,7 +378,7 @@ function LandingPage() {
                 >
                   <Link to="/calendar">
                     <CalendarDays className="h-4 w-4" />
-                    View calendar
+                    {t("landing.viewCalendarCta")}
                   </Link>
                 </Button>
               </div>

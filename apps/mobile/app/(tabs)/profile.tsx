@@ -19,13 +19,16 @@ import {
   Camera,
   ChevronRight,
   Eye,
+  Globe,
   LogOut,
   Pencil,
   ShieldCheck,
   Users,
 } from "lucide-react-native";
 import { festitaColors, festitaRadii } from "@festita/design-tokens";
+import { useTranslation } from "@festita/i18n";
 import { mobileApi, useMobileAuth } from "@/lib/auth";
+import { useMobileLocale } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Input, TicketCard, TicketDivider } from "@/components/ui/card";
 import { FestitaWordmark } from "@/components/ui/FestitaMark";
@@ -33,9 +36,11 @@ import { UserAvatar } from "@/components/ui/UserAvatar";
 
 const C = festitaColors.light;
 
-const VISIBILITY_OPTIONS = ["Public", "Friends only", "Invite only"] as const;
+const VISIBILITY_KEYS = ["public", "friends", "invite_only"] as const;
 
 export default function ProfileScreen() {
+  const { t } = useTranslation();
+  const { locale, setLocale } = useMobileLocale();
   const router = useRouter();
   const { user, login, register, logout, updateProfile, uploadAvatar } = useMobileAuth();
 
@@ -76,7 +81,7 @@ export default function ProfileScreen() {
   const handlePickAvatar = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert("Photo access needed", "Allow photo library access to update your profile picture.");
+      Alert.alert(t("create.photoAccessTitle"), t("profile.photoAccessAvatarSub"));
       return;
     }
     const picked = await ImagePicker.launchImageLibraryAsync({
@@ -101,7 +106,10 @@ export default function ProfileScreen() {
           : { uri: asset.uri, name, type: mimeType },
       );
     } catch (err) {
-      Alert.alert("Could not upload photo", err instanceof Error ? err.message : "Try again.");
+      Alert.alert(
+        t("common.changePhoto"),
+        err instanceof Error ? err.message : t("common.tryAgain"),
+      );
     } finally {
       setUploadingPhoto(false);
     }
@@ -109,7 +117,7 @@ export default function ProfileScreen() {
 
   const handleSaveProfile = async () => {
     if (!editName.trim()) {
-      Alert.alert("Name required", "Enter your display name.");
+      Alert.alert(t("profile.displayNameLabel"), t("profile.nameRequired"));
       return;
     }
     setSavingProfile(true);
@@ -121,7 +129,10 @@ export default function ProfileScreen() {
       });
       setEditing(false);
     } catch (err) {
-      Alert.alert("Could not update profile", err instanceof Error ? err.message : "Try again.");
+      Alert.alert(
+        t("profile.profileDetails"),
+        err instanceof Error ? err.message : t("common.tryAgain"),
+      );
     } finally {
       setSavingProfile(false);
     }
@@ -136,7 +147,10 @@ export default function ProfileScreen() {
         await register({ email: email.trim(), password, displayName: displayName.trim() });
       }
     } catch (err) {
-      Alert.alert("Could not sign in", err instanceof Error ? err.message : "Try again.");
+      Alert.alert(
+        t("auth.signInFailedTitle"),
+        err instanceof Error ? err.message : t("common.tryAgain"),
+      );
     } finally {
       setBusy(false);
     }
@@ -148,8 +162,8 @@ export default function ProfileScreen() {
       await login({ email: "marina@festita.com", password: "festita1234" });
     } catch (err) {
       Alert.alert(
-        "Could not connect",
-        err instanceof Error ? err.message : "Check your network connection.",
+        t("auth.connectFailedTitle"),
+        err instanceof Error ? err.message : t("auth.checkNetwork"),
       );
     } finally {
       setBusy(false);
@@ -160,6 +174,34 @@ export default function ProfileScreen() {
   const hostingCount = scheduleQuery.data?.hosting.length ?? 0;
   const pastCount = scheduleQuery.data?.past.length ?? 0;
 
+  const languageSwitchRow = (
+    <View style={styles.settingRow}>
+      <View style={[styles.settingIcon, { backgroundColor: C.surfaceMuted }]}>
+        <Globe size={16} color={C.ink} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.settingTitle}>{t("common.language")}</Text>
+        <Text style={styles.settingSub}>{t("common.languageSub")}</Text>
+      </View>
+      <View style={styles.langPillWrap}>
+        <Pressable
+          onPress={() => void setLocale("pt-BR")}
+          style={[styles.langBtn, locale === "pt-BR" && styles.langBtnActive]}
+        >
+          <Text style={[styles.langText, locale === "pt-BR" && styles.langTextActive]}>
+            PT-BR
+          </Text>
+        </Pressable>
+        <Pressable
+          onPress={() => void setLocale("en")}
+          style={[styles.langBtn, locale === "en" && styles.langBtnActive]}
+        >
+          <Text style={[styles.langText, locale === "en" && styles.langTextActive]}>EN</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+
   return (
     <SafeAreaView style={styles.screen} edges={["top"]}>
       {/* Unified Pine-Teal Top Stage */}
@@ -169,7 +211,7 @@ export default function ProfileScreen() {
             <Pressable
               onPress={() => void handlePickAvatar()}
               disabled={uploadingPhoto}
-              accessibilityLabel="Change profile photo"
+              accessibilityLabel={t("common.changeProfilePhoto")}
               style={styles.avatarTap}
             >
               <UserAvatar
@@ -197,16 +239,18 @@ export default function ProfileScreen() {
             <Pressable
               onPress={() => setEditing((v) => !v)}
               style={styles.editPill}
-              accessibilityLabel="Edit profile"
+              accessibilityLabel={t("common.edit")}
             >
               <Pencil size={13} color={C.stageInk} />
-              <Text style={styles.editPillText}>{editing ? "Done" : "Edit"}</Text>
+              <Text style={styles.editPillText}>
+                {editing ? t("common.done") : t("common.edit")}
+              </Text>
             </Pressable>
           </View>
         ) : (
           <>
             <FestitaWordmark onDark />
-            <Text style={styles.stageSub}>Sign in to host events, follow friends, and sync plans.</Text>
+            <Text style={styles.stageSub}>{t("profile.signInPromptMobile")}</Text>
           </>
         )}
       </View>
@@ -217,47 +261,49 @@ export default function ProfileScreen() {
           <ScrollView contentContainerStyle={styles.content}>
             <TicketCard style={{ gap: 10 }}>
               <Text style={styles.heading}>
-                {mode === "signin" ? "Sign in" : "Create account"}
+                {mode === "signin" ? t("auth.signInTab") : t("auth.registerTab")}
               </Text>
               {mode === "register" && (
-                <Input placeholder="Your name" value={displayName} onChangeText={setDisplayName} />
+                <Input
+                  placeholder={t("auth.nameLabel")}
+                  value={displayName}
+                  onChangeText={setDisplayName}
+                />
               )}
               <Input
                 autoCapitalize="none"
                 keyboardType="email-address"
-                placeholder="Email"
+                placeholder={t("auth.emailLabel")}
                 value={email}
                 onChangeText={setEmail}
               />
               <Input
                 secureTextEntry
-                placeholder="Password"
+                placeholder={t("auth.passwordLabel")}
                 value={password}
                 onChangeText={setPassword}
               />
               <Button
-                label={mode === "signin" ? "Sign in" : "Create account"}
+                label={mode === "signin" ? t("auth.signInBtn") : t("auth.createAccountBtn")}
                 disabled={busy}
                 onPress={() => void handleAuth()}
               />
               <Button
-                label={
-                  mode === "signin"
-                    ? "Need an account? Sign up"
-                    : "Already have an account? Sign in"
-                }
+                label={mode === "signin" ? t("auth.needAccount") : t("auth.haveAccount")}
                 variant="secondary"
                 compact
                 onPress={() => setMode((m) => (m === "signin" ? "register" : "signin"))}
               />
               <TicketDivider />
               <Button
-                label="Try demo account (marina@festita.com)"
+                label={t("auth.demoBtn")}
                 variant="outline"
                 disabled={busy}
                 onPress={() => void handleDemo()}
               />
             </TicketCard>
+
+            <View style={styles.settingsCard}>{languageSwitchRow}</View>
           </ScrollView>
         ) : (
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -266,53 +312,59 @@ export default function ProfileScreen() {
               {editing ? (
                 <View style={{ gap: 10 }}>
                   <View style={styles.field}>
-                    <Text style={styles.fieldLabel}>Display name</Text>
-                    <Input value={editName} onChangeText={setEditName} placeholder="Your name" />
+                    <Text style={styles.fieldLabel}>{t("profile.displayNameLabel")}</Text>
+                    <Input
+                      value={editName}
+                      onChangeText={setEditName}
+                      placeholder={t("profile.displayNamePlaceholder")}
+                    />
                   </View>
                   <View style={styles.field}>
-                    <Text style={styles.fieldLabel}>Home city</Text>
-                    <Input value={editCity} onChangeText={setEditCity} placeholder="São Paulo" />
+                    <Text style={styles.fieldLabel}>{t("profile.homeCityLabel")}</Text>
+                    <Input
+                      value={editCity}
+                      onChangeText={setEditCity}
+                      placeholder={t("profile.homeCityPlaceholder")}
+                    />
                   </View>
                   <View style={styles.field}>
-                    <Text style={styles.fieldLabel}>Bio</Text>
+                    <Text style={styles.fieldLabel}>{t("profile.bioLabel")}</Text>
                     <Input
                       multiline
                       numberOfLines={3}
                       value={editBio}
                       onChangeText={setEditBio}
-                      placeholder="What kind of gatherings do you enjoy?"
+                      placeholder={t("profile.bioPlaceholder")}
                       style={{ minHeight: 72, textAlignVertical: "top" }}
                     />
                   </View>
                   <Button
-                    label={savingProfile ? "Saving..." : "Save changes"}
+                    label={savingProfile ? t("common.saving") : t("common.saveChanges")}
                     disabled={savingProfile}
                     onPress={() => void handleSaveProfile()}
                   />
                 </View>
               ) : (
                 <>
-                  <Text style={styles.bio}>
-                    {user.bio || "Add a short bio so hosts and friends know what you're into."}
-                  </Text>
+                  <Text style={styles.bio}>{user.bio || t("profile.bioEmpty")}</Text>
                   <View style={styles.metricsRow}>
                     <Pressable
                       onPress={() => router.push("/my-events")}
                       style={styles.metricTile}
                     >
                       <Text style={styles.metricNum}>{goingCount}</Text>
-                      <Text style={styles.metricLabel}>Going</Text>
+                      <Text style={styles.metricLabel}>{t("profile.goingStat")}</Text>
                     </Pressable>
                     <Pressable
                       onPress={() => router.push("/my-events")}
                       style={styles.metricTile}
                     >
                       <Text style={styles.metricNum}>{hostingCount}</Text>
-                      <Text style={styles.metricLabel}>Hosting</Text>
+                      <Text style={styles.metricLabel}>{t("profile.hostingStat")}</Text>
                     </Pressable>
                     <View style={styles.metricTile}>
                       <Text style={styles.metricNum}>{pastCount}</Text>
-                      <Text style={styles.metricLabel}>Attended</Text>
+                      <Text style={styles.metricLabel}>{t("profile.attendedStat")}</Text>
                     </View>
                   </View>
                 </>
@@ -321,15 +373,19 @@ export default function ProfileScreen() {
 
             {/* Settings Section */}
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Settings</Text>
+              <Text style={styles.sectionTitle}>{t("profile.settingsTitle")}</Text>
               <View style={styles.settingsCard}>
+                {languageSwitchRow}
+
+                <View style={styles.divider} />
+
                 <View style={styles.settingRow}>
                   <View style={[styles.settingIcon, { backgroundColor: C.verdigrisTint }]}>
                     <Bell size={16} color={C.verdigrisDeep} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.settingTitle}>Event reminders</Text>
-                    <Text style={styles.settingSub}>Notify 2 hours before events you're going to</Text>
+                    <Text style={styles.settingTitle}>{t("profile.remindersTitle")}</Text>
+                    <Text style={styles.settingSub}>{t("profile.remindersSub")}</Text>
                   </View>
                   <Switch
                     value={eventReminders}
@@ -345,8 +401,8 @@ export default function ProfileScreen() {
                     <Users size={16} color={C.marigoldInk} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.settingTitle}>Friend activity</Text>
-                    <Text style={styles.settingSub}>Show updates when friends join nearby events</Text>
+                    <Text style={styles.settingTitle}>{t("profile.friendAlertsTitle")}</Text>
+                    <Text style={styles.settingSub}>{t("profile.friendAlertsSub")}</Text>
                   </View>
                   <Switch
                     value={friendAlerts}
@@ -359,7 +415,7 @@ export default function ProfileScreen() {
 
                 <Pressable
                   onPress={() =>
-                    setDefaultPrivacyIdx((i) => (i + 1) % VISIBILITY_OPTIONS.length)
+                    setDefaultPrivacyIdx((i) => (i + 1) % VISIBILITY_KEYS.length)
                   }
                   style={styles.settingRow}
                 >
@@ -367,11 +423,11 @@ export default function ProfileScreen() {
                     <Eye size={16} color={C.ink} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.settingTitle}>Default event visibility</Text>
-                    <Text style={styles.settingSub}>Tap to change default for new events</Text>
+                    <Text style={styles.settingTitle}>{t("profile.defaultVisibilityTitle")}</Text>
+                    <Text style={styles.settingSub}>{t("profile.defaultVisibilitySubMobile")}</Text>
                   </View>
                   <Text style={styles.settingValue}>
-                    {VISIBILITY_OPTIONS[defaultPrivacyIdx]}
+                    {t(`visibility.${VISIBILITY_KEYS[defaultPrivacyIdx]}`)}
                   </Text>
                 </Pressable>
 
@@ -386,8 +442,8 @@ export default function ProfileScreen() {
                         <CalendarDays size={16} color="#0369A1" />
                       </View>
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.settingTitle}>Sync phone calendar</Text>
-                        <Text style={styles.settingSub}>Auto-subscribe your Going events</Text>
+                        <Text style={styles.settingTitle}>{t("profile.syncCalendarTitle")}</Text>
+                        <Text style={styles.settingSub}>{t("profile.syncCalendarSub")}</Text>
                       </View>
                       <ChevronRight size={17} color={C.graphite} />
                     </Pressable>
@@ -398,7 +454,7 @@ export default function ProfileScreen() {
 
             {/* Account Section */}
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Account</Text>
+              <Text style={styles.sectionTitle}>{t("profile.accountTitle")}</Text>
               <View style={styles.settingsCard}>
                 <View style={styles.settingRow}>
                   <View style={[styles.settingIcon, { backgroundColor: C.surfaceMuted }]}>
@@ -406,7 +462,7 @@ export default function ProfileScreen() {
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.settingTitle}>{user.email}</Text>
-                    <Text style={styles.settingSub}>Signed in with Better Auth</Text>
+                    <Text style={styles.settingSub}>{t("profile.betterAuthSub")}</Text>
                   </View>
                 </View>
 
@@ -420,8 +476,10 @@ export default function ProfileScreen() {
                     <LogOut size={16} color={C.crimson} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={[styles.settingTitle, { color: C.crimson }]}>Sign out</Text>
-                    <Text style={styles.settingSub}>End your session on this device</Text>
+                    <Text style={[styles.settingTitle, { color: C.crimson }]}>
+                      {t("common.signOut")}
+                    </Text>
+                    <Text style={styles.settingSub}>{t("profile.signOutMobileSub")}</Text>
                   </View>
                 </Pressable>
               </View>
@@ -532,5 +590,29 @@ const styles = StyleSheet.create({
   settingTitle: { fontSize: 14, fontWeight: "700", color: C.ink },
   settingSub: { fontSize: 12, color: C.graphite, marginTop: 1 },
   settingValue: { fontSize: 12, fontWeight: "700", color: C.fiesta },
+  langPillWrap: {
+    flexDirection: "row",
+    backgroundColor: C.surfaceMuted,
+    borderRadius: festitaRadii.pill,
+    borderWidth: 1,
+    borderColor: C.hairline,
+    padding: 2,
+  },
+  langBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: festitaRadii.pill,
+  },
+  langBtnActive: {
+    backgroundColor: C.stage,
+  },
+  langText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: C.graphite,
+  },
+  langTextActive: {
+    color: C.stageInk,
+  },
   divider: { height: 1, backgroundColor: C.hairline, marginLeft: 60 },
 });

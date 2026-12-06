@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { CalendarDays, Camera, Compass, LogOut, Moon, Plus, Settings, Sun, Users } from "lucide-react";
+import { useTranslation } from "@festita/i18n";
 import { FestitaLogo } from "./FestitaLogo";
 import { UserAvatar } from "./UserAvatar";
 import { Button } from "./ui/button";
@@ -16,6 +17,7 @@ import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 export function Header() {
+  const { t } = useTranslation();
   const { user, logout, uploadAvatar, toast } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -30,16 +32,16 @@ export function Header() {
     try {
       await uploadAvatar(file);
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Could not upload photo.", "error");
+      toast(err instanceof Error ? err.message : t("create.uploadFailedTitle"), "error");
     } finally {
       setUploadingPhoto(false);
     }
   };
 
   const navItems = [
-    { to: "/discover", label: "Discover", icon: Compass },
-    { to: "/calendar", label: "Calendar", icon: CalendarDays },
-    { to: "/friends", label: "Friends", icon: Users },
+    { to: "/discover", label: t("common.discover"), icon: Compass },
+    { to: "/calendar", label: t("common.calendar"), icon: CalendarDays },
+    { to: "/friends", label: t("common.friends"), icon: Users },
   ] as const;
 
   return (
@@ -77,7 +79,7 @@ export function Header() {
           <button
             type="button"
             onClick={toggleTheme}
-            aria-label="Toggle color theme"
+            aria-label={t("common.toggleTheme")}
             className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/6 text-[var(--stage-foreground)] transition-colors hover:bg-white/14 cursor-pointer"
           >
             {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
@@ -86,7 +88,7 @@ export function Header() {
           <Button asChild size="sm" className="hidden h-9 rounded-full px-4 md:inline-flex">
             <Link to="/create">
               <Plus className="h-4 w-4" />
-              <span>Create event</span>
+              <span>{t("common.createEvent")}</span>
             </Link>
           </Button>
 
@@ -116,11 +118,7 @@ export function Header() {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56">
                   <div className="flex items-center gap-2.5 px-2.5 py-2">
-                    <UserAvatar
-                      name={user.displayName}
-                      avatarUrl={user.avatarUrl}
-                      size="lg"
-                    />
+                    <UserAvatar name={user.displayName} avatarUrl={user.avatarUrl} size="lg" />
                     <div className="min-w-0">
                       <p className="truncate text-sm font-bold text-[var(--foreground)]">
                         {user.displayName}
@@ -134,7 +132,7 @@ export function Header() {
                   <DropdownMenuItem asChild>
                     <Link to="/profile" className="w-full">
                       <Settings className="h-4 w-4" />
-                      Profile &amp; settings
+                      {t("common.profileAndSettings")}
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem
@@ -142,18 +140,18 @@ export function Header() {
                     onSelect={() => fileInputRef.current?.click()}
                   >
                     <Camera className="h-4 w-4" />
-                    {uploadingPhoto ? "Uploading photo..." : "Change profile photo"}
+                    {uploadingPhoto ? t("common.uploadingPhoto") : t("common.changeProfilePhoto")}
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link to="/calendar" className="w-full">
                       <CalendarDays className="h-4 w-4" />
-                      Calendar
+                      {t("common.calendar")}
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link to="/friends" className="w-full">
                       <Users className="h-4 w-4" />
-                      Friends
+                      {t("common.friends")}
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
@@ -162,7 +160,7 @@ export function Header() {
                     className="text-[var(--destructive)]"
                   >
                     <LogOut className="h-4 w-4" />
-                    Sign out
+                    {t("common.signOut")}
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -172,7 +170,7 @@ export function Header() {
               to="/auth"
               className="inline-flex h-9 items-center justify-center rounded-full border border-white/20 bg-white/8 px-3.5 text-xs font-semibold text-[var(--stage-foreground)] transition-colors hover:bg-white/16"
             >
-              Sign in
+              {t("common.signIn")}
             </Link>
           )}
         </div>

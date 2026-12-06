@@ -15,14 +15,19 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, MapPin, Search, UserPlus, X } from "lucide-react-native";
 import {
   EVENT_CATEGORIES,
-  EVENT_CATEGORY_LABELS,
   type EventCategory,
   type TimeFilter,
   type UserSummary,
 } from "@festita/shared";
 import { festitaColors, festitaRadii } from "@festita/design-tokens";
+import {
+  formatDateSealParts,
+  formatShortDate,
+  formatTime24,
+  normalizeLocale,
+  useTranslation,
+} from "@festita/i18n";
 import { mobileApi, useMobileAuth } from "@/lib/auth";
-import { formatShortDate, formatTime24 } from "@/lib/config";
 import { Badge, Input, TicketCard } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { EventPosterArt, FestitaWordmark } from "@/components/ui/FestitaMark";
@@ -30,20 +35,7 @@ import { AvatarStack, UserAvatar } from "@/components/ui/UserAvatar";
 
 const C = festitaColors.light;
 
-const TIME_CHIPS: { value: TimeFilter; label: string }[] = [
-  { value: "all", label: "All upcoming" },
-  { value: "tonight", label: "Tonight" },
-  { value: "weekend", label: "This weekend" },
-  { value: "week", label: "This week" },
-];
-
-function getDateParts(iso: string) {
-  const d = new Date(iso);
-  return {
-    weekday: d.toLocaleDateString("en-US", { weekday: "short" }),
-    day: String(d.getDate()),
-  };
-}
+const TIME_VALUES: TimeFilter[] = ["all", "tonight", "weekend", "week"];
 
 function isTonight(iso: string): boolean {
   const now = new Date();
@@ -55,15 +47,9 @@ function isTonight(iso: string): boolean {
   );
 }
 
-function formatFriendNames(friends: UserSummary[]): string {
-  const names = friends.map((f) => f.displayName.split(" ")[0] ?? f.displayName);
-  if (names.length === 0) return "";
-  if (names.length === 1) return `${names[0]} is going`;
-  if (names.length === 2) return `${names[0]} and ${names[1]} are going`;
-  return `${names[0]}, ${names[1]} and ${names.length - 2} more are going`;
-}
-
 export default function ExploreScreen() {
+  const { t, i18n } = useTranslation();
+  const locale = normalizeLocale(i18n.language);
   const router = useRouter();
   const queryClient = useQueryClient();
   const { user } = useMobileAuth();
@@ -115,10 +101,36 @@ export default function ExploreScreen() {
   const cityLabel = user?.homeCity || "São Paulo";
   const statusSummary =
     view === "nearby"
-      ? `${cityLabel}, ${allEvents.length} upcoming${tonightCount > 0 ? `, ${tonightCount} tonight` : ""}`
+      ? tonightCount > 0
+        ? t("discover.summaryNearbyTonight", {
+            city: cityLabel,
+            total: allEvents.length,
+            tonight: tonightCount,
+          })
+        : t("discover.summaryNearby", {
+            city: cityLabel,
+            total: allEvents.length,
+          })
       : user
-        ? `${acceptedFriends.length} ${acceptedFriends.length === 1 ? "friend" : "friends"}, ${friendActivityEvents.length} ${friendActivityEvents.length === 1 ? "plan" : "plans"} active`
-        : "Sign in to follow what friends are attending";
+        ? t("discover.summaryFriends", {
+            friends: acceptedFriends.length,
+            plans: friendActivityEvents.length,
+          })
+        : t("discover.summaryFriendsSignedOut");
+
+  const formatFriendNames = (friends: UserSummary[]): string => {
+    const names = friends.map((f) => f.displayName.split(" ")[0] ?? f.displayName);
+    if (names.length === 0) return "";
+    if (names.length === 1) return t("discover.friendGoingOne", { first: names[0] });
+    if (names.length === 2) {
+      return t("discover.friendGoingTwo", { first: names[0], second: names[1] });
+    }
+    return t("discover.friendGoingMany", {
+      first: names[0],
+      second: names[1],
+      rest: names.length - 2,
+    });
+  };
 
   const handleSearchFriends = async () => {
     if (!friendSearch.trim()) {
@@ -130,7 +142,7 @@ export default function ExploreScreen() {
       const res = await mobileApi.searchUsers(friendSearch.trim());
       setSearchResults(res.users);
     } catch {
-      Alert.alert("Search failed", "Could not search people right now.");
+      Alert.alert(t("common.search"), t("discover.searchError"));
     } finally {
       setSearchingFriends(false);
     }
@@ -140,9 +152,12 @@ export default function ExploreScreen() {
     try {
       await mobileApi.sendFriendRequest({ targetUserId });
       await queryClient.invalidateQueries({ queryKey: ["mobile-friends"] });
-      Alert.alert("Request sent", "They'll appear in your friends list once accepted.");
+      Alert.alert(t("discover.requestSentTitle"), t("discover.requestSentSub"));
     } catch (err) {
-      Alert.alert("Could not send request", err instanceof Error ? err.message : "Try again.");
+      Alert.alert(
+        t("discover.requestError"),
+        err instanceof Error ? err.message : t("common.tryAgain"),
+      );
     }
   };
 
@@ -152,7 +167,7 @@ export default function ExploreScreen() {
       await queryClient.invalidateQueries({ queryKey: ["mobile-friends"] });
       await queryClient.invalidateQueries({ queryKey: ["mobile-events-all"] });
     } catch {
-      Alert.alert("Could not update request", "Please try again.");
+      Alert.alert(t("discover.updateRequestError"), t("common.tryAgain"));
     }
   };
 
@@ -169,7 +184,7 @@ export default function ExploreScreen() {
               style={[styles.segmentBtn, view === "nearby" && styles.segmentBtnActive]}
             >
               <Text style={[styles.segmentText, view === "nearby" && styles.segmentTextActive]}>
-                Nearby
+                {t("discover.nearby")}
               </Text>
             </Pressable>
             <Pressable
@@ -177,7 +192,7 @@ export default function ExploreScreen() {
               style={[styles.segmentBtn, view === "friends" && styles.segmentBtnActive]}
             >
               <Text style={[styles.segmentText, view === "friends" && styles.segmentTextActive]}>
-                Friends
+                {t("discover.friends")}
               </Text>
               {incomingRequests.length > 0 && <View style={styles.notifDot} />}
             </Pressable>
@@ -193,7 +208,7 @@ export default function ExploreScreen() {
           <>
             <View style={styles.filters}>
               <Input
-                placeholder="Search neighborhood, music, dinner..."
+                placeholder={t("discover.searchPlaceholder")}
                 value={search}
                 onChangeText={setSearch}
                 style={{ borderRadius: festitaRadii.pill, paddingHorizontal: 16 }}
@@ -204,15 +219,15 @@ export default function ExploreScreen() {
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.chipRow}
               >
-                {TIME_CHIPS.map((chip) => {
-                  const active = time === chip.value;
+                {TIME_VALUES.map((val) => {
+                  const active = time === val;
                   return (
                     <Pressable
-                      key={chip.value}
-                      onPress={() => setTime(chip.value)}
+                      key={val}
+                      onPress={() => setTime(val)}
                       style={[styles.chip, active && styles.chipMarigold]}
                     >
-                      <Text style={styles.chipText}>{chip.label}</Text>
+                      <Text style={styles.chipText}>{t(`timeFilters.${val}`)}</Text>
                     </Pressable>
                   );
                 })}
@@ -228,7 +243,7 @@ export default function ExploreScreen() {
                   style={[styles.chip, !category && styles.chipStage]}
                 >
                   <Text style={[styles.chipText, !category && styles.chipTextLight]}>
-                    Everything
+                    {t("categories.all")}
                   </Text>
                 </Pressable>
                 {EVENT_CATEGORIES.map((cat) => {
@@ -240,7 +255,7 @@ export default function ExploreScreen() {
                       style={[styles.chip, active && styles.chipFiesta]}
                     >
                       <Text style={[styles.chipText, active && styles.chipTextLight]}>
-                        {EVENT_CATEGORY_LABELS[cat]}
+                        {t(`categories.${cat}`)}
                       </Text>
                     </Pressable>
                   );
@@ -261,14 +276,12 @@ export default function ExploreScreen() {
               }
               ListEmptyComponent={
                 <View style={styles.empty}>
-                  <Text style={styles.emptyTitle}>No events match these filters.</Text>
-                  <Text style={styles.emptySub}>
-                    Clear a filter or create the first plan in your area.
-                  </Text>
+                  <Text style={styles.emptyTitle}>{t("discover.emptyTitle")}</Text>
+                  <Text style={styles.emptySub}>{t("discover.emptySub")}</Text>
                 </View>
               }
               renderItem={({ item }) => {
-                const dp = getDateParts(item.startsAt);
+                const dp = formatDateSealParts(item.startsAt, locale);
                 return (
                   <Pressable
                     onPress={() =>
@@ -287,12 +300,15 @@ export default function ExploreScreen() {
                         <Text style={styles.dateSealNum}>{dp.day}</Text>
                       </View>
                       <View style={styles.posterBadge}>
-                        <Badge label={EVENT_CATEGORY_LABELS[item.category]} tone="marigold" />
+                        <Badge label={t(`categories.${item.category}`)} tone="marigold" />
                       </View>
                     </View>
                     <View style={styles.cardBody}>
                       <Text style={styles.dateText}>
-                        {formatShortDate(item.startsAt)} at {formatTime24(item.startsAt)}
+                        {t("common.atTime", {
+                          date: formatShortDate(item.startsAt, locale),
+                          time: formatTime24(item.startsAt, locale),
+                        })}
                       </Text>
                       <Text style={styles.title} numberOfLines={2}>
                         {item.title}
@@ -317,13 +333,13 @@ export default function ExploreScreen() {
                             size={24}
                             borderColor={C.surface}
                           />
-                          <Text style={styles.goingText}>{item.goingCount} going</Text>
+                          <Text style={styles.goingText}>
+                            {t("common.goingCount", { count: item.goingCount })}
+                          </Text>
                         </View>
                         {item.friendsGoing.length > 0 ? (
                           <Badge
-                            label={`${item.friendsGoing.length} ${
-                              item.friendsGoing.length === 1 ? "friend" : "friends"
-                            }`}
+                            label={t("common.friendCount", { count: item.friendsGoing.length })}
                             tone="marigold"
                           />
                         ) : (
@@ -339,7 +355,9 @@ export default function ExploreScreen() {
                                 item.myRsvpStatus === "going" && styles.rsvpPillGoingText,
                               ]}
                             >
-                              {item.myRsvpStatus === "going" ? "Going" : "Join"}
+                              {item.myRsvpStatus === "going"
+                                ? t("attendance.goingBadge")
+                                : t("attendance.join")}
                             </Text>
                           </View>
                         )}
@@ -353,11 +371,12 @@ export default function ExploreScreen() {
         ) : !user ? (
           <View style={styles.authGate}>
             <TicketCard style={{ gap: 12 }}>
-              <Text style={styles.emptyTitle}>See what your friends are going to</Text>
-              <Text style={styles.emptySub}>
-                Sign in to follow friend activity, accept requests, and join plans your crew is already on.
-              </Text>
-              <Button label="Sign in on Profile" onPress={() => router.push("/profile")} />
+              <Text style={styles.emptyTitle}>{t("discover.friendsSignInTitle")}</Text>
+              <Text style={styles.emptySub}>{t("discover.friendsSignInSub")}</Text>
+              <Button
+                label={t("discover.signInOnProfile")}
+                onPress={() => router.push("/profile")}
+              />
             </TicketCard>
           </View>
         ) : (
@@ -377,7 +396,7 @@ export default function ExploreScreen() {
             {/* Pending incoming requests */}
             {incomingRequests.length > 0 && (
               <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Friend requests</Text>
+                <Text style={styles.sectionTitle}>{t("discover.friendRequests")}</Text>
                 {incomingRequests.map((req) => (
                   <View key={req.id} style={styles.personRow}>
                     <UserAvatar
@@ -392,14 +411,14 @@ export default function ExploreScreen() {
                     <Pressable
                       onPress={() => void handleRespondRequest(req.id, "accept")}
                       style={styles.acceptBtn}
-                      accessibilityLabel="Accept request"
+                      accessibilityLabel={t("discover.requestAccepted")}
                     >
                       <Check size={16} color="#FFFFFF" />
                     </Pressable>
                     <Pressable
                       onPress={() => void handleRespondRequest(req.id, "decline")}
                       style={styles.declineBtn}
-                      accessibilityLabel="Decline request"
+                      accessibilityLabel={t("discover.requestDeclined")}
                     >
                       <X size={16} color={C.ink} />
                     </Pressable>
@@ -410,13 +429,11 @@ export default function ExploreScreen() {
 
             {/* Friend Activity Feed */}
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Friend activity</Text>
+              <Text style={styles.sectionTitle}>{t("discover.friendActivity")}</Text>
               {friendActivityEvents.length === 0 ? (
                 <View style={styles.quietBox}>
-                  <Text style={styles.quietTitle}>No friend activity yet</Text>
-                  <Text style={styles.quietSub}>
-                    When your friends mark Going on an event, their plans show up here.
-                  </Text>
+                  <Text style={styles.quietTitle}>{t("discover.noFriendActivityTitle")}</Text>
+                  <Text style={styles.quietSub}>{t("discover.noFriendActivitySub")}</Text>
                 </View>
               ) : (
                 friendActivityEvents.map((evt) => (
@@ -448,7 +465,10 @@ export default function ExploreScreen() {
                       </View>
                       <View style={{ flex: 1, gap: 2 }}>
                         <Text style={styles.activityDate}>
-                          {formatShortDate(evt.startsAt)} at {formatTime24(evt.startsAt)}
+                          {t("common.atTime", {
+                            date: formatShortDate(evt.startsAt, locale),
+                            time: formatTime24(evt.startsAt, locale),
+                          })}
                         </Text>
                         <Text style={styles.activityTitle} numberOfLines={1}>
                           {evt.title}
@@ -465,9 +485,11 @@ export default function ExploreScreen() {
 
             {/* Your Friends Strip */}
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Your friends ({acceptedFriends.length})</Text>
+              <Text style={styles.sectionTitle}>
+                {t("discover.yourFriends", { count: acceptedFriends.length })}
+              </Text>
               {acceptedFriends.length === 0 ? (
-                <Text style={styles.quietSub}>Search below to add people you know.</Text>
+                <Text style={styles.quietSub}>{t("discover.noFriendsYet")}</Text>
               ) : (
                 <ScrollView
                   horizontal
@@ -495,11 +517,11 @@ export default function ExploreScreen() {
 
             {/* Find People */}
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Find people</Text>
+              <Text style={styles.sectionTitle}>{t("discover.findPeople")}</Text>
               <View style={styles.searchRow}>
                 <View style={{ flex: 1 }}>
                   <Input
-                    placeholder="Search by name or @handle"
+                    placeholder={t("discover.findPeoplePlaceholder")}
                     value={friendSearch}
                     onChangeText={setFriendSearch}
                     onSubmitEditing={() => void handleSearchFriends()}
@@ -511,7 +533,7 @@ export default function ExploreScreen() {
                   onPress={() => void handleSearchFriends()}
                   disabled={searchingFriends}
                   style={styles.searchBtn}
-                  accessibilityLabel="Search people"
+                  accessibilityLabel={t("common.search")}
                 >
                   <Search size={17} color="#FFFFFF" />
                 </Pressable>
@@ -529,7 +551,7 @@ export default function ExploreScreen() {
                     <Text style={styles.personHandle}>@{person.handle}</Text>
                   </View>
                   <Button
-                    label="Add"
+                    label={t("common.add")}
                     variant="outline"
                     compact
                     icon={<UserPlus size={13} color={C.ink} />}
@@ -540,7 +562,7 @@ export default function ExploreScreen() {
 
               {suggestions.length > 0 && (
                 <View style={{ gap: 8, marginTop: 4 }}>
-                  <Text style={styles.subLabel}>People on Festita</Text>
+                  <Text style={styles.subLabel}>{t("discover.peopleOnFestita")}</Text>
                   {suggestions.map((person) => (
                     <View key={person.id} style={styles.personRow}>
                       <UserAvatar
@@ -553,7 +575,7 @@ export default function ExploreScreen() {
                         <Text style={styles.personHandle}>@{person.handle}</Text>
                       </View>
                       <Button
-                        label="Add"
+                        label={t("common.add")}
                         variant="outline"
                         compact
                         icon={<UserPlus size={13} color={C.ink} />}

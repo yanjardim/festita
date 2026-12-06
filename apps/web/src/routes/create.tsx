@@ -3,11 +3,11 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ImagePlus, Lock, MapPin, Plus, Search, Trash2 } from "lucide-react";
 import {
   EVENT_CATEGORIES,
-  EVENT_CATEGORY_LABELS,
   type EventCategory,
   type EventVisibility,
 } from "@festita/shared";
 import { festitaCoverPresets } from "@festita/design-tokens";
+import { useTranslation } from "@festita/i18n";
 import { getApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { EventPosterArt } from "@/components/EventPosterArt";
@@ -31,6 +31,7 @@ function PickerCameraSync({ lat, lng }: { lat: number; lng: number }) {
 }
 
 function CreateEventPage() {
+  const { t } = useTranslation();
   const { user, toast } = useAuth();
   const navigate = useNavigate();
 
@@ -63,8 +64,8 @@ function CreateEventPage() {
 
   const [visibility, setVisibility] = React.useState<EventVisibility>("public");
   const [capacity, setCapacity] = React.useState("");
-  const [bringItems, setBringItems] = React.useState<{ label: string; quantity: string }[]>([
-    { label: "Bags of ice", quantity: "2" },
+  const [bringItems, setBringItems] = React.useState<{ label: string; quantity: string }[]>(() => [
+    { label: t("create.defaultBringIce"), quantity: "2" },
   ]);
   const [newBringLabel, setNewBringLabel] = React.useState("");
   const [newBringQty, setNewBringQty] = React.useState("1");
@@ -80,15 +81,15 @@ function CreateEventPage() {
       const list = (await resp.json()) as { lat: string; lon: string; display_name: string }[];
       const top = list[0];
       if (!top) {
-        toast("Couldn't find that spot. Try clicking directly on the map.", "error");
+        toast(t("create.spotNotFoundToast"), "error");
         return;
       }
       setLatitude(Number(top.lat));
       setLongitude(Number(top.lon));
       if (!address) setAddress(top.display_name.split(",").slice(0, 2).join(","));
-      toast("Map pin updated", "success");
+      toast(t("create.pinUpdatedToast"), "success");
     } catch {
-      toast("Location lookup unavailable. Click the map to set your pin.", "error");
+      toast(t("create.geoUnavailableToast"), "error");
     } finally {
       setSearchingGeo(false);
     }
@@ -101,9 +102,9 @@ function CreateEventPage() {
     try {
       const res = await getApiClient().uploadCover(file, file.name);
       setCoverUrl(res.url);
-      toast("Cover image uploaded", "success");
+      toast(t("create.coverUploadedToast"), "success");
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Upload failed.", "error");
+      toast(err instanceof Error ? err.message : t("create.uploadFailedTitle"), "error");
     } finally {
       setUploadingCover(false);
     }
@@ -112,7 +113,7 @@ function CreateEventPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
-      toast("Sign in to publish your event", "error");
+      toast(t("create.signInTitle"), "error");
       return;
     }
     setSubmitting(true);
@@ -141,10 +142,10 @@ function CreateEventPage() {
         inviteUserIds: [],
         inviteCircleIds: [],
       });
-      toast("Event published", "success");
+      toast(t("create.publishedToast"), "success");
       await navigate({ to: "/e/$slug", params: { slug: res.event.slug } });
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Couldn't create event.", "error");
+      toast(err instanceof Error ? err.message : t("create.publishFailedTitle"), "error");
     } finally {
       setSubmitting(false);
     }
@@ -156,12 +157,12 @@ function CreateEventPage() {
         <div className="mx-auto max-w-5xl px-0 sm:px-3 lg:px-4">
           <div className="festita-sheet px-4 py-16 text-center">
             <TicketCard className="mx-auto max-w-md p-8">
-              <h1 className="font-display text-2xl font-extrabold">Sign in to host an event</h1>
+              <h1 className="font-display text-2xl font-extrabold">{t("create.signInTitle")}</h1>
               <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-                Create an account in seconds (or use the one-click demo account) to publish events, upload posters, and manage guest lists.
+                {t("create.signInWebSub")}
               </p>
               <Button asChild className="mt-6 w-full">
-                <Link to="/auth">Sign in or create account</Link>
+                <Link to="/auth">{t("create.signInOrCreate")}</Link>
               </Button>
             </TicketCard>
           </div>
@@ -175,11 +176,9 @@ function CreateEventPage() {
       <section className="festita-stage">
         <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
           <h1 className="font-display text-3xl font-extrabold text-[var(--stage-foreground)]">
-            Create event
+            {t("create.title")}
           </h1>
-          <p className="mt-1 text-sm text-[var(--stage-muted)]">
-            Add a poster, pick a date, and publish your invite.
-          </p>
+          <p className="mt-1 text-sm text-[var(--stage-muted)]">{t("create.subtitle")}</p>
         </div>
       </section>
 
@@ -193,17 +192,17 @@ function CreateEventPage() {
               <EventPosterArt
                 coverUrl={coverUrl}
                 coverPreset={coverPreset}
-                title={title || "New Festita"}
+                title={title || t("create.title")}
               />
             </div>
           </div>
 
           <Card className="p-4">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-bold text-[var(--foreground)]">Poster style</p>
+              <p className="text-xs font-bold text-[var(--foreground)]">{t("create.posterStyle")}</p>
               <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--secondary)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--border)]/50">
                 <ImagePlus className="h-3.5 w-3.5" />
-                {uploadingCover ? "Uploading..." : "Upload photo"}
+                {uploadingCover ? t("create.uploading") : t("create.uploadPhoto")}
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
@@ -233,7 +232,9 @@ function CreateEventPage() {
                       background: `linear-gradient(135deg, ${preset.bg} 0%, ${preset.bgEnd} 100%)`,
                     }}
                   />
-                  <span className="block truncate">{preset.label}</span>
+                  <span className="block truncate">
+                    {t(`coverPresets.${preset.id}` as const, { defaultValue: preset.label })}
+                  </span>
                 </button>
               ))}
             </div>
@@ -242,11 +243,11 @@ function CreateEventPage() {
           {/* Interactive Map Pin Drop */}
           <Card className="p-4">
             <p className="text-xs font-bold text-[var(--foreground)]">
-              Pin the spot (search or click map)
+              {t("create.pinSpotTitle")}
             </p>
             <div className="mt-2 flex gap-2">
               <Input
-                placeholder="Search street or park..."
+                placeholder={t("create.searchSpotPlaceholder")}
                 value={geoSearch}
                 onChange={(e) => setGeoSearch(e.target.value)}
                 onKeyDown={(e) => {
@@ -283,7 +284,10 @@ function CreateEventPage() {
               </Map>
             </div>
             <p className="tabular-nums mt-1.5 text-[11px] text-[var(--muted-foreground)]">
-              Pin coordinates: {latitude.toFixed(4)}, {longitude.toFixed(4)}
+              {t("create.pinCoords", {
+                lat: latitude.toFixed(4),
+                lng: longitude.toFixed(4),
+              })}
             </p>
           </Card>
         </div>
@@ -292,11 +296,13 @@ function CreateEventPage() {
         <div className="space-y-4 lg:col-span-7">
           <Card className="space-y-4 p-5">
             <div>
-              <label className="mb-1.5 block text-xs font-bold">Event title</label>
+              <label className="mb-1.5 block text-xs font-bold">
+                {t("create.eventTitleLabel")}
+              </label>
               <Input
                 required
                 minLength={3}
-                placeholder="e.g. Rooftop vinyl & natural wine"
+                placeholder={t("create.eventTitlePlaceholder")}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 className="h-11 text-base font-semibold"
@@ -305,12 +311,12 @@ function CreateEventPage() {
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <DateCalendarPicker
-                label="Starts"
+                label={t("create.startsLabel")}
                 value={startsAt}
                 onChange={setStartsAt}
               />
               <DateCalendarPicker
-                label="Ends (optional)"
+                label={t("create.endsLabel")}
                 value={endsAt}
                 onChange={setEndsAt}
                 optional
@@ -318,7 +324,7 @@ function CreateEventPage() {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-bold">Category</label>
+              <label className="mb-1.5 block text-xs font-bold">{t("create.categoryLabel")}</label>
               <div className="flex flex-wrap gap-1.5">
                 {EVENT_CATEGORIES.map((cat) => (
                   <button
@@ -331,7 +337,7 @@ function CreateEventPage() {
                         : "border border-[var(--border)] bg-[var(--secondary)] text-[var(--foreground)] hover:bg-[var(--border)]/50"
                     }`}
                   >
-                    {EVENT_CATEGORY_LABELS[cat]}
+                    {t(`categories.${cat}`)}
                   </button>
                 ))}
               </div>
@@ -339,19 +345,21 @@ function CreateEventPage() {
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1.5 block text-xs font-bold">Venue / spot name</label>
+                <label className="mb-1.5 block text-xs font-bold">{t("create.venueLabel")}</label>
                 <Input
                   required
-                  placeholder="e.g. Terraço Pinheiros"
+                  placeholder={t("create.venuePlaceholder")}
                   value={venueName}
                   onChange={(e) => setVenueName(e.target.value)}
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-bold">Neighborhood / area</label>
+                <label className="mb-1.5 block text-xs font-bold">
+                  {t("create.neighborhoodLabel")}
+                </label>
                 <Input
                   required
-                  placeholder="e.g. Pinheiros"
+                  placeholder={t("create.neighborhoodPlaceholder")}
                   value={neighborhood}
                   onChange={(e) => setNeighborhood(e.target.value)}
                 />
@@ -359,18 +367,18 @@ function CreateEventPage() {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-bold">Street address</label>
+              <label className="mb-1.5 block text-xs font-bold">{t("create.addressLabel")}</label>
               <Input
-                placeholder="Rua dos Pinheiros, 612 — Apt 14B"
+                placeholder={t("create.addressPlaceholder")}
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
               />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-bold">Entry / door instructions (optional)</label>
+              <label className="mb-1.5 block text-xs font-bold">{t("create.accessLabel")}</label>
               <Input
-                placeholder="Buzz 14B or look for the green gate"
+                placeholder={t("create.accessPlaceholder")}
                 value={accessInstructions}
                 onChange={(e) => setAccessInstructions(e.target.value)}
               />
@@ -381,10 +389,10 @@ function CreateEventPage() {
                 <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary)]" />
                 <div>
                   <p className="text-sm font-bold text-[var(--foreground)]">
-                    Unlock exact address only for confirmed guests
+                    {t("create.revealTitle")}
                   </p>
                   <p className="text-xs text-[var(--muted-foreground)]">
-                    Public map shows only the neighborhood until guests confirm they're going.
+                    {t("create.revealSub")}
                   </p>
                 </div>
               </div>
@@ -392,9 +400,9 @@ function CreateEventPage() {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-bold">Details & vibe</label>
+              <label className="mb-1.5 block text-xs font-bold">{t("create.detailsLabel")}</label>
               <Textarea
-                placeholder="What should people expect? Dress code, music, food, timing..."
+                placeholder={t("create.detailsPlaceholder")}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
               />
@@ -402,26 +410,22 @@ function CreateEventPage() {
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1.5 block text-xs font-bold">Who can discover it?</label>
+                <label className="mb-1.5 block text-xs font-bold">
+                  {t("create.visibilityLabel")}
+                </label>
                 <div className="grid grid-cols-3 gap-1.5">
-                  {(
-                    [
-                      { value: "public", label: "Public" },
-                      { value: "friends", label: "Friends" },
-                      { value: "invite_only", label: "Invite only" },
-                    ] as const
-                  ).map((opt) => (
+                  {(["public", "friends", "invite_only"] as const).map((opt) => (
                     <button
-                      key={opt.value}
+                      key={opt}
                       type="button"
-                      onClick={() => setVisibility(opt.value)}
+                      onClick={() => setVisibility(opt)}
                       className={`rounded-full border py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                        visibility === opt.value
+                        visibility === opt
                           ? "border-[var(--stage)] bg-[var(--stage)] text-[var(--stage-foreground)]"
                           : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)]"
                       }`}
                     >
-                      {opt.label}
+                      {t(`visibility.${opt}`)}
                     </button>
                   ))}
                 </div>
@@ -429,12 +433,12 @@ function CreateEventPage() {
 
               <div>
                 <label className="mb-1.5 block text-xs font-bold">
-                  Max spots (auto-waitlist if full)
+                  {t("create.capacityLabel")}
                 </label>
                 <Input
                   type="number"
                   min={1}
-                  placeholder="Unlimited"
+                  placeholder={t("create.capacityPlaceholder")}
                   value={capacity}
                   onChange={(e) => setCapacity(e.target.value)}
                 />
@@ -442,12 +446,12 @@ function CreateEventPage() {
             </div>
           </Card>
 
-          {/* Initial Bring List + Circle Invites */}
+          {/* Initial Bring List */}
           <Card className="space-y-4 p-5">
             <div>
-              <h2 className="font-display text-base font-bold">Bring list (optional)</h2>
+              <h2 className="font-display text-base font-bold">{t("create.bringListTitle")}</h2>
               <p className="text-xs text-[var(--muted-foreground)]">
-                Let guests claim drinks, ice, speakers, or snacks.
+                {t("create.bringListSub")}
               </p>
               <div className="mt-2.5 space-y-2">
                 {bringItems.map((item, idx) => (
@@ -470,13 +474,13 @@ function CreateEventPage() {
               </div>
               <div className="mt-2 flex min-w-0 gap-2">
                 <Input
-                  placeholder="Add item..."
+                  placeholder={t("create.addItemPlaceholder")}
                   value={newBringLabel}
                   onChange={(e) => setNewBringLabel(e.target.value)}
                   className="min-w-0 flex-1"
                 />
                 <Input
-                  placeholder="Qty"
+                  placeholder={t("create.qtyPlaceholder")}
                   value={newBringQty}
                   onChange={(e) => setNewBringQty(e.target.value)}
                   className="w-20 shrink-0"
@@ -502,7 +506,7 @@ function CreateEventPage() {
           </Card>
 
           <Button type="submit" size="lg" disabled={submitting} className="w-full">
-            {submitting ? "Publishing event..." : "Publish event"}
+            {submitting ? t("create.publishingCta") : t("create.publishCta")}
           </Button>
         </div>
       </form>

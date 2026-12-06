@@ -6,25 +6,30 @@ import {
   CalendarDays,
   Camera,
   Eye,
+  Globe,
   LogOut,
   ShieldCheck,
   Users,
 } from "lucide-react";
+import { useTranslation } from "@festita/i18n";
 import { getApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useAppLocale } from "@/lib/i18n";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { Card, TicketCard } from "@/components/ui/card";
 import { Input, Textarea } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 
-const VISIBILITY_OPTIONS = ["Public", "Friends only", "Invite only"] as const;
+const VISIBILITY_KEYS = ["public", "friends", "invite_only"] as const;
 
 export const Route = createFileRoute("/profile")({
   component: ProfilePage,
 });
 
 function ProfilePage() {
+  const { t } = useTranslation();
+  const { locale, setLocale } = useAppLocale();
   const { user, updateProfile, uploadAvatar, logout, toast } = useAuth();
   const navigate = useNavigate();
 
@@ -62,7 +67,7 @@ function ProfilePage() {
     try {
       await uploadAvatar(file);
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Could not upload photo.", "error");
+      toast(err instanceof Error ? err.message : t("common.tryAgain"), "error");
     } finally {
       setUploadingPhoto(false);
     }
@@ -71,7 +76,7 @@ function ProfilePage() {
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!displayName.trim()) {
-      toast("Display name is required.", "error");
+      toast(t("profile.nameRequired"), "error");
       return;
     }
     setSaving(true);
@@ -81,9 +86,9 @@ function ProfilePage() {
         homeCity: homeCity.trim() || null,
         bio: bio.trim() || null,
       });
-      toast("Profile updated", "success");
+      toast(t("profile.profileUpdatedToast"), "success");
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Could not update profile.", "error");
+      toast(err instanceof Error ? err.message : t("common.tryAgain"), "error");
     } finally {
       setSaving(false);
     }
@@ -94,19 +99,55 @@ function ProfilePage() {
     await navigate({ to: "/" });
   };
 
+  const languagePill = (
+    <div className="inline-flex shrink-0 rounded-full border border-[var(--border)] bg-[var(--secondary)] p-0.5 text-xs font-bold">
+      <button
+        type="button"
+        onClick={() => setLocale("pt-BR")}
+        className={`rounded-full px-2.5 py-1 transition-colors cursor-pointer ${
+          locale === "pt-BR"
+            ? "bg-[var(--stage)] text-[var(--stage-foreground)] shadow-xs"
+            : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+        }`}
+      >
+        PT-BR
+      </button>
+      <button
+        type="button"
+        onClick={() => setLocale("en")}
+        className={`rounded-full px-2.5 py-1 transition-colors cursor-pointer ${
+          locale === "en"
+            ? "bg-[var(--stage)] text-[var(--stage-foreground)] shadow-xs"
+            : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+        }`}
+      >
+        EN
+      </button>
+    </div>
+  );
+
   if (!user) {
     return (
       <div className="bg-[var(--stage)] pb-4">
         <div className="mx-auto max-w-[1440px] px-0 sm:px-3 lg:px-4">
           <div className="festita-sheet px-4 py-16 text-center">
             <TicketCard className="mx-auto max-w-md p-8">
-              <h1 className="font-display text-2xl font-extrabold">Profile &amp; settings</h1>
+              <h1 className="font-display text-2xl font-extrabold">{t("profile.title")}</h1>
               <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-                Sign in to manage your profile photo, bio, notifications, and synced calendar.
+                {t("profile.signInPromptWeb")}
               </p>
               <Button asChild className="mt-6 w-full">
-                <Link to="/auth">Sign in</Link>
+                <Link to="/auth">{t("common.signIn")}</Link>
               </Button>
+              <div className="mt-6 flex items-center justify-between border-t border-[var(--border)] pt-4 text-left">
+                <div className="flex items-center gap-2.5">
+                  <Globe className="h-4 w-4 text-[var(--muted-foreground)]" />
+                  <span className="text-xs font-bold text-[var(--foreground)]">
+                    {t("common.language")}
+                  </span>
+                </div>
+                {languagePill}
+              </div>
             </TicketCard>
           </div>
         </div>
@@ -141,7 +182,7 @@ function ProfilePage() {
                 type="button"
                 disabled={uploadingPhoto}
                 onClick={() => fileInputRef.current?.click()}
-                aria-label="Change profile photo"
+                aria-label={t("common.changeProfilePhoto")}
                 className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--stage)] bg-[var(--primary)] text-white hover:opacity-90 cursor-pointer"
               >
                 <Camera className="h-3.5 w-3.5" />
@@ -167,7 +208,7 @@ function ProfilePage() {
             className="border-white/20 bg-white/10 text-white hover:bg-white/18 hover:text-white"
           >
             <Camera className="h-4 w-4" />
-            {uploadingPhoto ? "Uploading photo..." : "Change photo"}
+            {uploadingPhoto ? t("common.uploadingPhoto") : t("common.changePhoto")}
           </Button>
         </div>
       </section>
@@ -183,7 +224,9 @@ function ProfilePage() {
               <p className="tabular-nums font-display text-2xl font-extrabold text-[var(--foreground)]">
                 {goingCount}
               </p>
-              <p className="text-xs font-semibold text-[var(--muted-foreground)]">Going</p>
+              <p className="text-xs font-semibold text-[var(--muted-foreground)]">
+                {t("profile.goingStat")}
+              </p>
             </Link>
             <Link
               to="/calendar"
@@ -192,13 +235,17 @@ function ProfilePage() {
               <p className="tabular-nums font-display text-2xl font-extrabold text-[var(--foreground)]">
                 {hostingCount}
               </p>
-              <p className="text-xs font-semibold text-[var(--muted-foreground)]">Hosting</p>
+              <p className="text-xs font-semibold text-[var(--muted-foreground)]">
+                {t("profile.hostingStat")}
+              </p>
             </Link>
             <div className="rounded-[var(--radius-poster)] border border-[var(--border)] bg-[var(--card)] p-4 text-center">
               <p className="tabular-nums font-display text-2xl font-extrabold text-[var(--foreground)]">
                 {pastCount}
               </p>
-              <p className="text-xs font-semibold text-[var(--muted-foreground)]">Attended</p>
+              <p className="text-xs font-semibold text-[var(--muted-foreground)]">
+                {t("profile.attendedStat")}
+              </p>
             </div>
           </div>
 
@@ -206,37 +253,41 @@ function ProfilePage() {
             {/* Edit Profile Form */}
             <Card className="p-5 lg:col-span-6">
               <h2 className="font-display text-lg font-bold text-[var(--foreground)]">
-                Profile details
+                {t("profile.profileDetails")}
               </h2>
               <form onSubmit={handleSaveProfile} className="mt-4 space-y-4">
                 <div>
-                  <label className="mb-1.5 block text-xs font-bold">Display name</label>
+                  <label className="mb-1.5 block text-xs font-bold">
+                    {t("profile.displayNameLabel")}
+                  </label>
                   <Input
                     required
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="Your name"
+                    placeholder={t("profile.displayNamePlaceholder")}
                   />
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-xs font-bold">Home city</label>
+                  <label className="mb-1.5 block text-xs font-bold">
+                    {t("profile.homeCityLabel")}
+                  </label>
                   <Input
                     value={homeCity}
                     onChange={(e) => setHomeCity(e.target.value)}
-                    placeholder="São Paulo"
+                    placeholder={t("profile.homeCityPlaceholder")}
                   />
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-xs font-bold">Bio</label>
+                  <label className="mb-1.5 block text-xs font-bold">{t("profile.bioLabel")}</label>
                   <Textarea
                     rows={3}
                     value={bio}
                     onChange={(e) => setBio(e.target.value)}
-                    placeholder="What kind of gatherings do you enjoy?"
+                    placeholder={t("profile.bioPlaceholder")}
                   />
                 </div>
                 <Button type="submit" disabled={saving} className="w-full">
-                  {saving ? "Saving changes..." : "Save changes"}
+                  {saving ? t("common.saving") : t("common.saveChanges")}
                 </Button>
               </form>
             </Card>
@@ -246,13 +297,28 @@ function ProfilePage() {
               <Card className="divide-y divide-[var(--border)] overflow-hidden">
                 <div className="flex items-center justify-between gap-4 p-4">
                   <div className="flex items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--secondary)] text-[var(--foreground)]">
+                      <Globe className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <p className="text-sm font-bold">{t("common.language")}</p>
+                      <p className="text-xs text-[var(--muted-foreground)]">
+                        {t("common.languageSub")}
+                      </p>
+                    </div>
+                  </div>
+                  {languagePill}
+                </div>
+
+                <div className="flex items-center justify-between gap-4 p-4">
+                  <div className="flex items-center gap-3">
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--going-tint)] text-[var(--going)]">
                       <Bell className="h-4 w-4" />
                     </span>
                     <div>
-                      <p className="text-sm font-bold">Event reminders</p>
+                      <p className="text-sm font-bold">{t("profile.remindersTitle")}</p>
                       <p className="text-xs text-[var(--muted-foreground)]">
-                        Notify 2 hours before events you're going to
+                        {t("profile.remindersSub")}
                       </p>
                     </div>
                   </div>
@@ -265,9 +331,9 @@ function ProfilePage() {
                       <Users className="h-4 w-4" />
                     </span>
                     <div>
-                      <p className="text-sm font-bold">Friend activity</p>
+                      <p className="text-sm font-bold">{t("profile.friendAlertsTitle")}</p>
                       <p className="text-xs text-[var(--muted-foreground)]">
-                        Show updates when friends join nearby events
+                        {t("profile.friendAlertsSub")}
                       </p>
                     </div>
                   </div>
@@ -277,7 +343,7 @@ function ProfilePage() {
                 <button
                   type="button"
                   onClick={() =>
-                    setDefaultPrivacyIdx((i) => (i + 1) % VISIBILITY_OPTIONS.length)
+                    setDefaultPrivacyIdx((i) => (i + 1) % VISIBILITY_KEYS.length)
                   }
                   className="flex w-full items-center justify-between gap-4 p-4 text-left transition-colors hover:bg-[var(--background)] cursor-pointer"
                 >
@@ -286,14 +352,14 @@ function ProfilePage() {
                       <Eye className="h-4 w-4" />
                     </span>
                     <div>
-                      <p className="text-sm font-bold">Default event visibility</p>
+                      <p className="text-sm font-bold">{t("profile.defaultVisibilityTitle")}</p>
                       <p className="text-xs text-[var(--muted-foreground)]">
-                        Click to cycle default for new events
+                        {t("profile.defaultVisibilitySubWeb")}
                       </p>
                     </div>
                   </div>
                   <span className="text-xs font-bold text-[var(--primary)]">
-                    {VISIBILITY_OPTIONS[defaultPrivacyIdx]}
+                    {t(`visibility.${VISIBILITY_KEYS[defaultPrivacyIdx]}`)}
                   </span>
                 </button>
 
@@ -307,13 +373,15 @@ function ProfilePage() {
                         <CalendarDays className="h-4 w-4" />
                       </span>
                       <div>
-                        <p className="text-sm font-bold">Sync calendar app</p>
+                        <p className="text-sm font-bold">{t("profile.syncCalendarTitle")}</p>
                         <p className="text-xs text-[var(--muted-foreground)]">
-                          Auto-subscribe your Going events
+                          {t("profile.syncCalendarSub")}
                         </p>
                       </div>
                     </div>
-                    <span className="text-xs font-bold text-[var(--foreground)]">Open</span>
+                    <span className="text-xs font-bold text-[var(--foreground)]">
+                      {t("common.open")}
+                    </span>
                   </a>
                 )}
               </Card>
@@ -326,7 +394,7 @@ function ProfilePage() {
                   <div className="min-w-0">
                     <p className="truncate text-sm font-bold">{user.email}</p>
                     <p className="text-xs text-[var(--muted-foreground)]">
-                      Signed in with Better Auth
+                      {t("profile.betterAuthSub")}
                     </p>
                   </div>
                 </div>
@@ -340,9 +408,11 @@ function ProfilePage() {
                     <LogOut className="h-4 w-4" />
                   </span>
                   <div>
-                    <p className="text-sm font-bold text-[var(--destructive)]">Sign out</p>
+                    <p className="text-sm font-bold text-[var(--destructive)]">
+                      {t("common.signOut")}
+                    </p>
                     <p className="text-xs text-[var(--muted-foreground)]">
-                      End your session on this browser
+                      {t("profile.signOutWebSub")}
                     </p>
                   </div>
                 </button>
