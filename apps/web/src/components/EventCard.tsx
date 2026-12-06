@@ -90,7 +90,7 @@ export function EventCard({
               {event.isApproximateLocation && (
                 <span className="inline-flex items-center gap-1 text-white/80">
                   <Lock className="h-3 w-3" />
-                  Address revealed on RSVP
+                  Address unlocks when you join
                 </span>
               )}
             </div>
@@ -140,7 +140,7 @@ export function EventCard({
                 : "bg-[#F22E5B] text-white group-hover:bg-[#D9214D]",
             )}
           >
-            {event.myRsvpStatus === "going" ? "Going" : "RSVP Going"}
+            {event.myRsvpStatus === "going" ? "Going" : "Join"}
           </span>
         </div>
       </Link>
@@ -238,7 +238,7 @@ export function EventCard({
                   : "border-[var(--border)] bg-[var(--secondary)] text-[var(--foreground)] group-hover:border-[var(--primary)] group-hover:bg-[var(--primary)] group-hover:text-white",
               )}
             >
-              {event.myRsvpStatus === "going" ? "Going" : "RSVP"}
+              {event.myRsvpStatus === "going" ? "Going" : "Join"}
             </span>
           </div>
         </div>

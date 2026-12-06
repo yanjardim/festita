@@ -107,7 +107,7 @@ function ExplorePage() {
                   Real plans, off the group chat.
                 </h1>
                 <p className="mt-3 max-w-md text-sm leading-relaxed text-[var(--stage-muted)] sm:text-base">
-                  Discover house parties, rooftop sets, and neighborhood dinners nearby. RSVP in two taps and keep your calendar synced.
+                  Discover house parties, rooftop sets, and neighborhood dinners nearby. Join in two taps and keep your calendar synced.
                 </p>
 
                 <div className="mt-6 flex flex-wrap items-center gap-3">

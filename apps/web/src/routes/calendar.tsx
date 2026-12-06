@@ -79,7 +79,7 @@ function CalendarPage() {
                 Live calendar subscription
               </h2>
               <p className="mt-1 max-w-xl text-xs text-[var(--muted-foreground)]">
-                Subscribe once in Apple Calendar, Google Calendar, or Outlook. Whenever you RSVP Going or a host updates a time, your calendar updates automatically.
+                Subscribe once in Apple Calendar, Google Calendar, or Outlook. Whenever you join an event or a host updates a time, your calendar updates automatically.
               </p>
             </div>
             <div className="flex shrink-0 flex-wrap gap-2">

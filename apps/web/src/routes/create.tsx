@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Card, TicketCard } from "@/components/ui/card";
 import { Input, Textarea } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { DateCalendarPicker } from "@/components/ui/date-calendar-picker";
 
 export const Route = createFileRoute("/create")({
   component: CreateEventPage,
@@ -167,7 +168,7 @@ function CreateEventPage() {
         <TicketCard className="p-8">
           <h1 className="font-display text-2xl font-extrabold">Sign in to host a Festita</h1>
           <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-            Create an account in seconds (or use the one-click demo account) to publish plans, invite friend circles, and manage RSVPs.
+            Create an account in seconds (or use the one-click demo account) to publish events, invite friend circles, and manage guest lists.
           </p>
           <Button asChild className="mt-6 w-full">
             <Link to="/auth">Sign in or create account</Link>
@@ -310,23 +311,17 @@ function CreateEventPage() {
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1.5 block text-xs font-bold">Starts</label>
-                <Input
-                  type="datetime-local"
-                  required
-                  value={startsAt}
-                  onChange={(e) => setStartsAt(e.target.value)}
-                />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-bold">Ends (optional)</label>
-                <Input
-                  type="datetime-local"
-                  value={endsAt}
-                  onChange={(e) => setEndsAt(e.target.value)}
-                />
-              </div>
+              <DateCalendarPicker
+                label="Starts"
+                value={startsAt}
+                onChange={setStartsAt}
+              />
+              <DateCalendarPicker
+                label="Ends (optional)"
+                value={endsAt}
+                onChange={setEndsAt}
+                optional
+              />
             </div>
 
             <div>
@@ -393,10 +388,10 @@ function CreateEventPage() {
                 <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary)]" />
                 <div>
                   <p className="text-sm font-bold text-[var(--foreground)]">
-                    Reveal exact address only after RSVP
+                    Unlock exact address only for confirmed guests
                   </p>
                   <p className="text-xs text-[var(--muted-foreground)]">
-                    Public map shows only the neighborhood until guests RSVP Going.
+                    Public map shows only the neighborhood until guests confirm they're going.
                   </p>
                 </div>
               </div>

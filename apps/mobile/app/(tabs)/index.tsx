@@ -64,7 +64,17 @@ export default function ExploreScreen() {
     <SafeAreaView style={styles.screen} edges={["top"]}>
       {/* Signature Selo & Velvet Nocturnal Pine-Teal Header Stage */}
       <View style={styles.stageHeader}>
-        <FestitaWordmark onDark />
+        <View style={styles.stageTopRow}>
+          <FestitaWordmark onDark />
+          <Pressable
+            onPress={() => router.push("/map")}
+            style={styles.mapQuickBtn}
+            accessibilityLabel="Open nearby map"
+          >
+            <MapPin size={14} color={C.marigold} />
+            <Text style={styles.mapQuickText}>Map</Text>
+          </Pressable>
+        </View>
         <Text style={styles.stageHeadline}>Real plans, off the group chat.</Text>
       </View>
 
@@ -171,7 +181,9 @@ export default function ExploreScreen() {
                       />
                     ) : (
                       <View style={styles.rsvpPill}>
-                        <Text style={styles.rsvpPillText}>RSVP</Text>
+                        <Text style={styles.rsvpPillText}>
+                          {item.myRsvpStatus === "going" ? "Going" : "Join"}
+                        </Text>
                       </View>
                     )}
                   </View>
@@ -192,6 +204,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingTop: 10,
     paddingBottom: 18,
+  },
+  stageTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  mapQuickBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: festitaRadii.pill,
+    backgroundColor: "rgba(248, 246, 241, 0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(248, 246, 241, 0.2)",
+  },
+  mapQuickText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: C.stageInk,
   },
   stageHeadline: {
     fontSize: 14,

@@ -30,7 +30,7 @@ export const Route = createFileRoute("/e/$slug")({
       };
     }
     const when = formatEventRange(evt.startsAt, evt.endsAt);
-    const desc = `${when} in ${evt.neighborhood} — ${evt.goingCount} going. RSVP on Festita.`;
+    const desc = `${when} in ${evt.neighborhood} — ${evt.goingCount} going. Join on Festita.`;
     return {
       meta: [
         { title: `${evt.title} — Festita` },
@@ -169,7 +169,7 @@ function EventDetailPage() {
                 {event.addressHidden ? (
                   <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-[var(--fiesta-deep)]">
                     <Lock className="h-3.5 w-3.5 shrink-0" />
-                    RSVP Going to reveal exact address and entry note
+                    Confirm you're going to unlock the exact address and entry note
                   </p>
                 ) : (
                   <>

@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { useLocalSearchParams } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarPlus, Lock, MapPin, Megaphone, Share2, Users } from "lucide-react-native";
 import { EVENT_CATEGORY_LABELS } from "@festita/shared";
@@ -25,6 +26,7 @@ const C = festitaColors.light;
 export default function MobileEventDetailScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const { user } = useMobileAuth();
+  const insets = useSafeAreaInsets();
 
   const [guestName, setGuestName] = React.useState("");
   const [guestEmail, setGuestEmail] = React.useState("");
@@ -43,7 +45,7 @@ export default function MobileEventDetailScreen() {
   const handleRsvp = async (status: "going" | "maybe" | "cant_go") => {
     if (!event) return;
     if (!user && (!guestName.trim() || !guestEmail.trim())) {
-      Alert.alert("Quick guest RSVP", "Enter your name and email below to respond without an account.");
+      Alert.alert("Join as a guest", "Enter your name and email below to respond without an account.");
       return;
     }
     setBusy(true);
@@ -59,7 +61,7 @@ export default function MobileEventDetailScreen() {
         Alert.alert("Added to waitlist", `You're #${res.rsvp.waitlistPosition ?? 1} on the waitlist.`);
       }
     } catch (err) {
-      Alert.alert("Could not update RSVP", err instanceof Error ? err.message : "Try again.");
+      Alert.alert("Could not save response", err instanceof Error ? err.message : "Try again.");
     } finally {
       setBusy(false);
     }
@@ -70,7 +72,7 @@ export default function MobileEventDetailScreen() {
     const shareUrl = `https://festita.com/e/${event.slug}`;
     await Share.share({
       title: event.title,
-      message: `${event.title} (${formatShortDate(event.startsAt)} at ${formatTime24(event.startsAt)}). RSVP on Festita: ${shareUrl}`,
+      message: `${event.title} (${formatShortDate(event.startsAt)} at ${formatTime24(event.startsAt)}). Join on Festita: ${shareUrl}`,
       url: shareUrl,
     });
   };
@@ -78,7 +80,7 @@ export default function MobileEventDetailScreen() {
   const handleSaveCalendar = async () => {
     if (!event) return;
     const location = event.addressHidden
-      ? `${event.neighborhood} (RSVP Going on Festita for exact address)`
+      ? `${event.neighborhood} (Confirm you're going on Festita to unlock the exact address)`
       : [event.venueName, event.address].filter(Boolean).join(", ");
     const res = await saveEventToDeviceCalendar({
       id: event.id,
@@ -104,7 +106,10 @@ export default function MobileEventDetailScreen() {
   }
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 20) + 32 }]}
+    >
       <View style={styles.posterCard}>
         <EventPosterArt coverUrl={event.coverUrl} coverPreset={event.coverPreset} height={212} />
         <View style={styles.posterBadge}>
@@ -128,7 +133,7 @@ export default function MobileEventDetailScreen() {
         {event.addressHidden ? (
           <View style={styles.row}>
             <Lock size={14} color={C.fiestaDeep} />
-            <Text style={styles.lockedText}>RSVP Going to reveal exact address</Text>
+            <Text style={styles.lockedText}>Confirm you're going to unlock the exact address</Text>
           </View>
         ) : (
           <>
@@ -152,7 +157,7 @@ export default function MobileEventDetailScreen() {
 
         {!user && (
           <View style={{ gap: 8 }}>
-            <Input placeholder="Your name (guest RSVP)" value={guestName} onChangeText={setGuestName} />
+            <Input placeholder="Your name (join as guest)" value={guestName} onChangeText={setGuestName} />
             <Input
               autoCapitalize="none"
               keyboardType="email-address"
@@ -166,7 +171,7 @@ export default function MobileEventDetailScreen() {
         <View style={styles.rsvpRow}>
           <View style={{ flex: 1 }}>
             <Button
-              label="Going"
+              label="I'm going"
               variant={event.myRsvpStatus === "going" ? "going" : "primary"}
               compact
               disabled={busy}
@@ -184,7 +189,7 @@ export default function MobileEventDetailScreen() {
           </View>
           <View style={{ flex: 1 }}>
             <Button
-              label="Can't go"
+              label="Can't make it"
               variant={event.myRsvpStatus === "cant_go" ? "destructive" : "secondary"}
               compact
               disabled={busy}

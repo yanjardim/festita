@@ -1438,7 +1438,12 @@ export function createApp(config: AppConfig) {
     }
     try {
       const { filename } = await storage.saveCover(file);
-      return c.json({ url: `${publicApiUrl.replace(/\/+$/, "")}/uploads/${filename}` }, 201);
+      const reqOrigin = new URL(c.req.url).origin;
+      const baseOrigin =
+        publicApiUrl.includes("localhost") || publicApiUrl.includes("127.0.0.1")
+          ? reqOrigin
+          : publicApiUrl.replace(/\/+$/, "");
+      return c.json({ url: `${baseOrigin}/uploads/${filename}` }, 201);
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : "Upload failed." }, 400);
     }

@@ -53,7 +53,7 @@ export default function MyEventsScreen() {
                   <Text style={styles.cardTitle}>Live calendar subscription</Text>
                 </View>
                 <Text style={styles.sub}>
-                  Subscribe once so every event you RSVP Going to updates automatically on your phone.
+                  Subscribe once so every event you're going to updates automatically on your phone.
                 </Text>
                 <Button
                   label="Subscribe in device calendar"

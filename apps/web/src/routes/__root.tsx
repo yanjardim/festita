@@ -25,7 +25,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       {
         name: "description",
         content:
-          "Create, discover, map, and RSVP to real-life gatherings with friends and neighbors — without Facebook clutter or WhatsApp group chaos.",
+          "Create, discover, map, and join real-life gatherings with friends and neighbors — without Facebook clutter or WhatsApp group chaos.",
       },
       { property: "og:image", content: "/og-default.png" },
     ],

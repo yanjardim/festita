@@ -136,14 +136,14 @@ export function TicketRsvpDock({
       if (res.rsvp.status === "waitlisted") {
         toast(`Added to waitlist (#${res.rsvp.waitlistPosition ?? 1})`, "default");
       } else if (status === "going") {
-        toast("You're in!", "success");
+        toast("You're going!", "success");
       } else if (status === "maybe") {
         toast("Marked as maybe", "default");
       } else {
-        toast("Updated to can't go", "default");
+        toast("Updated to can't make it", "default");
       }
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Couldn't update your RSVP.", "error");
+      toast(err instanceof Error ? err.message : "Could not save your response.", "error");
     } finally {
       setSubmitting(false);
     }
@@ -200,8 +200,8 @@ export function TicketRsvpDock({
   };
 
   const locationString = event.addressHidden
-    ? `${event.neighborhood} (RSVP Going on Festita for exact address)`
-    : [event.venueName, event.address].filter(Boolean).join(" — ");
+    ? `${event.neighborhood} (Confirm you're going on Festita to unlock the exact address)`
+    : [event.venueName, event.address].filter(Boolean).join(", ");
 
   const googleCalUrl = buildGoogleCalendarUrl({
     id: event.id,
@@ -245,7 +245,7 @@ export function TicketRsvpDock({
                   : "Are you coming?"}
             </h2>
             <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
-              {user ? `Responding as ${user.displayName}` : "No account required to RSVP"}
+              {user ? `Responding as ${user.displayName}` : "No account needed to join"}
             </p>
           </div>
           {myStatus === "going" && <Badge variant="going">Going</Badge>}
@@ -261,7 +261,7 @@ export function TicketRsvpDock({
             className="w-full"
           >
             {myStatus === "going" && <Check className="h-4 w-4" />}
-            Going
+            I'm going
           </Button>
           <Button
             variant={myStatus === "maybe" ? "ink" : "outline"}
@@ -277,7 +277,7 @@ export function TicketRsvpDock({
             onClick={() => void submitRsvp("cant_go")}
             className="w-full"
           >
-            Can't go
+            Can't make it
           </Button>
         </div>
 
@@ -436,9 +436,9 @@ export function TicketRsvpDock({
       <Dialog open={guestModalOpen} onOpenChange={setGuestModalOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Quick guest RSVP</DialogTitle>
+            <DialogTitle>Join as a guest</DialogTitle>
             <DialogDescription>
-              No account needed. If you join Festita later with this email, your plans sync automatically.
+              No account needed. If you sign up later with this email, your plans sync automatically.
             </DialogDescription>
           </DialogHeader>
           <form
@@ -486,7 +486,7 @@ export function TicketRsvpDock({
               />
             </div>
             <Button type="submit" disabled={submitting} className="w-full">
-              Confirm {pendingStatus === "going" ? "Going" : pendingStatus === "maybe" ? "Maybe" : "Can't go"}
+              Confirm {pendingStatus === "going" ? "I'm going" : pendingStatus === "maybe" ? "Maybe" : "Can't make it"}
             </Button>
           </form>
         </DialogContent>
@@ -515,7 +515,7 @@ export function TicketRsvpDock({
               </Button>
             </div>
             <a
-              href={`https://wa.me/?text=${encodeURIComponent(`${event.title} — RSVP on Festita: ${shareUrl}`)}`}
+              href={`https://wa.me/?text=${encodeURIComponent(`${event.title} — Join on Festita: ${shareUrl}`)}`}
               target="_blank"
               rel="noreferrer"
               className="w-full"

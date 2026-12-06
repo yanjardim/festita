@@ -372,9 +372,16 @@ export class FestitaClient {
   }
 
   // --- Media Uploads ---
-  async uploadCover(file: File | Blob, filename = "cover.jpg"): Promise<{ url: string }> {
+  async uploadCover(
+    file: File | Blob | { uri: string; name: string; type: string },
+    filename = "cover.jpg",
+  ): Promise<{ url: string }> {
     const form = new FormData();
-    form.append("file", file, filename);
+    if (typeof file === "object" && file !== null && "uri" in file) {
+      form.append("file", file as unknown as Blob);
+    } else {
+      form.append("file", file, filename);
+    }
     return this.request<{ url: string }>("/api/v1/uploads/cover", {
       method: "POST",
       body: form,

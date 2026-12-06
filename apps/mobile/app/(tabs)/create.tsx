@@ -2,6 +2,8 @@ import * as React from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
+import * as ImagePicker from "expo-image-picker";
+import { ImagePlus, X } from "lucide-react-native";
 import {
   EVENT_CATEGORIES,
   EVENT_CATEGORY_LABELS,
@@ -13,15 +15,16 @@ import { mobileApi, useMobileAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input, TicketCard } from "@/components/ui/card";
 import { EventPosterArt } from "@/components/ui/FestitaMark";
+import { DateTimeCalendarField } from "@/components/ui/DateTimeCalendarPicker";
 
 const C = festitaColors.light;
 
-const START_PRESETS = [
-  { label: "Tonight", hours: 4 },
-  { label: "Tomorrow", hours: 24 },
-  { label: "This weekend", hours: 48 },
-  { label: "Next week", hours: 168 },
-] as const;
+function defaultStartDate(): Date {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  d.setHours(19, 30, 0, 0);
+  return d;
+}
 
 export default function CreateEventScreen() {
   const { user } = useMobileAuth();
@@ -31,14 +34,61 @@ export default function CreateEventScreen() {
   const [description, setDescription] = React.useState("");
   const [category, setCategory] = React.useState<EventCategory>("house_party");
   const [coverPreset, setCoverPreset] = React.useState(festitaCoverPresets[0]!.id);
+  const [coverUrl, setCoverUrl] = React.useState<string | null>(null);
+  const [uploadingCover, setUploadingCover] = React.useState(false);
+
+  const [startsAt, setStartsAt] = React.useState<Date>(defaultStartDate);
+  const [endsAt, setEndsAt] = React.useState<Date | null>(null);
+
   const [venueName, setVenueName] = React.useState("");
   const [neighborhood, setNeighborhood] = React.useState("Pinheiros");
   const [address, setAddress] = React.useState("");
   const [revealAddressOnRsvp, setRevealAddressOnRsvp] = React.useState(false);
   const [visibility, setVisibility] = React.useState<EventVisibility>("public");
   const [capacity, setCapacity] = React.useState("");
-  const [hoursAhead, setHoursAhead] = React.useState(24);
   const [submitting, setSubmitting] = React.useState(false);
+
+  const handlePickPoster = async () => {
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert(
+          "Photo access needed",
+          "Allow photo library access in Settings to upload an event poster.",
+        );
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsEditing: true,
+        aspect: [16, 10],
+        quality: 0.82,
+      });
+
+      if (result.canceled || !result.assets[0]) return;
+      const asset = result.assets[0];
+
+      setUploadingCover(true);
+      const mimeType = asset.mimeType ?? "image/jpeg";
+      const ext = mimeType.includes("png") ? "png" : mimeType.includes("webp") ? "webp" : "jpg";
+      const filename = asset.fileName ?? `poster.${ext}`;
+
+      const uploaded = await mobileApi.uploadCover({
+        uri: asset.uri,
+        name: filename,
+        type: mimeType,
+      });
+      setCoverUrl(uploaded.url);
+    } catch (err) {
+      Alert.alert(
+        "Could not upload poster",
+        err instanceof Error ? err.message : "Try another image.",
+      );
+    } finally {
+      setUploadingCover(false);
+    }
+  };
 
   const handleCreate = async () => {
     if (!title.trim() || !venueName.trim() || !neighborhood.trim()) {
@@ -47,13 +97,14 @@ export default function CreateEventScreen() {
     }
     setSubmitting(true);
     try {
-      const startsAt = new Date(Date.now() + hoursAhead * 3600 * 1000).toISOString();
       const res = await mobileApi.createEvent({
         title: title.trim(),
         description: description.trim(),
         category,
+        coverUrl,
         coverPreset,
-        startsAt,
+        startsAt: startsAt.toISOString(),
+        endsAt: endsAt ? endsAt.toISOString() : null,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
         venueName: venueName.trim(),
         neighborhood: neighborhood.trim(),
@@ -72,9 +123,11 @@ export default function CreateEventScreen() {
       setDescription("");
       setVenueName("");
       setAddress("");
+      setCoverUrl(null);
+      setEndsAt(null);
       router.push({ pathname: "/event/[slug]", params: { slug: res.event.slug } });
     } catch (err) {
-      Alert.alert("Couldn't publish event", err instanceof Error ? err.message : "Try again.");
+      Alert.alert("Could not publish event", err instanceof Error ? err.message : "Try again.");
     } finally {
       setSubmitting(false);
     }
@@ -99,27 +152,55 @@ export default function CreateEventScreen() {
             </TicketCard>
           </View>
         ) : (
-          <ScrollView contentContainerStyle={styles.content}>
+          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+            {/* Live Poster Preview + Photo Upload Overlay */}
             <View style={styles.posterPreview}>
-              <EventPosterArt coverPreset={coverPreset} height={140} />
+              <EventPosterArt coverUrl={coverUrl} coverPreset={coverPreset} height={172} />
+              <View style={styles.posterActions}>
+                <Pressable
+                  onPress={() => void handlePickPoster()}
+                  disabled={uploadingCover}
+                  style={styles.uploadBtn}
+                >
+                  <ImagePlus size={15} color={C.stageInk} />
+                  <Text style={styles.uploadBtnText}>
+                    {uploadingCover ? "Uploading..." : coverUrl ? "Change poster" : "Upload poster photo"}
+                  </Text>
+                </Pressable>
+                {coverUrl && (
+                  <Pressable
+                    onPress={() => setCoverUrl(null)}
+                    style={styles.removePhotoBtn}
+                    accessibilityLabel="Remove uploaded poster"
+                  >
+                    <X size={15} color="#FFFFFF" />
+                  </Pressable>
+                )}
+              </View>
             </View>
 
             <View style={styles.field}>
-              <Text style={styles.label}>Poster style</Text>
+              <Text style={styles.label}>Or pick a poster backdrop</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rowGap}>
-                {festitaCoverPresets.map((p) => (
-                  <Pressable
-                    key={p.id}
-                    onPress={() => setCoverPreset(p.id)}
-                    style={[
-                      styles.presetChip,
-                      { backgroundColor: p.bg },
-                      coverPreset === p.id && styles.presetActive,
-                    ]}
-                  >
-                    <Text style={[styles.presetText, { color: p.ink }]}>{p.label}</Text>
-                  </Pressable>
-                ))}
+                {festitaCoverPresets.map((p) => {
+                  const active = !coverUrl && coverPreset === p.id;
+                  return (
+                    <Pressable
+                      key={p.id}
+                      onPress={() => {
+                        setCoverUrl(null);
+                        setCoverPreset(p.id);
+                      }}
+                      style={[
+                        styles.presetChip,
+                        { backgroundColor: p.bg },
+                        active && styles.presetActive,
+                      ]}
+                    >
+                      <Text style={[styles.presetText, { color: p.ink }]}>{p.label}</Text>
+                    </Pressable>
+                  );
+                })}
               </ScrollView>
             </View>
 
@@ -128,23 +209,19 @@ export default function CreateEventScreen() {
               <Input placeholder="Rooftop vinyl & tacos" value={title} onChangeText={setTitle} />
             </View>
 
-            <View style={styles.field}>
-              <Text style={styles.label}>When</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rowGap}>
-                {START_PRESETS.map((preset) => {
-                  const active = hoursAhead === preset.hours;
-                  return (
-                    <Pressable
-                      key={preset.label}
-                      onPress={() => setHoursAhead(preset.hours)}
-                      style={[styles.catChip, active && styles.catChipGold]}
-                    >
-                      <Text style={styles.catText}>{preset.label}</Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            </View>
+            <DateTimeCalendarField
+              label="Starts"
+              value={startsAt}
+              onChange={(next) => setStartsAt(next)}
+            />
+
+            <DateTimeCalendarField
+              label="Ends (optional)"
+              value={endsAt}
+              optional
+              onChange={(next) => setEndsAt(next)}
+              onClear={() => setEndsAt(null)}
+            />
 
             <View style={styles.field}>
               <Text style={styles.label}>Category</Text>
@@ -180,8 +257,8 @@ export default function CreateEventScreen() {
 
             <View style={styles.switchRow}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.label}>Reveal exact address only after RSVP</Text>
-                <Text style={styles.helper}>Hide door address until guests mark Going.</Text>
+                <Text style={styles.label}>Unlock exact address only for confirmed guests</Text>
+                <Text style={styles.helper}>Hide door address until guests confirm they're going.</Text>
               </View>
               <Switch
                 value={revealAddressOnRsvp}
@@ -231,7 +308,7 @@ export default function CreateEventScreen() {
 
             <Button
               label={submitting ? "Publishing event..." : "Publish event"}
-              disabled={submitting}
+              disabled={submitting || uploadingCover}
               onPress={() => void handleCreate()}
             />
           </ScrollView>
@@ -265,6 +342,35 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     borderWidth: 1,
     borderColor: C.hairline,
+    position: "relative",
+  },
+  posterActions: {
+    position: "absolute",
+    right: 12,
+    bottom: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  uploadBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    backgroundColor: "rgba(11, 31, 30, 0.86)",
+    borderWidth: 1,
+    borderColor: "rgba(248, 246, 241, 0.25)",
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: festitaRadii.pill,
+  },
+  uploadBtnText: { fontSize: 12, fontWeight: "700", color: C.stageInk },
+  removePhotoBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "rgba(217, 45, 32, 0.88)",
+    alignItems: "center",
+    justifyContent: "center",
   },
   heading: { fontSize: 22, fontWeight: "800", color: C.ink },
   sub: { fontSize: 13, color: C.graphite },
@@ -292,7 +398,6 @@ const styles = StyleSheet.create({
   },
   catChipActive: { backgroundColor: C.stage, borderColor: C.stage },
   catChipFiesta: { backgroundColor: C.fiesta, borderColor: C.fiesta },
-  catChipGold: { backgroundColor: C.marigold, borderColor: C.marigold },
   catText: { fontSize: 12, fontWeight: "700", color: C.ink },
   catTextActive: { color: "#FFFFFF" },
   switchRow: {

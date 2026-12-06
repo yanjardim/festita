@@ -18,8 +18,9 @@
       "bundleIdentifier": "com.festita.app",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "Festita uses your location to show events happening nearby on the map.",
-        "NSCalendarsUsageDescription": "Festita adds events you RSVP to directly into your calendar.",
-        "NSCalendarsFullAccessUsageDescription": "Festita adds events you RSVP to directly into your calendar."
+        "NSPhotoLibraryUsageDescription": "Festita accesses your photos so you can upload poster images for your events.",
+        "NSCalendarsUsageDescription": "Festita adds events you're going to directly into your calendar.",
+        "NSCalendarsFullAccessUsageDescription": "Festita adds events you're going to directly into your calendar."
       }
     },
     "android": {
