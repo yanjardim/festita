@@ -80,7 +80,7 @@ function AuthPage() {
         </p>
       </div>
 
-      <TicketCard className="p-6">
+      <TicketCard className="p-5">
         <Tabs defaultValue="signin">
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="signin">Sign in</TabsTrigger>

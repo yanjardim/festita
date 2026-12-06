@@ -54,7 +54,23 @@ export default function NearbyMapScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={["top"]}>
-      <View style={styles.topOverlay}>
+      <View style={styles.stageHeader}>
+        <View style={styles.headerRow}>
+          <View>
+            <Text style={styles.stageTitle}>Map</Text>
+            <Text style={styles.stageSub}>
+              {events.length} {events.length === 1 ? "event" : "events"} nearby
+            </Text>
+          </View>
+          <Pressable
+            onPress={() => void handleLocate()}
+            style={styles.locateBtn}
+            accessibilityLabel="Center near me"
+          >
+            <LocateFixed size={18} color={C.stageInk} />
+          </Pressable>
+        </View>
+
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pills}>
           <Pressable
             onPress={() => setCategory(undefined)}
@@ -77,99 +93,112 @@ export default function NearbyMapScreen() {
             );
           })}
         </ScrollView>
-
-        <Pressable onPress={() => void handleLocate()} style={styles.locateBtn} accessibilityLabel="Center near me">
-          <LocateFixed size={18} color={C.ink} />
-        </Pressable>
       </View>
 
-      <FestitaNativeMap
-        events={events}
-        selectedId={activeEvent?.id ?? null}
-        center={center}
-        onSelect={setSelected}
-      />
+      <View style={styles.body}>
+        <FestitaNativeMap
+          events={events}
+          selectedId={activeEvent?.id ?? null}
+          center={center}
+          onSelect={setSelected}
+        />
 
-      {activeEvent && (
-        <View style={styles.bottomSheet}>
-          <TicketCard style={styles.previewCard}>
-            <Text style={styles.dateLine}>
-              {formatShortDate(activeEvent.startsAt)} at {formatTime24(activeEvent.startsAt)}
-              {formatDistanceKm(activeEvent.distanceKm)
-                ? `  •  ${formatDistanceKm(activeEvent.distanceKm)}`
-                : ""}
-            </Text>
-            <Text style={styles.title} numberOfLines={1}>
-              {activeEvent.title}
-            </Text>
-            <View style={styles.metaRow}>
-              <MapPin size={14} color={C.graphite} />
-              <Text style={styles.metaText} numberOfLines={1}>
-                {activeEvent.venueName} — {activeEvent.neighborhood}
-              </Text>
-            </View>
-            <View style={styles.actions}>
-              <View style={styles.metaRow}>
-                <Users size={14} color={C.verdigris} />
-                <Text style={styles.goingText}>{activeEvent.goingCount} going</Text>
+        {activeEvent && (
+          <View style={styles.bottomSheet}>
+            <TicketCard style={styles.previewCard}>
+              <View style={styles.dateRow}>
+                <Text style={styles.dateLine}>
+                  {formatShortDate(activeEvent.startsAt)} at {formatTime24(activeEvent.startsAt)}
+                </Text>
+                {formatDistanceKm(activeEvent.distanceKm) && (
+                  <Text style={styles.distanceText}>{formatDistanceKm(activeEvent.distanceKm)}</Text>
+                )}
               </View>
-              <Button
-                label="Open plan"
-                compact
-                onPress={() =>
-                  router.push({ pathname: "/event/[slug]", params: { slug: activeEvent.slug } })
-                }
-              />
-            </View>
-          </TicketCard>
-        </View>
-      )}
+              <Text style={styles.title} numberOfLines={1}>
+                {activeEvent.title}
+              </Text>
+              <View style={styles.metaRow}>
+                <MapPin size={14} color={C.graphite} />
+                <Text style={styles.metaText} numberOfLines={1}>
+                  {activeEvent.venueName}, {activeEvent.neighborhood}
+                </Text>
+              </View>
+              <View style={styles.actions}>
+                <View style={styles.metaRow}>
+                  <Users size={14} color={C.verdigris} />
+                  <Text style={styles.goingText}>{activeEvent.goingCount} going</Text>
+                </View>
+                <Button
+                  label="Open pass"
+                  compact
+                  onPress={() =>
+                    router.push({ pathname: "/event/[slug]", params: { slug: activeEvent.slug } })
+                  }
+                />
+              </View>
+            </TicketCard>
+          </View>
+        )}
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: C.canvas },
-  topOverlay: {
+  screen: { flex: 1, backgroundColor: C.stage },
+  stageHeader: {
+    backgroundColor: C.stage,
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 14,
+    gap: 12,
+  },
+  headerRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    gap: 8,
-    backgroundColor: C.canvas,
-    borderBottomWidth: 1,
-    borderBottomColor: C.hairline,
+    justifyContent: "space-between",
   },
-  pills: { gap: 6, paddingRight: 8 },
+  stageTitle: { fontSize: 24, fontWeight: "800", color: C.stageInk, letterSpacing: -0.6 },
+  stageSub: { fontSize: 12, fontWeight: "600", color: C.stageMuted, marginTop: 2 },
+  pills: { gap: 8, paddingRight: 8 },
   pill: {
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: festitaRadii.control,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: festitaRadii.pill,
+    backgroundColor: "rgba(248, 246, 241, 0.1)",
     borderWidth: 1,
-    borderColor: C.hairline,
-    backgroundColor: C.surface,
+    borderColor: "rgba(248, 246, 241, 0.16)",
   },
-  pillActive: { backgroundColor: C.fiesta, borderColor: C.ink, borderWidth: 1.5 },
-  pillText: { fontSize: 12, fontWeight: "700", color: C.ink },
+  pillActive: { backgroundColor: C.fiesta, borderColor: C.fiesta },
+  pillText: { fontSize: 12, fontWeight: "700", color: C.stageInk },
   pillTextActive: { color: "#FFFFFF" },
   locateBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: festitaRadii.control,
-    borderWidth: 1.5,
-    borderColor: C.ink,
-    backgroundColor: C.surface,
+    width: 38,
+    height: 38,
+    borderRadius: festitaRadii.pill,
+    borderWidth: 1,
+    borderColor: "rgba(248, 246, 241, 0.2)",
+    backgroundColor: "rgba(248, 246, 241, 0.1)",
     alignItems: "center",
     justifyContent: "center",
   },
+  body: {
+    flex: 1,
+    backgroundColor: C.canvas,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    overflow: "hidden",
+  },
   bottomSheet: {
     position: "absolute",
-    left: 12,
-    right: 12,
-    bottom: 12,
+    left: 14,
+    right: 14,
+    bottom: 14,
   },
   previewCard: { gap: 6 },
+  dateRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   dateLine: { fontSize: 12, fontWeight: "700", color: C.fiesta },
+  distanceText: { fontSize: 12, fontWeight: "600", color: C.graphite },
   title: { fontSize: 17, fontWeight: "800", color: C.ink },
   metaRow: { flexDirection: "row", alignItems: "center", gap: 5 },
   metaText: { fontSize: 12, color: C.graphite, flex: 1 },

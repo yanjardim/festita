@@ -48,25 +48,30 @@ function CalendarPage() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <h1 className="font-display text-3xl font-extrabold">My calendar</h1>
-          <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-            Every event you say "I'm in" to stays synced automatically.
-          </p>
+    <div>
+      <section className="festita-stage border-b border-white/10">
+        <div className="mx-auto flex max-w-5xl flex-col justify-between gap-4 px-4 py-6 sm:flex-row sm:items-end sm:px-6">
+          <div>
+            <h1 className="font-display text-3xl font-extrabold text-[var(--stage-foreground)]">
+              Calendar
+            </h1>
+            <p className="mt-1 text-sm text-[var(--stage-muted)]">
+              Every event you mark Going stays synced automatically.
+            </p>
+          </div>
+          <Button asChild>
+            <Link to="/create">
+              <Plus className="h-4 w-4" />
+              Create event
+            </Link>
+          </Button>
         </div>
-        <Button asChild>
-          <Link to="/create">
-            <Plus className="h-4 w-4" />
-            Create event
-          </Link>
-        </Button>
-      </div>
+      </section>
 
+      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
       {/* Live Personal Calendar Subscription Card */}
       {data && (
-        <TicketCard className="mt-6 p-5">
+        <TicketCard className="p-5">
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <div>
               <h2 className="flex items-center gap-2 font-display text-lg font-bold">
@@ -117,7 +122,7 @@ function CalendarPage() {
                     No {key} plans yet.
                   </p>
                   <Button asChild size="sm" variant="outline" className="mt-3">
-                    <Link to="/">Explore nearby plans</Link>
+                    <Link to="/">Discover nearby events</Link>
                   </Button>
                 </div>
               ) : (
@@ -127,6 +132,7 @@ function CalendarPage() {
           ))}
         </Tabs>
       )}
+      </div>
     </div>
   );
 }

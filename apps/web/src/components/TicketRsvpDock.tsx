@@ -94,7 +94,7 @@ export function TicketRsvpDock({
     void QRCode.toDataURL(shareUrl, {
       width: 240,
       margin: 2,
-      color: { dark: "#12141A", light: "#FFFFFF" },
+      color: { dark: "#0B1F1E", light: "#FFFFFF" },
     }).then(setQrDataUrl);
   }, [shareOpen, shareUrl]);
 
@@ -261,7 +261,7 @@ export function TicketRsvpDock({
             className="w-full"
           >
             {myStatus === "going" && <Check className="h-4 w-4" />}
-            I'm in
+            Going
           </Button>
           <Button
             variant={myStatus === "maybe" ? "ink" : "outline"}
@@ -281,13 +281,13 @@ export function TicketRsvpDock({
           </Button>
         </div>
 
-        <div className="mt-3 flex items-center justify-between rounded-[var(--radius-control)] bg-[var(--secondary)] px-3 py-2">
+        <div className="mt-3 flex items-center justify-between rounded-xl bg-[var(--secondary)] px-3.5 py-2.5">
           <span className="text-xs font-semibold text-[var(--foreground)]">Bringing extra guests?</span>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setPlusOnes((n) => Math.max(0, n - 1))}
-              className="flex h-6 w-6 items-center justify-center rounded border border-[var(--border-strong)] bg-[var(--card)] text-xs font-bold cursor-pointer"
+              className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--card)] text-xs font-bold text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer"
               aria-label="Decrease guests"
             >
               -
@@ -296,11 +296,21 @@ export function TicketRsvpDock({
             <button
               type="button"
               onClick={() => setPlusOnes((n) => Math.min(5, n + 1))}
-              className="flex h-6 w-6 items-center justify-center rounded border border-[var(--border-strong)] bg-[var(--card)] text-xs font-bold cursor-pointer"
+              className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--card)] text-xs font-bold text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer"
               aria-label="Increase guests"
             >
               +
             </button>
+            {(myStatus === "going" || myStatus === "maybe") && plusOnes !== (event.myRsvp?.plusOnes ?? 0) && (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void submitRsvp(myStatus)}
+                className="ml-1 rounded-full bg-[var(--primary)] px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer"
+              >
+                Save
+              </button>
+            )}
           </div>
         </div>
 
@@ -476,7 +486,7 @@ export function TicketRsvpDock({
               />
             </div>
             <Button type="submit" disabled={submitting} className="w-full">
-              Confirm {pendingStatus === "going" ? "I'm in" : pendingStatus === "maybe" ? "Maybe" : "Can't go"}
+              Confirm {pendingStatus === "going" ? "Going" : pendingStatus === "maybe" ? "Maybe" : "Can't go"}
             </Button>
           </form>
         </DialogContent>
@@ -546,10 +556,10 @@ export function TicketRsvpDock({
                             active ? prev.filter((id) => id !== c.id) : [...prev, c.id],
                           )
                         }
-                        className={`rounded-[var(--radius-control)] border px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+                        className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                           active
-                            ? "border-[var(--border-strong)] bg-[var(--accent)] text-[var(--accent-foreground)]"
-                            : "border-[var(--border)] bg-[var(--secondary)] text-[var(--foreground)]"
+                            ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-foreground)]"
+                            : "border-[var(--border)] bg-[var(--secondary)] text-[var(--foreground)] hover:bg-[var(--border)]/50"
                         }`}
                       >
                         {c.name} ({c.members.length})
@@ -577,10 +587,10 @@ export function TicketRsvpDock({
                               : [...prev, f.friend.id],
                           )
                         }
-                        className={`rounded-[var(--radius-control)] border px-2.5 py-1 text-xs font-semibold cursor-pointer ${
+                        className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                           active
-                            ? "border-[var(--border-strong)] bg-[var(--going)] text-[var(--going-foreground)]"
-                            : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]"
+                            ? "border-[var(--going)] bg-[var(--going)] text-[var(--going-foreground)]"
+                            : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)]"
                         }`}
                       >
                         {f.friend.displayName}

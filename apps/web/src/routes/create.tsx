@@ -152,7 +152,7 @@ function CreateEventPage() {
         inviteUserIds: [],
         inviteCircleIds: selectedCircles,
       });
-      toast("Event created", "success");
+      toast("Event published", "success");
       await navigate({ to: "/e/$slug", params: { slug: res.event.slug } });
     } catch (err) {
       toast(err instanceof Error ? err.message : "Couldn't create event.", "error");
@@ -178,16 +178,19 @@ function CreateEventPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
-      <div className="mb-6">
-        <h1 className="font-display text-3xl font-extrabold text-[var(--foreground)]">
-          Create a Festita
-        </h1>
-        <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-          One clean page, one live map pin, one link to drop in the chat.
-        </p>
-      </div>
+    <div>
+      <section className="festita-stage border-b border-white/10">
+        <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+          <h1 className="font-display text-3xl font-extrabold text-[var(--stage-foreground)]">
+            Create event
+          </h1>
+          <p className="mt-1 text-sm text-[var(--stage-muted)]">
+            One clean page, one live map pin, one link to share anywhere.
+          </p>
+        </div>
+      </section>
 
+      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
       <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left: Cover Artwork Preview + Presets */}
         <div className="space-y-4 lg:col-span-5">
@@ -204,7 +207,7 @@ function CreateEventPage() {
           <Card className="p-4">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-bold text-[var(--foreground)]">Poster style</p>
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--secondary)] px-2.5 py-1 text-xs font-semibold hover:bg-[var(--border)]/50">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--secondary)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--border)]/50">
                 <ImagePlus className="h-3.5 w-3.5" />
                 {uploadingCover ? "Uploading..." : "Upload photo"}
                 <input
@@ -224,16 +227,16 @@ function CreateEventPage() {
                     setCoverUrl(null);
                     setCoverPreset(preset.id);
                   }}
-                  className={`rounded-[var(--radius-control)] border p-2 text-left text-xs font-semibold cursor-pointer ${
+                  className={`rounded-xl border p-2 text-left text-xs font-semibold transition-all cursor-pointer ${
                     !coverUrl && coverPreset === preset.id
-                      ? "border-[var(--border-strong)] ring-2 ring-[var(--primary)]"
-                      : "border-[var(--border)]"
+                      ? "border-[var(--primary)] ring-2 ring-[var(--primary)]/25"
+                      : "border-[var(--border)] hover:border-[var(--border-strong)]"
                   }`}
                 >
                   <div
-                    className="mb-1.5 h-8 w-full rounded"
+                    className="mb-1.5 h-8 w-full rounded-lg"
                     style={{
-                      background: `linear-gradient(125deg, ${preset.bg} 60%, ${preset.accent} 60%)`,
+                      background: `linear-gradient(135deg, ${preset.bg} 0%, ${preset.bgEnd} 100%)`,
                     }}
                   />
                   <span className="block truncate">{preset.label}</span>
@@ -334,10 +337,10 @@ function CreateEventPage() {
                     key={cat}
                     type="button"
                     onClick={() => setCategory(cat)}
-                    className={`rounded-[var(--radius-control)] px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                       category === cat
                         ? "border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs"
-                        : "border border-[var(--border)] bg-[var(--secondary)] text-[var(--foreground)]"
+                        : "border border-[var(--border)] bg-[var(--secondary)] text-[var(--foreground)] hover:bg-[var(--border)]/50"
                     }`}
                   >
                     {EVENT_CATEGORY_LABELS[cat]}
@@ -393,7 +396,7 @@ function CreateEventPage() {
                     Reveal exact address only after RSVP
                   </p>
                   <p className="text-xs text-[var(--muted-foreground)]">
-                    Public map shows only the neighborhood until guests confirm "I'm in".
+                    Public map shows only the neighborhood until guests RSVP Going.
                   </p>
                 </div>
               </div>
@@ -424,10 +427,10 @@ function CreateEventPage() {
                       key={opt.value}
                       type="button"
                       onClick={() => setVisibility(opt.value)}
-                      className={`rounded-[var(--radius-control)] border py-2 text-xs font-semibold cursor-pointer ${
+                      className={`rounded-full border py-2 text-xs font-semibold transition-colors cursor-pointer ${
                         visibility === opt.value
-                          ? "border-[var(--border-strong)] bg-[var(--foreground)] text-[var(--background)]"
-                          : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]"
+                          ? "border-[var(--stage)] bg-[var(--stage)] text-[var(--stage-foreground)]"
+                          : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)]"
                       }`}
                     >
                       {opt.label}
@@ -525,10 +528,10 @@ function CreateEventPage() {
                             active ? prev.filter((id) => id !== c.id) : [...prev, c.id],
                           )
                         }
-                        className={`rounded-[var(--radius-control)] border px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+                        className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                           active
-                            ? "border-[var(--border-strong)] bg-[var(--accent)] text-[var(--accent-foreground)]"
-                            : "border-[var(--border)] bg-[var(--secondary)] text-[var(--foreground)]"
+                            ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-foreground)]"
+                            : "border-[var(--border)] bg-[var(--secondary)] text-[var(--foreground)] hover:bg-[var(--border)]/50"
                         }`}
                       >
                         {c.name} ({c.members.length})
@@ -541,10 +544,11 @@ function CreateEventPage() {
           </Card>
 
           <Button type="submit" size="lg" disabled={submitting} className="w-full">
-            {submitting ? "Creating event..." : "Publish Festita"}
+            {submitting ? "Publishing event..." : "Publish event"}
           </Button>
         </div>
       </form>
+      </div>
     </div>
   );
 }

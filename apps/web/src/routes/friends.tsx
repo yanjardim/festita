@@ -113,13 +113,20 @@ function FriendsPage() {
   const circles = circlesQuery.data?.circles ?? [];
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
-      <h1 className="font-display text-3xl font-extrabold">Friends & circles</h1>
-      <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-        See which friends are going to events nearby and invite whole crews in one tap.
-      </p>
+    <div>
+      <section className="festita-stage border-b border-white/10">
+        <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+          <h1 className="font-display text-3xl font-extrabold text-[var(--stage-foreground)]">
+            Friends &amp; circles
+          </h1>
+          <p className="mt-1 text-sm text-[var(--stage-muted)]">
+            See which friends are going nearby and invite whole crews in one tap.
+          </p>
+        </div>
+      </section>
 
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Friends & Discovery */}
         <div className="space-y-5 lg:col-span-7">
           <Card className="p-4">
@@ -131,7 +138,7 @@ function FriendsPage() {
                   placeholder="Search by name or @handle..."
                   value={searchQ}
                   onChange={(e) => setSearchQ(e.target.value)}
-                  className="pl-9"
+                  className="rounded-full pl-9"
                 />
               </div>
               <Button type="submit" variant="outline">
@@ -198,7 +205,7 @@ function FriendsPage() {
                   key={item.id}
                   className="flex items-center gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--background)] p-3"
                 >
-                  <span className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--accent)] text-xs font-bold text-[var(--accent-foreground)]">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-xs font-extrabold text-[var(--accent-foreground)]">
                     {getInitials(item.friend.displayName)}
                   </span>
                   <div className="min-w-0">
@@ -308,10 +315,10 @@ function FriendsPage() {
                               : [...prev, f.friend.id],
                           )
                         }
-                        className={`rounded-[var(--radius-control)] border px-2.5 py-1 text-xs font-semibold cursor-pointer ${
+                        className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                           active
-                            ? "border-[var(--border-strong)] bg-[var(--going)] text-[var(--going-foreground)]"
-                            : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]"
+                            ? "border-[var(--going)] bg-[var(--going)] text-[var(--going-foreground)]"
+                            : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)]"
                         }`}
                       >
                         {f.friend.displayName}
@@ -327,6 +334,7 @@ function FriendsPage() {
             </form>
           </TicketCard>
         </div>
+      </div>
       </div>
     </div>
   );

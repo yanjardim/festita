@@ -93,10 +93,10 @@ const styles = StyleSheet.create({
   },
   input: {
     backgroundColor: C.surface,
-    borderRadius: festitaRadii.pill,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: C.hairline,
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingVertical: 11,
     fontSize: 14,
     color: C.ink,

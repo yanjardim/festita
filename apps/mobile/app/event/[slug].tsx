@@ -59,7 +59,7 @@ export default function MobileEventDetailScreen() {
         Alert.alert("Added to waitlist", `You're #${res.rsvp.waitlistPosition ?? 1} on the waitlist.`);
       }
     } catch (err) {
-      Alert.alert("Couldn't update RSVP", err instanceof Error ? err.message : "Try again.");
+      Alert.alert("Could not update RSVP", err instanceof Error ? err.message : "Try again.");
     } finally {
       setBusy(false);
     }
@@ -70,7 +70,7 @@ export default function MobileEventDetailScreen() {
     const shareUrl = `https://festita.com/e/${event.slug}`;
     await Share.share({
       title: event.title,
-      message: `${event.title} — ${formatShortDate(event.startsAt)} at ${formatTime24(event.startsAt)}. RSVP on Festita: ${shareUrl}`,
+      message: `${event.title} (${formatShortDate(event.startsAt)} at ${formatTime24(event.startsAt)}). RSVP on Festita: ${shareUrl}`,
       url: shareUrl,
     });
   };
@@ -79,7 +79,7 @@ export default function MobileEventDetailScreen() {
     if (!event) return;
     const location = event.addressHidden
       ? `${event.neighborhood} (RSVP Going on Festita for exact address)`
-      : [event.venueName, event.address].filter(Boolean).join(" — ");
+      : [event.venueName, event.address].filter(Boolean).join(", ");
     const res = await saveEventToDeviceCalendar({
       id: event.id,
       slug: event.slug,
@@ -91,7 +91,7 @@ export default function MobileEventDetailScreen() {
       url: `https://festita.com/e/${event.slug}`,
     });
     if (res.savedNatively) {
-      Alert.alert("Saved to calendar", "We also set a 2-hour reminder for you.");
+      Alert.alert("Saved to calendar", "A 2-hour reminder was added automatically.");
     }
   };
 
@@ -106,7 +106,7 @@ export default function MobileEventDetailScreen() {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <View style={styles.posterCard}>
-        <EventPosterArt coverUrl={event.coverUrl} coverPreset={event.coverPreset} height={210} />
+        <EventPosterArt coverUrl={event.coverUrl} coverPreset={event.coverPreset} height={212} />
         <View style={styles.posterBadge}>
           <Badge label={EVENT_CATEGORY_LABELS[event.category]} tone="marigold" />
         </View>
@@ -121,12 +121,14 @@ export default function MobileEventDetailScreen() {
         </Text>
         <View style={styles.row}>
           <MapPin size={15} color={C.fiesta} />
-          <Text style={styles.venueText}>{event.venueName}</Text>
+          <Text style={styles.venueText}>
+            {event.venueName}, {event.neighborhood}
+          </Text>
         </View>
         {event.addressHidden ? (
           <View style={styles.row}>
             <Lock size={14} color={C.fiestaDeep} />
-            <Text style={styles.lockedText}>RSVP "I'm in" to reveal exact address</Text>
+            <Text style={styles.lockedText}>RSVP Going to reveal exact address</Text>
           </View>
         ) : (
           <>
@@ -164,7 +166,7 @@ export default function MobileEventDetailScreen() {
         <View style={styles.rsvpRow}>
           <View style={{ flex: 1 }}>
             <Button
-              label="I'm in"
+              label="Going"
               variant={event.myRsvpStatus === "going" ? "going" : "primary"}
               compact
               disabled={busy}
@@ -233,12 +235,12 @@ export default function MobileEventDetailScreen() {
       )}
 
       {/* Event Hub Tabs */}
-      <View style={styles.tabRow}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabRow}>
         {(
           [
             { k: "bring", label: `Bring list (${event.bringItems.length})` },
             { k: "polls", label: `Polls (${event.polls.length})` },
-            { k: "chat", label: `Chat (${event.comments.length})` },
+            { k: "chat", label: `Discussion (${event.comments.length})` },
           ] as const
         ).map((t) => (
           <Pressable
@@ -249,11 +251,14 @@ export default function MobileEventDetailScreen() {
             <Text style={[styles.tabText, hubTab === t.k && styles.tabTextActive]}>{t.label}</Text>
           </Pressable>
         ))}
-      </View>
+      </ScrollView>
 
       {hubTab === "bring" && (
         <View style={styles.hubSection}>
           {event.bringItems.map((item) => {
+            const isMine =
+              (user && item.claimedByUserId === user.id) ||
+              (!user && guestName.trim() && item.claimedByName === guestName.trim());
             const claimed = Boolean(item.claimedByName);
             return (
               <View key={item.id} style={styles.hubItem}>
@@ -266,8 +271,9 @@ export default function MobileEventDetailScreen() {
                   )}
                 </View>
                 <Button
-                  label={claimed ? "Toggle" : "Claim"}
-                  variant={claimed ? "secondary" : "going"}
+                  label={isMine ? "Unclaim" : claimed ? "Claimed" : "Claim"}
+                  variant={isMine ? "outline" : claimed ? "secondary" : "going"}
+                  disabled={claimed && !isMine}
                   compact
                   onPress={async () => {
                     try {
@@ -278,7 +284,7 @@ export default function MobileEventDetailScreen() {
                       );
                       await refetch();
                     } catch (err) {
-                      Alert.alert("Couldn't claim", err instanceof Error ? err.message : "Try again.");
+                      Alert.alert("Could not update item", err instanceof Error ? err.message : "Try again.");
                     }
                   }}
                 />
@@ -296,23 +302,28 @@ export default function MobileEventDetailScreen() {
           {event.polls.map((poll) => (
             <View key={poll.id} style={styles.infoBox}>
               <Text style={styles.itemTitle}>{poll.question}</Text>
-              {poll.options.map((opt) => (
-                <Pressable
-                  key={opt.id}
-                  onPress={async () => {
-                    if (!user) {
-                      Alert.alert("Sign in", "Sign in on the Profile tab to vote in polls.");
-                      return;
-                    }
-                    await mobileApi.votePoll(event.slug, poll.id, opt.id);
-                    await refetch();
-                  }}
-                  style={[styles.pollOpt, opt.votedByMe && styles.pollOptActive]}
-                >
-                  <Text style={styles.itemTitle}>{opt.label}</Text>
-                  <Text style={styles.sub}>{opt.voteCount}</Text>
-                </Pressable>
-              ))}
+              {poll.options.map((opt) => {
+                const pct =
+                  poll.totalVotes > 0 ? Math.round((opt.voteCount / poll.totalVotes) * 100) : 0;
+                return (
+                  <Pressable
+                    key={opt.id}
+                    onPress={async () => {
+                      if (!user) {
+                        Alert.alert("Sign in", "Sign in on the Profile tab to vote in polls.");
+                        return;
+                      }
+                      await mobileApi.votePoll(event.slug, poll.id, opt.id);
+                      await refetch();
+                    }}
+                    style={[styles.pollOpt, opt.votedByMe && styles.pollOptActive]}
+                  >
+                    <View style={[styles.pollFill, { width: `${pct}%` }]} />
+                    <Text style={styles.itemTitle}>{opt.label}</Text>
+                    <Text style={styles.sub}>{pct}% ({opt.voteCount})</Text>
+                  </Pressable>
+                );
+              })}
             </View>
           ))}
           {event.polls.length === 0 && <Text style={styles.sub}>No polls yet.</Text>}
@@ -361,16 +372,21 @@ export default function MobileEventDetailScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.canvas },
   content: { padding: 16, gap: 14, paddingBottom: 48 },
-  loading: { flex: 1, alignItems: "center", justifyContent: "center" },
+  loading: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: C.canvas },
   posterCard: {
     borderRadius: festitaRadii.ticket,
-    borderWidth: 1.5,
-    borderColor: C.ink,
+    borderWidth: 1,
+    borderColor: C.hairline,
     overflow: "hidden",
     position: "relative",
+    shadowColor: "#0B1F1E",
+    shadowOpacity: 0.1,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
   },
   posterBadge: { position: "absolute", top: 12, left: 12 },
-  title: { fontSize: 26, fontWeight: "800", color: C.ink },
+  title: { fontSize: 26, fontWeight: "800", color: C.ink, letterSpacing: -0.5 },
   sub: { fontSize: 13, color: C.graphite },
   desc: { fontSize: 14, lineHeight: 21, color: C.ink },
   infoBox: {
@@ -382,14 +398,15 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   dateText: { fontSize: 14, fontWeight: "800", color: C.fiesta },
-  venueText: { fontSize: 14, fontWeight: "700", color: C.ink },
+  venueText: { fontSize: 14, fontWeight: "700", color: C.ink, flex: 1 },
   lockedText: { fontSize: 12, fontWeight: "700", color: C.fiestaDeep },
   accessNote: {
     fontSize: 12,
     fontWeight: "600",
     color: C.verdigrisDeep,
     backgroundColor: C.verdigrisTint,
-    padding: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
     borderRadius: festitaRadii.control,
   },
   row: { flexDirection: "row", alignItems: "center", gap: 6 },
@@ -400,21 +417,21 @@ const styles = StyleSheet.create({
   broadcastCard: {
     backgroundColor: C.marigoldTint,
     borderRadius: festitaRadii.poster,
-    borderWidth: 1.5,
-    borderColor: C.ink,
+    borderWidth: 1,
+    borderColor: "rgba(255, 184, 0, 0.45)",
     padding: 14,
     gap: 8,
   },
-  tabRow: { flexDirection: "row", gap: 8 },
+  tabRow: { gap: 8 },
   tabPill: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: festitaRadii.control,
+    borderRadius: festitaRadii.pill,
     borderWidth: 1,
     borderColor: C.hairline,
     backgroundColor: C.surface,
   },
-  tabPillActive: { backgroundColor: C.ink, borderColor: C.ink },
+  tabPillActive: { backgroundColor: C.stage, borderColor: C.stage },
   tabText: { fontSize: 12, fontWeight: "700", color: C.ink },
   tabTextActive: { color: "#FFFFFF" },
   hubSection: { gap: 10 },
@@ -431,13 +448,22 @@ const styles = StyleSheet.create({
   itemTitle: { fontSize: 14, fontWeight: "700", color: C.ink },
   claimedText: { fontSize: 12, fontWeight: "600", color: C.verdigris, marginTop: 2 },
   pollOpt: {
+    position: "relative",
+    overflow: "hidden",
     flexDirection: "row",
     justifyContent: "space-between",
-    padding: 10,
+    padding: 11,
     borderRadius: festitaRadii.control,
     borderWidth: 1,
     borderColor: C.hairline,
     backgroundColor: C.canvas,
   },
-  pollOptActive: { borderColor: C.ink, borderWidth: 1.5, backgroundColor: C.marigoldTint },
+  pollOptActive: { borderColor: C.fiesta, backgroundColor: C.surface },
+  pollFill: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: "rgba(255, 184, 0, 0.24)",
+  },
 });

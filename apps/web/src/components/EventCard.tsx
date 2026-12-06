@@ -47,21 +47,20 @@ export function EventCard({
         onMouseEnter={() => onHover?.(event.id)}
         onMouseLeave={() => onHover?.(null)}
         className={cn(
-          "group relative flex flex-col overflow-hidden rounded-[22px] bg-[#FFFDF9] text-[#0B1F1E] shadow-[0_20px_50px_rgba(0,0,0,0.28)] transition-all duration-200 hover:-translate-y-0.5 sm:flex-row",
+          "group relative flex flex-col overflow-hidden rounded-[22px] bg-[#FFFDF9] text-[#0B1F1E] shadow-[0_20px_50px_rgba(0,0,0,0.28)] transition-shadow duration-150 sm:flex-row",
           isHighlighted && "ring-2 ring-[var(--primary)]",
         )}
       >
         {/* Left Ticket Poster Panel */}
-        <div className="relative min-h-[190px] flex-1 overflow-hidden sm:min-h-[214px]">
+        <div className="relative min-h-[196px] flex-1 overflow-hidden sm:min-h-[218px]">
           <EventPosterArt
             coverUrl={event.coverUrl}
             coverPreset={event.coverPreset}
             title={event.title}
-            className="transition-transform duration-500 group-hover:scale-[1.03]"
           />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B1F1E]/85 via-[#0B1F1E]/25 to-transparent" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B1F1E]/88 via-[#0B1F1E]/28 to-transparent" />
 
-          {/* Top Badges */}
+          {/* Top Date Seal & Live Indicator */}
           <div className="absolute left-3.5 top-3.5 flex flex-wrap items-center gap-2">
             <span className="inline-flex h-11 w-11 flex-col items-center justify-center rounded-full bg-[var(--accent)] text-[#0B1F1E] shadow-md">
               <span className="text-[9px] font-bold leading-none">{dateParts.weekday}</span>
@@ -86,40 +85,39 @@ export function EventCard({
             <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/85">
               <span className="inline-flex items-center gap-1">
                 <MapPin className="h-3.5 w-3.5 shrink-0 text-[#FFB800]" />
-                {event.venueName} ({event.neighborhood})
+                {event.venueName}, {event.neighborhood}
               </span>
               {event.isApproximateLocation && (
                 <span className="inline-flex items-center gap-1 text-white/80">
                   <Lock className="h-3 w-3" />
-                  Address on RSVP
+                  Address revealed on RSVP
                 </span>
               )}
             </div>
           </div>
         </div>
 
-        {/* Die-cut Perforated VIP Stub (Right on Desktop, Bottom on Mobile) */}
-        <div className="relative flex flex-row items-center justify-between gap-3 border-t border-dashed border-[#D8D1C3] bg-[#FFFDF9] px-4 py-3.5 sm:w-[178px] sm:flex-col sm:justify-between sm:border-l sm:border-t-0 sm:px-4 sm:py-4">
-          {/* Die-cut punch notches */}
+        {/* Die-cut Perforated Ticket Stub */}
+        <div className="relative flex flex-row items-center justify-between gap-3 border-t border-dashed border-[#D8D1C3] bg-[#FFFDF9] px-4 py-3.5 sm:w-[180px] sm:flex-col sm:justify-between sm:border-l sm:border-t-0 sm:px-4 sm:py-4">
           <span
             aria-hidden="true"
             className={cn(
               "hidden h-5 w-5 rounded-full sm:block sm:absolute sm:-left-2.5 sm:-top-2.5",
-              onDarkStage ? "bg-[#0B1F1E]" : "bg-[var(--background)]",
+              onDarkStage ? "bg-[var(--stage)]" : "bg-[var(--background)]",
             )}
           />
           <span
             aria-hidden="true"
             className={cn(
               "hidden h-5 w-5 rounded-full sm:block sm:absolute sm:-left-2.5 sm:-bottom-2.5",
-              onDarkStage ? "bg-[#0B1F1E]" : "bg-[var(--background)]",
+              onDarkStage ? "bg-[var(--stage)]" : "bg-[var(--background)]",
             )}
           />
 
           <div className="sm:w-full sm:text-center">
             <span className="inline-flex items-center gap-1 rounded-full bg-[#0B1F1E] px-2.5 py-1 text-[11px] font-bold text-[#F8F6F1]">
               <Sparkles className="h-3 w-3 text-[#FFB800]" />
-              Featured pass
+              Featured
             </span>
             <p className="mt-2 text-xs font-semibold text-[#556461]">
               {EVENT_CATEGORY_LABELS[event.category]}
@@ -142,7 +140,7 @@ export function EventCard({
                 : "bg-[#F22E5B] text-white group-hover:bg-[#D9214D]",
             )}
           >
-            {event.myRsvpStatus === "going" ? "You're going" : "RSVP Going"}
+            {event.myRsvpStatus === "going" ? "Going" : "RSVP Going"}
           </span>
         </div>
       </Link>
@@ -156,7 +154,7 @@ export function EventCard({
       onMouseEnter={() => onHover?.(event.id)}
       onMouseLeave={() => onHover?.(null)}
       className={cn(
-        "group flex flex-col overflow-hidden rounded-[var(--radius-poster)] border bg-[var(--card)] shadow-[var(--shadow-card)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-press-lg)] sm:flex-row",
+        "group flex flex-col overflow-hidden rounded-[var(--radius-poster)] border bg-[var(--card)] shadow-[var(--shadow-card)] transition-colors duration-150 sm:flex-row",
         isHighlighted
           ? "border-[var(--primary)] ring-2 ring-[var(--primary)]/20"
           : "border-[var(--border)] hover:border-[var(--border-strong)]",
@@ -167,7 +165,6 @@ export function EventCard({
           coverUrl={event.coverUrl}
           coverPreset={event.coverPreset}
           title={event.title}
-          className="transition-transform duration-300 group-hover:scale-[1.03]"
         />
         <div className="absolute left-2.5 top-2.5 flex h-10 w-10 flex-col items-center justify-center rounded-full bg-[#FFFDF9]/95 text-[#0B1F1E] shadow-sm backdrop-blur-xs">
           <span className="text-[9px] font-bold leading-none text-[#556461]">
@@ -204,7 +201,7 @@ export function EventCard({
           <p className="mt-1 flex items-center gap-1.5 truncate text-xs text-[var(--muted-foreground)]">
             <MapPin className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">
-              {event.venueName} ({event.neighborhood})
+              {event.venueName}, {event.neighborhood}
             </span>
           </p>
         </div>
@@ -233,8 +230,15 @@ export function EventCard({
                 {event.distanceKm.toFixed(1)} km
               </span>
             )}
-            <span className="inline-flex items-center rounded-full border border-[var(--border)] bg-[var(--secondary)] px-3 py-1 text-xs font-semibold text-[var(--foreground)] transition-colors group-hover:border-[var(--primary)] group-hover:bg-[var(--primary)] group-hover:text-white">
-              RSVP
+            <span
+              className={cn(
+                "inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold transition-colors",
+                event.myRsvpStatus === "going"
+                  ? "border-[var(--going)]/30 bg-[var(--going-tint)] text-[var(--going)]"
+                  : "border-[var(--border)] bg-[var(--secondary)] text-[var(--foreground)] group-hover:border-[var(--primary)] group-hover:bg-[var(--primary)] group-hover:text-white",
+              )}
+            >
+              {event.myRsvpStatus === "going" ? "Going" : "RSVP"}
             </span>
           </div>
         </div>

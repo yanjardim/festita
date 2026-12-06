@@ -42,7 +42,7 @@ export default function ProfileScreen() {
         await register({ email: email.trim(), password, displayName: displayName.trim() });
       }
     } catch (err) {
-      Alert.alert("Auth error", err instanceof Error ? err.message : "Try again.");
+      Alert.alert("Could not sign in", err instanceof Error ? err.message : "Try again.");
     } finally {
       setBusy(false);
     }
@@ -53,7 +53,7 @@ export default function ProfileScreen() {
     try {
       await login({ email: "marina@festita.com", password: "festita1234" });
     } catch (err) {
-      Alert.alert("Couldn't connect", err instanceof Error ? err.message : "Make sure API is running.");
+      Alert.alert("Could not connect", err instanceof Error ? err.message : "Check your network connection.");
     } finally {
       setBusy(false);
     }
@@ -69,115 +69,161 @@ export default function ProfileScreen() {
       setCircleName("");
       await queryClient.invalidateQueries({ queryKey: ["mobile-circles"] });
     } catch (err) {
-      Alert.alert("Couldn't create circle", err instanceof Error ? err.message : "Try again.");
+      Alert.alert("Could not save circle", err instanceof Error ? err.message : "Try again.");
     }
   };
-
-  if (!user) {
-    return (
-      <SafeAreaView style={styles.screen} edges={["top"]}>
-        <ScrollView contentContainerStyle={styles.content}>
-          <FestitaWordmark />
-          <TicketCard style={{ gap: 10 }}>
-            <Text style={styles.heading}>
-              {mode === "signin" ? "Sign in to Festita" : "Create your account"}
-            </Text>
-            {mode === "register" && (
-              <Input placeholder="Display name" value={displayName} onChangeText={setDisplayName} />
-            )}
-            <Input
-              autoCapitalize="none"
-              keyboardType="email-address"
-              placeholder="Email"
-              value={email}
-              onChangeText={setEmail}
-            />
-            <Input
-              secureTextEntry
-              placeholder="Password"
-              value={password}
-              onChangeText={setPassword}
-            />
-            <Button
-              label={mode === "signin" ? "Sign in" : "Create account"}
-              disabled={busy}
-              onPress={() => void handleAuth()}
-            />
-            <Button
-              label={mode === "signin" ? "Need an account? Sign up" : "Already have an account? Sign in"}
-              variant="secondary"
-              compact
-              onPress={() => setMode((m) => (m === "signin" ? "register" : "signin"))}
-            />
-            <TicketDivider />
-            <Button
-              label="Try demo account (marina@festita.com)"
-              variant="outline"
-              disabled={busy}
-              onPress={() => void handleDemo()}
-            />
-          </TicketCard>
-        </ScrollView>
-      </SafeAreaView>
-    );
-  }
 
   const accepted = (friendsQuery.data?.friends ?? []).filter((f) => f.status === "accepted");
   const circles = circlesQuery.data?.circles ?? [];
 
   return (
     <SafeAreaView style={styles.screen} edges={["top"]}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <TicketCard style={{ gap: 6 }}>
-          <Text style={styles.heading}>{user.displayName}</Text>
-          <Text style={styles.sub}>
-            @{user.handle} {user.homeCity ? `— ${user.homeCity}` : ""}
-          </Text>
-          {user.bio && <Text style={styles.bio}>{user.bio}</Text>}
-          <View style={{ marginTop: 10 }}>
-            <Button label="Sign out" variant="outline" compact onPress={() => void logout()} />
-          </View>
-        </TicketCard>
+      <View style={styles.stageHeader}>
+        {user ? (
+          <>
+            <Text style={styles.stageTitle}>{user.displayName}</Text>
+            <Text style={styles.stageSub}>
+              @{user.handle}
+              {user.homeCity ? `, ${user.homeCity}` : ""}
+            </Text>
+          </>
+        ) : (
+          <>
+            <FestitaWordmark onDark />
+            <Text style={styles.stageSub}>Sign in to host events and sync calendars.</Text>
+          </>
+        )}
+      </View>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Friend circles ({circles.length})</Text>
-          {circles.map((c) => (
-            <View key={c.id} style={styles.box}>
-              <Text style={styles.boxTitle}>{c.name}</Text>
-              <Text style={styles.sub}>
-                {c.members.map((m) => m.displayName).join(", ") || "No members yet"}
+      <View style={styles.body}>
+        {!user ? (
+          <ScrollView contentContainerStyle={styles.content}>
+            <TicketCard style={{ gap: 10 }}>
+              <Text style={styles.heading}>
+                {mode === "signin" ? "Sign in" : "Create account"}
               </Text>
-            </View>
-          ))}
-          <View style={{ gap: 8 }}>
-            <Input
-              placeholder="New circle name (e.g. Friday Crew)"
-              value={circleName}
-              onChangeText={setCircleName}
-            />
-            <Button label="Save friend circle" variant="going" compact onPress={() => void handleCreateCircle()} />
-          </View>
-        </View>
+              {mode === "register" && (
+                <Input placeholder="Your name" value={displayName} onChangeText={setDisplayName} />
+              )}
+              <Input
+                autoCapitalize="none"
+                keyboardType="email-address"
+                placeholder="Email"
+                value={email}
+                onChangeText={setEmail}
+              />
+              <Input
+                secureTextEntry
+                placeholder="Password"
+                value={password}
+                onChangeText={setPassword}
+              />
+              <Button
+                label={mode === "signin" ? "Sign in" : "Create account"}
+                disabled={busy}
+                onPress={() => void handleAuth()}
+              />
+              <Button
+                label={mode === "signin" ? "Need an account? Sign up" : "Already have an account? Sign in"}
+                variant="secondary"
+                compact
+                onPress={() => setMode((m) => (m === "signin" ? "register" : "signin"))}
+              />
+              <TicketDivider />
+              <Button
+                label="Try demo account (marina@festita.com)"
+                variant="outline"
+                disabled={busy}
+                onPress={() => void handleDemo()}
+              />
+            </TicketCard>
+          </ScrollView>
+        ) : (
+          <ScrollView contentContainerStyle={styles.content}>
+            <TicketCard style={{ gap: 8 }}>
+              {user.bio ? <Text style={styles.bio}>{user.bio}</Text> : null}
+              <View style={styles.statsRow}>
+                <View style={styles.statPill}>
+                  <Text style={styles.statValue}>{accepted.length}</Text>
+                  <Text style={styles.statLabel}>Friends</Text>
+                </View>
+                <View style={styles.statPill}>
+                  <Text style={styles.statValue}>{circles.length}</Text>
+                  <Text style={styles.statLabel}>Circles</Text>
+                </View>
+              </View>
+              <View style={{ marginTop: 6 }}>
+                <Button label="Sign out" variant="outline" compact onPress={() => void logout()} />
+              </View>
+            </TicketCard>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Friends ({accepted.length})</Text>
-          <View style={styles.wrapRow}>
-            {accepted.map((f) => (
-              <Badge key={f.id} label={f.friend.displayName} />
-            ))}
-          </View>
-        </View>
-      </ScrollView>
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Friend circles ({circles.length})</Text>
+              {circles.map((c) => (
+                <View key={c.id} style={styles.box}>
+                  <Text style={styles.boxTitle}>{c.name}</Text>
+                  <Text style={styles.sub}>
+                    {c.members.map((m) => m.displayName).join(", ") || "No members yet"}
+                  </Text>
+                </View>
+              ))}
+              <View style={{ gap: 8 }}>
+                <Input
+                  placeholder="New circle name (e.g. Friday Crew)"
+                  value={circleName}
+                  onChangeText={setCircleName}
+                />
+                <Button label="Save friend circle" variant="going" compact onPress={() => void handleCreateCircle()} />
+              </View>
+            </View>
+
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Friends ({accepted.length})</Text>
+              <View style={styles.wrapRow}>
+                {accepted.map((f) => (
+                  <Badge key={f.id} label={f.friend.displayName} />
+                ))}
+              </View>
+            </View>
+          </ScrollView>
+        )}
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: C.canvas },
+  screen: { flex: 1, backgroundColor: C.stage },
+  stageHeader: {
+    backgroundColor: C.stage,
+    paddingHorizontal: 18,
+    paddingTop: 8,
+    paddingBottom: 16,
+  },
+  stageTitle: { fontSize: 24, fontWeight: "800", color: C.stageInk, letterSpacing: -0.6 },
+  stageSub: { fontSize: 13, fontWeight: "600", color: C.stageMuted, marginTop: 4 },
+  body: {
+    flex: 1,
+    backgroundColor: C.canvas,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    overflow: "hidden",
+  },
   content: { padding: 16, gap: 16, paddingBottom: 40 },
   heading: { fontSize: 22, fontWeight: "800", color: C.ink },
   sub: { fontSize: 13, color: C.graphite },
-  bio: { fontSize: 14, color: C.ink, marginTop: 4 },
+  bio: { fontSize: 14, lineHeight: 20, color: C.ink },
+  statsRow: { flexDirection: "row", gap: 10 },
+  statPill: {
+    flex: 1,
+    backgroundColor: C.canvas,
+    borderRadius: festitaRadii.poster,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: C.hairline,
+  },
+  statValue: { fontSize: 18, fontWeight: "800", color: C.ink },
+  statLabel: { fontSize: 12, fontWeight: "600", color: C.graphite, marginTop: 1 },
   section: { gap: 10 },
   sectionTitle: { fontSize: 17, fontWeight: "800", color: C.ink },
   box: {
@@ -185,7 +231,7 @@ const styles = StyleSheet.create({
     borderRadius: festitaRadii.poster,
     borderWidth: 1,
     borderColor: C.hairline,
-    padding: 12,
+    padding: 13,
     gap: 4,
   },
   boxTitle: { fontSize: 14, fontWeight: "700", color: C.ink },

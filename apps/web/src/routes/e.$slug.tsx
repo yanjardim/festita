@@ -88,12 +88,12 @@ function EventDetailPage() {
   if (!event) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
-        <h1 className="font-display text-2xl font-bold">We couldn't find that Festita</h1>
+        <h1 className="font-display text-2xl font-bold">Event not found</h1>
         <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-          The link may have expired or the host removed the event.
+          The link may have expired or the host removed this event.
         </p>
         <Button asChild className="mt-6">
-          <Link to="/">Back to Explore</Link>
+          <Link to="/">Back to Discover</Link>
         </Button>
       </div>
     );
@@ -106,7 +106,7 @@ function EventDetailPage() {
         className="mb-5 inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
       >
         <ArrowLeft className="h-4 w-4" />
-        Back to nearby plans
+        Back to Discover
       </Link>
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
@@ -136,7 +136,7 @@ function EventDetailPage() {
 
             <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-[var(--muted-foreground)]">
               <span className="inline-flex items-center gap-2 font-semibold text-[var(--foreground)]">
-                <span className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--accent)] text-xs font-bold text-[var(--accent-foreground)]">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--accent)] text-xs font-extrabold text-[var(--accent-foreground)]">
                   {getInitials(event.host.displayName)}
                 </span>
                 Hosted by {event.host.displayName}
@@ -169,7 +169,7 @@ function EventDetailPage() {
                 {event.addressHidden ? (
                   <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-[var(--fiesta-deep)]">
                     <Lock className="h-3.5 w-3.5 shrink-0" />
-                    RSVP "I'm in" to reveal exact address & entry note
+                    RSVP Going to reveal exact address and entry note
                   </p>
                 ) : (
                   <>
@@ -179,7 +179,7 @@ function EventDetailPage() {
                       </p>
                     )}
                     {event.accessInstructions && (
-                      <p className="mt-1.5 inline-flex items-start gap-1.5 rounded bg-[var(--going-tint)] px-2.5 py-1 text-xs font-medium text-[var(--going)]">
+                      <p className="mt-1.5 inline-flex items-start gap-1.5 rounded-full bg-[var(--going-tint)] px-3 py-1 text-xs font-semibold text-[var(--going)]">
                         <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                         <span>{event.accessInstructions}</span>
                       </p>
@@ -211,7 +211,7 @@ function EventDetailPage() {
               <span>
                 {event.addressHidden
                   ? `Approximate area: ${event.neighborhood}`
-                  : `${event.venueName} — ${event.neighborhood}`}
+                  : `${event.venueName}, ${event.neighborhood}`}
               </span>
               {!event.addressHidden && (
                 <a

@@ -74,6 +74,7 @@ export default function ExploreScreen() {
             placeholder="Search neighborhood, music, dinner..."
             value={search}
             onChangeText={setSearch}
+            style={{ borderRadius: festitaRadii.pill, paddingHorizontal: 16 }}
           />
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>

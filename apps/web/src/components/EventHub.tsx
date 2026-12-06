@@ -178,10 +178,12 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
                 className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--card)] p-3"
               >
                 <p className="text-sm text-[var(--foreground)]">{bc.message}</p>
-                <p className="mt-1.5 text-xs text-[var(--muted-foreground)]">
-                  {bc.author.displayName} — {formatEventDateShort(bc.createdAt)} at{" "}
-                  {formatEventTime(bc.createdAt)}
-                </p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-xs text-[var(--muted-foreground)]">
+                  <span className="font-semibold text-[var(--foreground)]">{bc.author.displayName}</span>
+                  <span className="tabular-nums">
+                    {formatEventDateShort(bc.createdAt)} at {formatEventTime(bc.createdAt)}
+                  </span>
+                </div>
               </div>
             ))}
             {event.broadcasts.length === 0 && (
@@ -381,9 +383,9 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
                           key={opt.id}
                           type="button"
                           onClick={() => void vote(poll.id, opt.id)}
-                          className={`relative w-full overflow-hidden rounded-[var(--radius-control)] border px-3 py-2 text-left text-sm transition-colors cursor-pointer ${
+                          className={`relative w-full overflow-hidden rounded-xl border px-3.5 py-2.5 text-left text-sm transition-colors cursor-pointer ${
                             opt.votedByMe
-                              ? "border-[var(--border-strong)] bg-[var(--card)] font-semibold"
+                              ? "border-[var(--primary)] bg-[var(--card)] font-semibold"
                               : "border-[var(--border)] bg-[var(--card)] hover:border-[var(--border-strong)]"
                           }`}
                         >
@@ -448,7 +450,7 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
                     key={cm.id}
                     className="flex gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--background)] p-3"
                   >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--card)] text-xs font-bold">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--secondary)] text-xs font-bold text-[var(--foreground)]">
                       {getInitials(name)}
                     </span>
                     <div className="min-w-0 flex-1">

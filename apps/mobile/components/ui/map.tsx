@@ -1,9 +1,3 @@
-/**
- * Festita Mobile Map component (mobile counterpart to web's mapcn):
- * Wraps @maplibre/maplibre-react-native with free OpenFreeMap vector tiles
- * (zero Google Maps / Mapbox API keys) and falls back cleanly when run inside
- * Expo Go where native C++ MapLibre modules are not linked.
- */
 import * as React from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Constants, { ExecutionEnvironment } from "expo-constants";
@@ -17,7 +11,7 @@ const C = festitaColors.light;
 export interface FestitaNativeMapProps {
   events: EventCardDto[];
   selectedId: string | null;
-  center: [number, number]; // [lng, lat]
+  center: [number, number];
   onSelect: (event: EventCardDto) => void;
 }
 
@@ -60,6 +54,7 @@ export function FestitaNativeMap({
           <NativeCamera center={center} zoom={12.4} />
           {events.map((evt) => {
             const active = evt.id === selectedId;
+            const hasFriends = evt.friendsGoing.length > 0;
             return (
               <NativeMarker
                 key={evt.id}
@@ -68,12 +63,21 @@ export function FestitaNativeMap({
               >
                 <Pressable
                   onPress={() => onSelect(evt)}
-                  style={[styles.pin, active && styles.pinActive]}
+                  style={[
+                    styles.pin,
+                    hasFriends && !active && styles.pinStage,
+                    active && styles.pinActive,
+                  ]}
                 >
-                  <Text style={[styles.pinText, active && styles.pinTextActive]}>
+                  <Text
+                    style={[
+                      styles.pinText,
+                      (active || hasFriends) && styles.pinTextLight,
+                    ]}
+                  >
                     {formatTime24(evt.startsAt)}
                   </Text>
-                  {evt.friendsGoing.length > 0 && <View style={styles.friendDot} />}
+                  {hasFriends && <View style={styles.friendDot} />}
                 </Pressable>
               </NativeMarker>
             );
@@ -83,12 +87,11 @@ export function FestitaNativeMap({
     );
   }
 
-  // Graceful Expo Go fallback (native MapLibre runs in Expo Dev Build / EAS iOS & Android builds)
   return (
     <View style={styles.fallbackWrap}>
       <View style={styles.fallbackHeader}>
         <MapPin size={16} color={C.fiesta} />
-        <Text style={styles.fallbackTitle}>Nearby pins (Expo Dev Build enables live MapLibre tiles)</Text>
+        <Text style={styles.fallbackTitle}>Nearby spots</Text>
       </View>
       <ScrollView contentContainerStyle={styles.fallbackList}>
         {events.map((evt) => {
@@ -99,8 +102,8 @@ export function FestitaNativeMap({
               onPress={() => onSelect(evt)}
               style={[styles.fallbackRow, active && styles.fallbackRowActive]}
             >
-              <View style={[styles.pin, active && styles.pinActive]}>
-                <Text style={[styles.pinText, active && styles.pinTextActive]}>
+              <View style={[styles.pin, active ? styles.pinActive : styles.pinStage]}>
+                <Text style={[styles.pinText, styles.pinTextLight]}>
                   {formatTime24(evt.startsAt)}
                 </Text>
               </View>
@@ -109,7 +112,7 @@ export function FestitaNativeMap({
                   {evt.title}
                 </Text>
                 <Text style={styles.fallbackSub}>
-                  {evt.neighborhood} — {evt.goingCount} going
+                  {evt.neighborhood} ({evt.goingCount} going)
                 </Text>
               </View>
             </Pressable>
@@ -128,30 +131,38 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 5,
     backgroundColor: C.surface,
-    borderWidth: 1.5,
-    borderColor: C.ink,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    borderWidth: 1,
+    borderColor: C.hairline,
+    borderRadius: festitaRadii.pill,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    shadowColor: "#0B1F1E",
+    shadowOpacity: 0.14,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  pinStage: {
+    backgroundColor: C.stage,
+    borderColor: C.stage,
   },
   pinActive: {
     backgroundColor: C.fiesta,
+    borderColor: C.fiesta,
   },
   pinText: {
     fontSize: 12,
     fontWeight: "800",
     color: C.ink,
   },
-  pinTextActive: {
+  pinTextLight: {
     color: "#FFFFFF",
   },
   friendDot: {
     width: 7,
     height: 7,
-    borderRadius: 999,
+    borderRadius: festitaRadii.pill,
     backgroundColor: C.marigold,
-    borderWidth: 1,
-    borderColor: C.ink,
   },
   fallbackWrap: {
     flex: 1,
@@ -165,14 +176,13 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   fallbackTitle: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: C.graphite,
-    flex: 1,
+    fontSize: 14,
+    fontWeight: "800",
+    color: C.ink,
   },
   fallbackList: {
     gap: 10,
-    paddingBottom: 160,
+    paddingBottom: 185,
   },
   fallbackRow: {
     flexDirection: "row",
@@ -186,7 +196,7 @@ const styles = StyleSheet.create({
   },
   fallbackRowActive: {
     borderColor: C.fiesta,
-    borderWidth: 1.5,
+    backgroundColor: C.fiestaTint,
   },
   fallbackEventTitle: {
     fontSize: 14,
