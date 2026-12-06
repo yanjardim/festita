@@ -50,7 +50,7 @@
 
   html {
     font-family: var(--font-sans);
-    background-color: var(--background);
+    background-color: var(--stage);
     color: var(--foreground);
     -webkit-font-smoothing: antialiased;
   }
@@ -97,6 +97,11 @@
 }
 
 /* Die-cut festival ticket pass */
+.festita-sheet {
+  background-color: var(--background);
+  border-radius: 28px;
+}
+
 .festita-ticket {
   border: 1px solid var(--border);
   border-radius: var(--radius-ticket);

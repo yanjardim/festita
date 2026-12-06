@@ -13,7 +13,9 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CalendarRouteImport } from './routes/calendar'
 import { Route as CreateRouteImport } from './routes/create'
+import { Route as DiscoverRouteImport } from './routes/discover'
 import { Route as FriendsRouteImport } from './routes/friends'
+import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ESlugRouteImport } from './routes/e.$slug'
 
 const IndexRoute = IndexRouteImport.update({
@@ -36,9 +38,19 @@ const CreateRoute = CreateRouteImport.update({
   path: '/create',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DiscoverRoute = DiscoverRouteImport.update({
+  id: '/discover',
+  path: '/discover',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FriendsRoute = FriendsRouteImport.update({
   id: '/friends',
   path: '/friends',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfileRoute = ProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ESlugRoute = ESlugRouteImport.update({
@@ -52,7 +64,9 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/calendar': typeof CalendarRoute
   '/create': typeof CreateRoute
+  '/discover': typeof DiscoverRoute
   '/friends': typeof FriendsRoute
+  '/profile': typeof ProfileRoute
   '/e/$slug': typeof ESlugRoute
 }
 export interface FileRoutesByTo {
@@ -60,7 +74,9 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/calendar': typeof CalendarRoute
   '/create': typeof CreateRoute
+  '/discover': typeof DiscoverRoute
   '/friends': typeof FriendsRoute
+  '/profile': typeof ProfileRoute
   '/e/$slug': typeof ESlugRoute
 }
 export interface FileRoutesById {
@@ -69,21 +85,41 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/calendar': typeof CalendarRoute
   '/create': typeof CreateRoute
+  '/discover': typeof DiscoverRoute
   '/friends': typeof FriendsRoute
+  '/profile': typeof ProfileRoute
   '/e/$slug': typeof ESlugRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/auth' | '/calendar' | '/create' | '/friends' | '/e/$slug'
+  fullPaths:
+    | '/'
+    | '/auth'
+    | '/calendar'
+    | '/create'
+    | '/discover'
+    | '/friends'
+    | '/profile'
+    | '/e/$slug'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/auth' | '/calendar' | '/create' | '/friends' | '/e/$slug'
+  to:
+    | '/'
+    | '/auth'
+    | '/calendar'
+    | '/create'
+    | '/discover'
+    | '/friends'
+    | '/profile'
+    | '/e/$slug'
   id:
     | '__root__'
     | '/'
     | '/auth'
     | '/calendar'
     | '/create'
+    | '/discover'
     | '/friends'
+    | '/profile'
     | '/e/$slug'
   fileRoutesById: FileRoutesById
 }
@@ -92,7 +128,9 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   CalendarRoute: typeof CalendarRoute
   CreateRoute: typeof CreateRoute
+  DiscoverRoute: typeof DiscoverRoute
   FriendsRoute: typeof FriendsRoute
+  ProfileRoute: typeof ProfileRoute
   ESlugRoute: typeof ESlugRoute
 }
 
@@ -126,11 +164,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CreateRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/discover': {
+      id: '/discover'
+      path: '/discover'
+      fullPath: '/discover'
+      preLoaderRoute: typeof DiscoverRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/friends': {
       id: '/friends'
       path: '/friends'
       fullPath: '/friends'
       preLoaderRoute: typeof FriendsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profile': {
+      id: '/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof ProfileRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/e/$slug': {
@@ -148,7 +200,9 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   CalendarRoute: CalendarRoute,
   CreateRoute: CreateRoute,
+  DiscoverRoute: DiscoverRoute,
   FriendsRoute: FriendsRoute,
+  ProfileRoute: ProfileRoute,
   ESlugRoute: ESlugRoute,
 }
 export const routeTree = rootRouteImport

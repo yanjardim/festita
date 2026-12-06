@@ -31,7 +31,7 @@ function AuthPage() {
     try {
       await login({ email: loginEmail.trim(), password: loginPassword });
       toast("Welcome back!", "success");
-      await navigate({ to: "/" });
+      await navigate({ to: "/discover" });
     } catch (err) {
       toast(err instanceof Error ? err.message : "Could not sign in.", "error");
     } finally {
@@ -44,7 +44,7 @@ function AuthPage() {
     try {
       await login({ email: "marina@festita.com", password: "festita1234" });
       toast("Signed in as Marina Costa (demo)", "success");
-      await navigate({ to: "/" });
+      await navigate({ to: "/discover" });
     } catch (err) {
       toast(err instanceof Error ? err.message : "Demo login unavailable.", "error");
     } finally {
@@ -63,7 +63,7 @@ function AuthPage() {
         homeCity: regCity.trim() || undefined,
       });
       toast("Account created!", "success");
-      await navigate({ to: "/" });
+      await navigate({ to: "/discover" });
     } catch (err) {
       toast(err instanceof Error ? err.message : "Could not create account.", "error");
     } finally {
@@ -72,15 +72,18 @@ function AuthPage() {
   };
 
   return (
-    <div className="mx-auto max-w-md px-4 py-12">
-      <div className="mb-6 flex flex-col items-center text-center">
-        <FestitaLogo />
-        <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-          Real plans, off the group chat.
-        </p>
-      </div>
+    <div className="bg-[var(--stage)] pb-6">
+      <div className="mx-auto max-w-5xl px-0 pt-4 sm:px-3 lg:px-4">
+        <div className="festita-sheet px-4 py-12 shadow-[0_24px_60px_rgba(0,0,0,0.24)]">
+          <div className="mx-auto max-w-md">
+            <div className="mb-6 flex flex-col items-center text-center">
+              <FestitaLogo />
+              <p className="mt-2 text-sm text-[var(--muted-foreground)]">
+                Sign in to host events, follow friends, and sync your calendar.
+              </p>
+            </div>
 
-      <TicketCard className="p-5">
+            <TicketCard className="p-5">
         <Tabs defaultValue="signin">
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="signin">Sign in</TabsTrigger>
@@ -180,7 +183,10 @@ function AuthPage() {
             Try demo account (marina@festita.com)
           </Button>
         </div>
-      </TicketCard>
+            </TicketCard>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

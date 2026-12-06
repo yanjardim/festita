@@ -83,7 +83,12 @@ export function EventCard({
             <h2 className="mt-0.5 line-clamp-2 font-display text-xl font-bold leading-tight text-white sm:text-2xl">
               {event.title}
             </h2>
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/85">
+            {event.description && (
+              <p className="mt-1 line-clamp-2 max-w-xl text-xs leading-relaxed text-white/80">
+                {event.description}
+              </p>
+            )}
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/85">
               <span className="inline-flex items-center gap-1">
                 <MapPin className="h-3.5 w-3.5 shrink-0 text-[#FFB800]" />
                 {event.venueName}, {event.neighborhood}
@@ -210,7 +215,13 @@ export function EventCard({
             {event.title}
           </h3>
 
-          <p className="mt-1 flex items-center gap-1.5 truncate text-xs text-[var(--muted-foreground)]">
+          {event.description && (
+            <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[var(--muted-foreground)]">
+              {event.description}
+            </p>
+          )}
+
+          <p className="mt-1.5 flex items-center gap-1.5 truncate text-xs text-[var(--muted-foreground)]">
             <MapPin className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">
               {event.venueName}, {event.neighborhood}

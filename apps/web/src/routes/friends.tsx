@@ -1,44 +1,35 @@
 import * as React from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Camera, Plus, Search, Trash2, UserPlus, Users, X } from "lucide-react";
+import { Check, Search, Settings, UserPlus, X } from "lucide-react";
 import type { UserSummary } from "@festita/shared";
 import { getApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { UserAvatar } from "@/components/UserAvatar";
+import { AvatarStack, UserAvatar } from "@/components/UserAvatar";
+import { EventPosterArt } from "@/components/EventPosterArt";
 import { Button } from "@/components/ui/button";
 import { Card, TicketCard } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
+import { formatEventDateShort, formatEventTime } from "@/lib/utils";
+
+function formatFriendNames(friends: UserSummary[]): string {
+  const names = friends.map((f) => f.displayName.split(" ")[0] ?? f.displayName);
+  if (names.length === 0) return "";
+  if (names.length === 1) return `${names[0]} is going`;
+  if (names.length === 2) return `${names[0]} and ${names[1]} are going`;
+  return `${names[0]}, ${names[1]} and ${names.length - 2} more are going`;
+}
 
 export const Route = createFileRoute("/friends")({
   component: FriendsPage,
 });
 
 function FriendsPage() {
-  const { user, uploadAvatar, toast } = useAuth();
+  const { user, toast } = useAuth();
   const queryClient = useQueryClient();
-  const avatarInputRef = React.useRef<HTMLInputElement | null>(null);
-  const [uploadingAvatar, setUploadingAvatar] = React.useState(false);
-
-  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    setUploadingAvatar(true);
-    try {
-      await uploadAvatar(file);
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Could not upload photo", "error");
-    } finally {
-      setUploadingAvatar(false);
-    }
-  };
 
   const [searchQ, setSearchQ] = React.useState("");
   const [searchResults, setSearchResults] = React.useState<UserSummary[]>([]);
-  const [circleName, setCircleName] = React.useState("");
-  const [selectedMemberIds, setSelectedMemberIds] = React.useState<string[]>([]);
 
   const friendsQuery = useQuery({
     queryKey: ["friends", user?.id],
@@ -46,9 +37,9 @@ function FriendsPage() {
     enabled: Boolean(user),
   });
 
-  const circlesQuery = useQuery({
-    queryKey: ["circles", user?.id],
-    queryFn: () => getApiClient().listCircles(),
+  const eventsQuery = useQuery({
+    queryKey: ["friends-activity-events", user?.id],
+    queryFn: () => getApiClient().discoverEvents({ time: "all", limit: 50 }),
     enabled: Boolean(user),
   });
 
@@ -78,338 +69,293 @@ function FriendsPage() {
       await getApiClient().respondFriendRequest(friendshipId, action);
       toast(action === "accept" ? "Friend added" : "Request declined", "success");
       await queryClient.invalidateQueries({ queryKey: ["friends"] });
+      await queryClient.invalidateQueries({ queryKey: ["friends-activity-events"] });
     } catch {
       toast("Couldn't update request", "error");
     }
   };
 
-  const createCircle = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!circleName.trim()) return;
-    try {
-      await getApiClient().createCircle({
-        name: circleName.trim(),
-        memberIds: selectedMemberIds,
-      });
-      setCircleName("");
-      setSelectedMemberIds([]);
-      toast("Friend circle saved", "success");
-      await queryClient.invalidateQueries({ queryKey: ["circles"] });
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Couldn't create circle", "error");
-    }
-  };
-
-  const deleteCircle = async (id: string) => {
-    await getApiClient().deleteCircle(id);
-    toast("Circle removed", "default");
-    await queryClient.invalidateQueries({ queryKey: ["circles"] });
-  };
-
   if (!user) {
     return (
-      <div className="mx-auto max-w-lg px-4 py-16 text-center">
-        <TicketCard className="p-8">
-          <h1 className="font-display text-2xl font-extrabold">Friends & invite circles</h1>
-          <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-            Save reusable Friend Circles like "Friday Crew" or "Run Club" so inviting 12 friends takes one tap.
-          </p>
-          <Button asChild className="mt-6 w-full">
-            <Link to="/auth">Sign in</Link>
-          </Button>
-        </TicketCard>
+      <div className="bg-[var(--stage)] pb-4">
+        <div className="mx-auto max-w-[1440px] px-0 sm:px-3 lg:px-4">
+          <div className="festita-sheet mx-auto px-4 py-16 text-center">
+            <TicketCard className="mx-auto max-w-md p-8">
+              <h1 className="font-display text-2xl font-extrabold">Friends &amp; activity</h1>
+              <p className="mt-2 text-sm text-[var(--muted-foreground)]">
+                Sign in to see what gatherings your friends are attending and connect with people you know.
+              </p>
+              <Button asChild className="mt-6 w-full">
+                <Link to="/auth">Sign in</Link>
+              </Button>
+            </TicketCard>
+          </div>
+        </div>
       </div>
     );
   }
 
   const allFriendships = friendsQuery.data?.friends ?? [];
   const accepted = allFriendships.filter((f) => f.status === "accepted");
-  const incoming = allFriendships.filter((f) => f.status === "pending" && f.direction === "incoming");
+  const incoming = allFriendships.filter(
+    (f) => f.status === "pending" && f.direction === "incoming",
+  );
   const suggestions = friendsQuery.data?.suggestions ?? [];
-  const circles = circlesQuery.data?.circles ?? [];
+  const friendActivity = (eventsQuery.data?.events ?? []).filter(
+    (e) => e.friendsGoing.length > 0,
+  );
 
   return (
-    <div>
-      <section className="festita-stage border-b border-white/10">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-6 sm:px-6">
+    <div className="bg-[var(--stage)] pb-4">
+      <section className="festita-stage">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-4 py-6 sm:px-6">
           <div>
             <h1 className="font-display text-3xl font-extrabold text-[var(--stage-foreground)]">
-              Friends &amp; circles
+              Friends &amp; activity
             </h1>
-            <p className="mt-1 text-sm text-[var(--stage-muted)]">
-              See which friends are going nearby and invite whole crews in one tap.
+            <p className="mt-1 text-sm font-medium text-[var(--stage-muted)]">
+              {accepted.length} {accepted.length === 1 ? "friend" : "friends"},{" "}
+              {friendActivity.length} active {friendActivity.length === 1 ? "plan" : "plans"}
             </p>
           </div>
-          <div className="flex items-center gap-3 rounded-full border border-white/15 bg-white/8 p-1.5 pr-4">
+
+          <Link
+            to="/profile"
+            className="inline-flex items-center gap-2.5 rounded-full border border-white/16 bg-white/10 py-1.5 pl-1.5 pr-4 text-xs font-bold text-white transition-colors hover:bg-white/16"
+          >
             <UserAvatar
               name={user.displayName}
               avatarUrl={user.avatarUrl}
-              size="lg"
-              className="ring-2 ring-white/25"
+              size="md"
+              className="ring-1 ring-white/25"
             />
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold text-white">{user.displayName}</p>
-              <p className="truncate text-xs text-white/70">@{user.handle}</p>
-            </div>
-            <input
-              ref={avatarInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={(e) => void handleAvatarUpload(e)}
-              className="hidden"
-            />
-            <button
-              type="button"
-              disabled={uploadingAvatar}
-              onClick={() => avatarInputRef.current?.click()}
-              className="ml-1 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-white/25 cursor-pointer"
-            >
-              <Camera className="h-3.5 w-3.5" />
-              {uploadingAvatar ? "Saving..." : "Change photo"}
-            </button>
-          </div>
+            <span>Profile &amp; settings</span>
+            <Settings className="h-3.5 w-3.5 text-[var(--stage-muted)]" />
+          </Link>
         </div>
       </section>
 
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Friends & Discovery */}
-        <div className="space-y-5 lg:col-span-7">
-          <Card className="p-4">
-            <h2 className="font-display text-base font-bold">Find friends</h2>
-            <form onSubmit={runSearch} className="mt-2.5 flex gap-2">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted-foreground)]" />
-                <Input
-                  placeholder="Search by name or @handle..."
-                  value={searchQ}
-                  onChange={(e) => setSearchQ(e.target.value)}
-                  className="rounded-full pl-9"
-                />
-              </div>
-              <Button type="submit" variant="outline">
-                Search
-              </Button>
-            </form>
-
-            {searchResults.length > 0 && (
-              <div className="mt-3 space-y-2">
-                {searchResults.map((u) => (
-                  <div
-                    key={u.id}
-                    className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--background)] px-3 py-2"
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <UserAvatar name={u.displayName} avatarUrl={u.avatarUrl} size="lg" />
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold">{u.displayName}</p>
-                        <p className="truncate text-xs text-[var(--muted-foreground)]">@{u.handle}</p>
+      <div className="mx-auto max-w-[1440px] px-0 sm:px-3 lg:px-4">
+        <div className="festita-sheet px-4 py-6 shadow-[0_24px_60px_rgba(0,0,0,0.22)] sm:px-6">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            {/* Left: Live Friend Activity Feed */}
+            <div className="space-y-5 lg:col-span-7">
+              {incoming.length > 0 && (
+                <Card className="p-4">
+                  <h2 className="font-display text-base font-bold">Friend requests</h2>
+                  <div className="mt-3 space-y-2">
+                    {incoming.map((req) => (
+                      <div
+                        key={req.id}
+                        className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] bg-[var(--background)] p-2.5"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <UserAvatar
+                            name={req.friend.displayName}
+                            avatarUrl={req.friend.avatarUrl}
+                            size="lg"
+                          />
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold">
+                              {req.friend.displayName}
+                            </p>
+                            <p className="truncate text-xs text-[var(--muted-foreground)]">
+                              @{req.friend.handle}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="going"
+                            onClick={() => void respond(req.id, "accept")}
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            Accept
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => void respond(req.id, "decline")}
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
                       </div>
-                    </div>
-                    <Button size="sm" variant="outline" onClick={() => void addFriend(u.id)}>
-                      <UserPlus className="h-3.5 w-3.5" />
-                      Add
-                    </Button>
+                    ))}
                   </div>
-                ))}
-              </div>
-            )}
-          </Card>
+                </Card>
+              )}
 
-          {incoming.length > 0 && (
-            <Card className="p-4">
-              <h2 className="font-display text-base font-bold">Pending requests</h2>
-              <div className="mt-3 space-y-2">
-                {incoming.map((req) => (
-                  <div
-                    key={req.id}
-                    className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] bg-[var(--background)] p-2.5"
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <UserAvatar
-                        name={req.friend.displayName}
-                        avatarUrl={req.friend.avatarUrl}
-                        size="lg"
-                      />
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold">{req.friend.displayName}</p>
-                        <p className="truncate text-xs text-[var(--muted-foreground)]">
-                          @{req.friend.handle}
+              <div className="space-y-3">
+                <h2 className="font-display text-xl font-bold text-[var(--foreground)]">
+                  What friends are up to
+                </h2>
+
+                {friendActivity.length === 0 ? (
+                  <Card className="border-dashed p-8 text-center">
+                    <p className="font-display text-base font-bold">No friend activity yet</p>
+                    <p className="mt-1 text-sm text-[var(--muted-foreground)]">
+                      When your friends mark Going on an event, their plans appear here.
+                    </p>
+                    <Button asChild size="sm" variant="outline" className="mt-4">
+                      <Link to="/discover">Explore nearby events</Link>
+                    </Button>
+                  </Card>
+                ) : (
+                  friendActivity.map((evt) => (
+                    <Link
+                      key={evt.id}
+                      to="/e/$slug"
+                      params={{ slug: evt.slug }}
+                      className="group block rounded-[var(--radius-poster)] border border-[var(--border)] bg-[var(--card)] p-4 shadow-[var(--shadow-card)] transition-colors hover:border-[var(--border-strong)]"
+                    >
+                      <div className="flex items-center gap-3">
+                        <AvatarStack users={evt.friendsGoing} max={4} size="sm" />
+                        <p className="text-sm font-bold text-[var(--foreground)]">
+                          {formatFriendNames(evt.friendsGoing)}
                         </p>
                       </div>
-                    </div>
-                    <div className="flex gap-1.5">
-                      <Button size="sm" variant="going" onClick={() => void respond(req.id, "accept")}>
-                        <Check className="h-3.5 w-3.5" />
-                        Accept
-                      </Button>
-                      <Button size="sm" variant="secondary" onClick={() => void respond(req.id, "decline")}>
-                        <X className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </Card>
-          )}
 
-          <Card className="p-4">
-            <h2 className="font-display text-base font-bold">
-              Your friends ({accepted.length})
-            </h2>
-            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {accepted.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--background)] p-3"
-                >
-                  <UserAvatar
-                    name={item.friend.displayName}
-                    avatarUrl={item.friend.avatarUrl}
-                    size="lg"
-                  />
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-bold">{item.friend.displayName}</p>
-                    <p className="truncate text-xs text-[var(--muted-foreground)]">
-                      @{item.friend.handle}
-                    </p>
-                  </div>
-                </div>
-              ))}
-              {accepted.length === 0 && (
-                <p className="text-sm text-[var(--muted-foreground)]">
-                  Add a few friends so you see who's going on the map.
-                </p>
-              )}
-            </div>
-
-            {suggestions.length > 0 && (
-              <div className="mt-5 border-t border-[var(--border)] pt-4">
-                <p className="mb-2 text-xs font-bold text-[var(--muted-foreground)]">
-                  People on Festita
-                </p>
-                <div className="space-y-2">
-                  {suggestions.map((s) => (
-                    <div
-                      key={s.id}
-                      className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--border)] px-3 py-2"
-                    >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <UserAvatar name={s.displayName} avatarUrl={s.avatarUrl} size="lg" />
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold">{s.displayName}</p>
-                          <p className="truncate text-xs text-[var(--muted-foreground)]">
-                            @{s.handle}
+                      <div className="mt-3 flex items-center gap-4 rounded-xl bg-[var(--background)] p-3">
+                        <div className="h-20 w-24 shrink-0 overflow-hidden rounded-lg">
+                          <EventPosterArt
+                            coverUrl={evt.coverUrl}
+                            coverPreset={evt.coverPreset}
+                            title={evt.title}
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="tabular-nums text-xs font-bold text-[var(--primary)]">
+                            {formatEventDateShort(evt.startsAt)} at {formatEventTime(evt.startsAt)}
+                          </p>
+                          <p className="truncate font-display text-base font-bold text-[var(--foreground)] group-hover:text-[var(--primary)]">
+                            {evt.title}
+                          </p>
+                          {evt.description && (
+                            <p className="mt-0.5 line-clamp-1 text-xs text-[var(--muted-foreground)]">
+                              {evt.description}
+                            </p>
+                          )}
+                          <p className="mt-1 truncate text-xs font-medium text-[var(--muted-foreground)]">
+                            {evt.venueName}, {evt.neighborhood}
                           </p>
                         </div>
                       </div>
-                      <Button size="sm" variant="outline" onClick={() => void addFriend(s.id)}>
-                        <UserPlus className="h-3.5 w-3.5" />
-                        Add
-                      </Button>
-                    </div>
-                  ))}
-                </div>
+                    </Link>
+                  ))
+                )}
               </div>
-            )}
-          </Card>
-        </div>
-
-        {/* Friend Circles Manager */}
-        <div className="space-y-4 lg:col-span-5">
-          <TicketCard className="p-5">
-            <h2 className="flex items-center gap-2 font-display text-lg font-bold">
-              <Users className="h-5 w-5 text-[var(--primary)]" />
-              Friend circles
-            </h2>
-            <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-              Group your go-to crews so inviting everyone to a new Festita takes a single tap.
-            </p>
-
-            <div className="mt-4 space-y-2.5">
-              {circles.map((circle) => (
-                <div
-                  key={circle.id}
-                  className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--background)] p-3"
-                >
-                  <div className="flex items-center justify-between">
-                    <p className="font-display text-sm font-bold">{circle.name}</p>
-                    <button
-                      type="button"
-                      onClick={() => void deleteCircle(circle.id)}
-                      aria-label="Delete circle"
-                      className="text-[var(--muted-foreground)] hover:text-[var(--destructive)] cursor-pointer"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {circle.members.map((m) => (
-                      <Badge
-                        key={m.id}
-                        variant="default"
-                        className="inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 text-[11px]"
-                      >
-                        <UserAvatar name={m.displayName} avatarUrl={m.avatarUrl} size="xs" />
-                        {m.displayName}
-                      </Badge>
-                    ))}
-                    {circle.members.length === 0 && (
-                      <span className="text-xs text-[var(--muted-foreground)]">No members yet</span>
-                    )}
-                  </div>
-                </div>
-              ))}
             </div>
 
-            <form onSubmit={createCircle} className="mt-5 space-y-3 border-t border-[var(--border)] pt-4">
-              <p className="text-xs font-bold">Create a new circle</p>
-              <Input
-                placeholder="e.g. Friday Crew, Running Club"
-                value={circleName}
-                onChange={(e) => setCircleName(e.target.value)}
-                required
-              />
-              {accepted.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {accepted.map((f) => {
-                    const active = selectedMemberIds.includes(f.friend.id);
-                    return (
-                      <button
-                        key={f.id}
-                        type="button"
-                        onClick={() =>
-                          setSelectedMemberIds((prev) =>
-                            active
-                              ? prev.filter((id) => id !== f.friend.id)
-                              : [...prev, f.friend.id],
-                          )
-                        }
-                        className={`inline-flex items-center gap-1.5 rounded-full border pl-1 pr-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
-                          active
-                            ? "border-[var(--going)] bg-[var(--going)] text-[var(--going-foreground)]"
-                            : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)]"
-                        }`}
+            {/* Right: Find People & Your Friends */}
+            <div className="space-y-5 lg:col-span-5">
+              <Card className="p-4">
+                <h2 className="font-display text-base font-bold">Find people</h2>
+                <form onSubmit={runSearch} className="mt-2.5 flex gap-2">
+                  <div className="relative flex-1">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted-foreground)]" />
+                    <Input
+                      placeholder="Search by name or @handle..."
+                      value={searchQ}
+                      onChange={(e) => setSearchQ(e.target.value)}
+                      className="rounded-full pl-9"
+                    />
+                  </div>
+                  <Button type="submit" variant="outline">
+                    Search
+                  </Button>
+                </form>
+
+                {searchResults.length > 0 && (
+                  <div className="mt-3 space-y-2">
+                    {searchResults.map((u) => (
+                      <div
+                        key={u.id}
+                        className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--background)] px-3 py-2"
                       >
-                        <UserAvatar
-                          name={f.friend.displayName}
-                          avatarUrl={f.friend.avatarUrl}
-                          size="xs"
-                        />
-                        {f.friend.displayName}
-                      </button>
-                    );
-                  })}
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <UserAvatar name={u.displayName} avatarUrl={u.avatarUrl} size="lg" />
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold">{u.displayName}</p>
+                            <p className="truncate text-xs text-[var(--muted-foreground)]">
+                              @{u.handle}
+                            </p>
+                          </div>
+                        </div>
+                        <Button size="sm" variant="outline" onClick={() => void addFriend(u.id)}>
+                          <UserPlus className="h-3.5 w-3.5" />
+                          Add
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+
+              <Card className="p-4">
+                <h2 className="font-display text-base font-bold">
+                  Your friends ({accepted.length})
+                </h2>
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {accepted.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--background)] p-3"
+                    >
+                      <UserAvatar
+                        name={item.friend.displayName}
+                        avatarUrl={item.friend.avatarUrl}
+                        size="lg"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold">{item.friend.displayName}</p>
+                        <p className="truncate text-xs text-[var(--muted-foreground)]">
+                          @{item.friend.handle}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                  {accepted.length === 0 && (
+                    <p className="text-sm text-[var(--muted-foreground)]">
+                      Add a few friends so you see who's going nearby.
+                    </p>
+                  )}
                 </div>
-              )}
-              <Button type="submit" className="w-full">
-                <Plus className="h-4 w-4" />
-                Save circle
-              </Button>
-            </form>
-          </TicketCard>
+
+                {suggestions.length > 0 && (
+                  <div className="mt-5 border-t border-[var(--border)] pt-4">
+                    <p className="mb-2 text-xs font-bold text-[var(--muted-foreground)]">
+                      People on Festita
+                    </p>
+                    <div className="space-y-2">
+                      {suggestions.map((s) => (
+                        <div
+                          key={s.id}
+                          className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--border)] px-3 py-2"
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <UserAvatar name={s.displayName} avatarUrl={s.avatarUrl} size="lg" />
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold">{s.displayName}</p>
+                              <p className="truncate text-xs text-[var(--muted-foreground)]">
+                                @{s.handle}
+                              </p>
+                            </div>
+                          </div>
+                          <Button size="sm" variant="outline" onClick={() => void addFriend(s.id)}>
+                            <UserPlus className="h-3.5 w-3.5" />
+                            Add
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </Card>
+            </div>
+          </div>
         </div>
-      </div>
       </div>
     </div>
   );

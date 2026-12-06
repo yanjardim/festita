@@ -164,34 +164,39 @@ function CreateEventPage() {
 
   if (!user) {
     return (
-      <div className="mx-auto max-w-lg px-4 py-16 text-center">
-        <TicketCard className="p-8">
-          <h1 className="font-display text-2xl font-extrabold">Sign in to host a Festita</h1>
-          <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-            Create an account in seconds (or use the one-click demo account) to publish events, invite friend circles, and manage guest lists.
-          </p>
-          <Button asChild className="mt-6 w-full">
-            <Link to="/auth">Sign in or create account</Link>
-          </Button>
-        </TicketCard>
+      <div className="bg-[var(--stage)] pb-4">
+        <div className="mx-auto max-w-5xl px-0 sm:px-3 lg:px-4">
+          <div className="festita-sheet px-4 py-16 text-center">
+            <TicketCard className="mx-auto max-w-md p-8">
+              <h1 className="font-display text-2xl font-extrabold">Sign in to host an event</h1>
+              <p className="mt-2 text-sm text-[var(--muted-foreground)]">
+                Create an account in seconds (or use the one-click demo account) to publish events, upload posters, and manage guest lists.
+              </p>
+              <Button asChild className="mt-6 w-full">
+                <Link to="/auth">Sign in or create account</Link>
+              </Button>
+            </TicketCard>
+          </div>
+        </div>
       </div>
     );
   }
 
   return (
-    <div>
-      <section className="festita-stage border-b border-white/10">
+    <div className="bg-[var(--stage)] pb-4">
+      <section className="festita-stage">
         <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
           <h1 className="font-display text-3xl font-extrabold text-[var(--stage-foreground)]">
             Create event
           </h1>
           <p className="mt-1 text-sm text-[var(--stage-muted)]">
-            One clean page, one live map pin, one link to share anywhere.
+            Add a poster, pick a date, and publish your invite.
           </p>
         </div>
       </section>
 
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+      <div className="mx-auto max-w-5xl px-0 sm:px-3 lg:px-4">
+        <div className="festita-sheet px-4 py-6 shadow-[0_24px_60px_rgba(0,0,0,0.22)] sm:px-6">
       <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left: Cover Artwork Preview + Presets */}
         <div className="space-y-4 lg:col-span-5">
@@ -543,6 +548,7 @@ function CreateEventPage() {
           </Button>
         </div>
       </form>
+        </div>
       </div>
     </div>
   );

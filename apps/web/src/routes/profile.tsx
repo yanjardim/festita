@@ -1,0 +1,356 @@
+import * as React from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import {
+  Bell,
+  CalendarDays,
+  Camera,
+  Eye,
+  LogOut,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
+import { getApiClient } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { UserAvatar } from "@/components/UserAvatar";
+import { Button } from "@/components/ui/button";
+import { Card, TicketCard } from "@/components/ui/card";
+import { Input, Textarea } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+
+const VISIBILITY_OPTIONS = ["Public", "Friends only", "Invite only"] as const;
+
+export const Route = createFileRoute("/profile")({
+  component: ProfilePage,
+});
+
+function ProfilePage() {
+  const { user, updateProfile, uploadAvatar, logout, toast } = useAuth();
+  const navigate = useNavigate();
+
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+  const [uploadingPhoto, setUploadingPhoto] = React.useState(false);
+
+  const [displayName, setDisplayName] = React.useState("");
+  const [homeCity, setHomeCity] = React.useState("");
+  const [bio, setBio] = React.useState("");
+  const [saving, setSaving] = React.useState(false);
+
+  const [eventReminders, setEventReminders] = React.useState(true);
+  const [friendAlerts, setFriendAlerts] = React.useState(true);
+  const [defaultPrivacyIdx, setDefaultPrivacyIdx] = React.useState(0);
+
+  React.useEffect(() => {
+    if (user) {
+      setDisplayName(user.displayName);
+      setHomeCity(user.homeCity ?? "");
+      setBio(user.bio ?? "");
+    }
+  }, [user]);
+
+  const scheduleQuery = useQuery({
+    queryKey: ["my-schedule", user?.id],
+    queryFn: () => getApiClient().getMySchedule(),
+    enabled: Boolean(user),
+  });
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploadingPhoto(true);
+    try {
+      await uploadAvatar(file);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not upload photo.", "error");
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!displayName.trim()) {
+      toast("Display name is required.", "error");
+      return;
+    }
+    setSaving(true);
+    try {
+      await updateProfile({
+        displayName: displayName.trim(),
+        homeCity: homeCity.trim() || null,
+        bio: bio.trim() || null,
+      });
+      toast("Profile updated", "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not update profile.", "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    await logout();
+    await navigate({ to: "/" });
+  };
+
+  if (!user) {
+    return (
+      <div className="bg-[var(--stage)] pb-4">
+        <div className="mx-auto max-w-[1440px] px-0 sm:px-3 lg:px-4">
+          <div className="festita-sheet px-4 py-16 text-center">
+            <TicketCard className="mx-auto max-w-md p-8">
+              <h1 className="font-display text-2xl font-extrabold">Profile &amp; settings</h1>
+              <p className="mt-2 text-sm text-[var(--muted-foreground)]">
+                Sign in to manage your profile photo, bio, notifications, and synced calendar.
+              </p>
+              <Button asChild className="mt-6 w-full">
+                <Link to="/auth">Sign in</Link>
+              </Button>
+            </TicketCard>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const goingCount = scheduleQuery.data?.upcoming.length ?? 0;
+  const hostingCount = scheduleQuery.data?.hosting.length ?? 0;
+  const pastCount = scheduleQuery.data?.past.length ?? 0;
+
+  return (
+    <div className="bg-[var(--stage)] pb-4">
+      <section className="festita-stage">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-5 px-4 py-7 sm:px-6">
+          <div className="flex items-center gap-4">
+            <div className="relative">
+              <UserAvatar
+                name={user.displayName}
+                avatarUrl={user.avatarUrl}
+                size="xl"
+                className="h-16 w-16 ring-2 ring-white/25"
+              />
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => void handlePhotoUpload(e)}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={uploadingPhoto}
+                onClick={() => fileInputRef.current?.click()}
+                aria-label="Change profile photo"
+                className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--stage)] bg-[var(--primary)] text-white hover:opacity-90 cursor-pointer"
+              >
+                <Camera className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <div>
+              <h1 className="font-display text-2xl font-extrabold text-[var(--stage-foreground)] sm:text-3xl">
+                {user.displayName}
+              </h1>
+              <p className="text-sm font-medium text-[var(--stage-muted)]">
+                @{user.handle}
+                {user.homeCity ? `, ${user.homeCity}` : ""}
+              </p>
+            </div>
+          </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={uploadingPhoto}
+            onClick={() => fileInputRef.current?.click()}
+            className="border-white/20 bg-white/10 text-white hover:bg-white/18 hover:text-white"
+          >
+            <Camera className="h-4 w-4" />
+            {uploadingPhoto ? "Uploading photo..." : "Change photo"}
+          </Button>
+        </div>
+      </section>
+
+      <div className="mx-auto max-w-5xl px-0 sm:px-3 lg:px-4">
+        <div className="festita-sheet px-4 py-6 shadow-[0_24px_60px_rgba(0,0,0,0.22)] sm:px-6">
+          {/* Activity Counters */}
+          <div className="grid grid-cols-3 gap-3">
+            <Link
+              to="/calendar"
+              className="rounded-[var(--radius-poster)] border border-[var(--border)] bg-[var(--card)] p-4 text-center transition-colors hover:border-[var(--border-strong)]"
+            >
+              <p className="tabular-nums font-display text-2xl font-extrabold text-[var(--foreground)]">
+                {goingCount}
+              </p>
+              <p className="text-xs font-semibold text-[var(--muted-foreground)]">Going</p>
+            </Link>
+            <Link
+              to="/calendar"
+              className="rounded-[var(--radius-poster)] border border-[var(--border)] bg-[var(--card)] p-4 text-center transition-colors hover:border-[var(--border-strong)]"
+            >
+              <p className="tabular-nums font-display text-2xl font-extrabold text-[var(--foreground)]">
+                {hostingCount}
+              </p>
+              <p className="text-xs font-semibold text-[var(--muted-foreground)]">Hosting</p>
+            </Link>
+            <div className="rounded-[var(--radius-poster)] border border-[var(--border)] bg-[var(--card)] p-4 text-center">
+              <p className="tabular-nums font-display text-2xl font-extrabold text-[var(--foreground)]">
+                {pastCount}
+              </p>
+              <p className="text-xs font-semibold text-[var(--muted-foreground)]">Attended</p>
+            </div>
+          </div>
+
+          <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+            {/* Edit Profile Form */}
+            <Card className="p-5 lg:col-span-6">
+              <h2 className="font-display text-lg font-bold text-[var(--foreground)]">
+                Profile details
+              </h2>
+              <form onSubmit={handleSaveProfile} className="mt-4 space-y-4">
+                <div>
+                  <label className="mb-1.5 block text-xs font-bold">Display name</label>
+                  <Input
+                    required
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    placeholder="Your name"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-bold">Home city</label>
+                  <Input
+                    value={homeCity}
+                    onChange={(e) => setHomeCity(e.target.value)}
+                    placeholder="São Paulo"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-bold">Bio</label>
+                  <Textarea
+                    rows={3}
+                    value={bio}
+                    onChange={(e) => setBio(e.target.value)}
+                    placeholder="What kind of gatherings do you enjoy?"
+                  />
+                </div>
+                <Button type="submit" disabled={saving} className="w-full">
+                  {saving ? "Saving changes..." : "Save changes"}
+                </Button>
+              </form>
+            </Card>
+
+            {/* Settings & Account */}
+            <div className="space-y-5 lg:col-span-6">
+              <Card className="divide-y divide-[var(--border)] overflow-hidden">
+                <div className="flex items-center justify-between gap-4 p-4">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--going-tint)] text-[var(--going)]">
+                      <Bell className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <p className="text-sm font-bold">Event reminders</p>
+                      <p className="text-xs text-[var(--muted-foreground)]">
+                        Notify 2 hours before events you're going to
+                      </p>
+                    </div>
+                  </div>
+                  <Switch checked={eventReminders} onCheckedChange={setEventReminders} />
+                </div>
+
+                <div className="flex items-center justify-between gap-4 p-4">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--marigold-tint)] text-[var(--marigold-ink)]">
+                      <Users className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <p className="text-sm font-bold">Friend activity</p>
+                      <p className="text-xs text-[var(--muted-foreground)]">
+                        Show updates when friends join nearby events
+                      </p>
+                    </div>
+                  </div>
+                  <Switch checked={friendAlerts} onCheckedChange={setFriendAlerts} />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDefaultPrivacyIdx((i) => (i + 1) % VISIBILITY_OPTIONS.length)
+                  }
+                  className="flex w-full items-center justify-between gap-4 p-4 text-left transition-colors hover:bg-[var(--background)] cursor-pointer"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--secondary)] text-[var(--foreground)]">
+                      <Eye className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <p className="text-sm font-bold">Default event visibility</p>
+                      <p className="text-xs text-[var(--muted-foreground)]">
+                        Click to cycle default for new events
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-xs font-bold text-[var(--primary)]">
+                    {VISIBILITY_OPTIONS[defaultPrivacyIdx]}
+                  </span>
+                </button>
+
+                {scheduleQuery.data?.webcalUrl && (
+                  <a
+                    href={scheduleQuery.data.webcalUrl}
+                    className="flex items-center justify-between gap-4 p-4 transition-colors hover:bg-[var(--background)]"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E0F2FE] text-[#0369A1]">
+                        <CalendarDays className="h-4 w-4" />
+                      </span>
+                      <div>
+                        <p className="text-sm font-bold">Sync calendar app</p>
+                        <p className="text-xs text-[var(--muted-foreground)]">
+                          Auto-subscribe your Going events
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-xs font-bold text-[var(--foreground)]">Open</span>
+                  </a>
+                )}
+              </Card>
+
+              <Card className="divide-y divide-[var(--border)] overflow-hidden">
+                <div className="flex items-center gap-3 p-4">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--secondary)] text-[var(--foreground)]">
+                    <ShieldCheck className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold">{user.email}</p>
+                    <p className="text-xs text-[var(--muted-foreground)]">
+                      Signed in with Better Auth
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  className="flex w-full items-center gap-3 p-4 text-left transition-colors hover:bg-[var(--background)] cursor-pointer"
+                >
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FEE2E2] text-[var(--destructive)]">
+                    <LogOut className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-bold text-[var(--destructive)]">Sign out</p>
+                    <p className="text-xs text-[var(--muted-foreground)]">
+                      End your session on this browser
+                    </p>
+                  </div>
+                </button>
+              </Card>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

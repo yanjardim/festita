@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { CalendarDays, Camera, Compass, LogOut, Moon, Plus, Sun, Users } from "lucide-react";
+import { CalendarDays, Camera, Compass, LogOut, Moon, Plus, Settings, Sun, Users } from "lucide-react";
 import { FestitaLogo } from "./FestitaLogo";
 import { UserAvatar } from "./UserAvatar";
 import { Button } from "./ui/button";
@@ -37,13 +37,13 @@ export function Header() {
   };
 
   const navItems = [
-    { to: "/", label: "Discover", icon: Compass },
+    { to: "/discover", label: "Discover", icon: Compass },
     { to: "/calendar", label: "Calendar", icon: CalendarDays },
     { to: "/friends", label: "Friends", icon: Users },
   ] as const;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[var(--stage-border)] bg-[var(--stage)]/95 text-[var(--stage-foreground)] backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b border-white/10 bg-[var(--stage)]/95 text-[var(--stage-foreground)] backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6">
         <div className="flex items-center gap-7">
           <Link to="/" className="focus-visible:outline-none">
@@ -53,8 +53,7 @@ export function Header() {
           <nav className="hidden items-center gap-1 md:flex" aria-label="Primary">
             {navItems.map((item) => {
               const Icon = item.icon;
-              const active =
-                item.to === "/" ? pathname === "/" : pathname.startsWith(item.to);
+              const active = pathname.startsWith(item.to);
               return (
                 <Link
                   key={item.to}
@@ -132,6 +131,12 @@ export function Header() {
                     </div>
                   </div>
                   <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                    <Link to="/profile" className="w-full">
+                      <Settings className="h-4 w-4" />
+                      Profile &amp; settings
+                    </Link>
+                  </DropdownMenuItem>
                   <DropdownMenuItem
                     disabled={uploadingPhoto}
                     onSelect={() => fileInputRef.current?.click()}
@@ -142,13 +147,13 @@ export function Header() {
                   <DropdownMenuItem asChild>
                     <Link to="/calendar" className="w-full">
                       <CalendarDays className="h-4 w-4" />
-                      My calendar
+                      Calendar
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link to="/friends" className="w-full">
                       <Users className="h-4 w-4" />
-                      Friends &amp; circles
+                      Friends
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
@@ -170,11 +175,11 @@ export function Header() {
         </div>
       </div>
 
-      {/* Mobile secondary nav bar */}
+      {/* Mobile web quick nav bar */}
       <div className="flex items-center justify-around border-t border-white/10 bg-[var(--stage-elevated)] px-2 py-1.5 md:hidden">
         {navItems.map((item) => {
           const Icon = item.icon;
-          const active = item.to === "/" ? pathname === "/" : pathname.startsWith(item.to);
+          const active = pathname.startsWith(item.to);
           return (
             <Link
               key={item.to}
@@ -191,6 +196,20 @@ export function Header() {
             </Link>
           );
         })}
+        {user && (
+          <Link
+            to="/profile"
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors",
+              pathname.startsWith("/profile")
+                ? "bg-[var(--primary)] text-white"
+                : "text-[var(--stage-muted)] hover:text-white",
+            )}
+          >
+            <Settings className="h-3.5 w-3.5" />
+            Profile
+          </Link>
+        )}
       </div>
     </header>
   );
