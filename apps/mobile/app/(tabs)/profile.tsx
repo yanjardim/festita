@@ -1,29 +1,77 @@
 import * as React from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  Alert,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Camera } from "lucide-react-native";
+import { useQuery } from "@tanstack/react-query";
+import {
+  Bell,
+  CalendarDays,
+  Camera,
+  ChevronRight,
+  Eye,
+  LogOut,
+  Pencil,
+  ShieldCheck,
+  Users,
+} from "lucide-react-native";
 import { festitaColors, festitaRadii } from "@festita/design-tokens";
 import { mobileApi, useMobileAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input, TicketCard, TicketDivider } from "@/components/ui/card";
 import { FestitaWordmark } from "@/components/ui/FestitaMark";
-import { AvatarStack, UserAvatar } from "@/components/ui/UserAvatar";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 
 const C = festitaColors.light;
 
-export default function ProfileScreen() {
-  const { user, login, register, logout, uploadAvatar } = useMobileAuth();
-  const queryClient = useQueryClient();
+const VISIBILITY_OPTIONS = ["Public", "Friends only", "Invite only"] as const;
 
+export default function ProfileScreen() {
+  const router = useRouter();
+  const { user, login, register, logout, updateProfile, uploadAvatar } = useMobileAuth();
+
+  // Auth form state
   const [mode, setMode] = React.useState<"signin" | "register">("signin");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [displayName, setDisplayName] = React.useState("");
-  const [circleName, setCircleName] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+
+  // Profile editing state
+  const [editing, setEditing] = React.useState(false);
+  const [editName, setEditName] = React.useState("");
+  const [editCity, setEditCity] = React.useState("");
+  const [editBio, setEditBio] = React.useState("");
+  const [savingProfile, setSavingProfile] = React.useState(false);
   const [uploadingPhoto, setUploadingPhoto] = React.useState(false);
+
+  // App preferences state
+  const [eventReminders, setEventReminders] = React.useState(true);
+  const [friendAlerts, setFriendAlerts] = React.useState(true);
+  const [defaultPrivacyIdx, setDefaultPrivacyIdx] = React.useState(0);
+
+  React.useEffect(() => {
+    if (user) {
+      setEditName(user.displayName);
+      setEditCity(user.homeCity ?? "");
+      setEditBio(user.bio ?? "");
+    }
+  }, [user]);
+
+  const scheduleQuery = useQuery({
+    queryKey: ["mobile-schedule", user?.id],
+    queryFn: () => mobileApi.getMySchedule(),
+    enabled: Boolean(user),
+  });
 
   const handlePickAvatar = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -35,19 +83,23 @@ export default function ProfileScreen() {
       mediaTypes: ["images"],
       allowsEditing: true,
       aspect: [1, 1],
-      quality: 0.85,
+      quality: 0.72,
+      base64: true,
     });
     if (picked.canceled || !picked.assets[0]) return;
     const asset = picked.assets[0];
     setUploadingPhoto(true);
     try {
-      const mimeType = asset.mimeType || "image/jpeg";
-      const ext = mimeType.includes("png") ? "png" : mimeType.includes("webp") ? "webp" : "jpg";
-      await uploadAvatar({
-        uri: asset.uri,
-        name: asset.fileName || `avatar.${ext}`,
-        type: mimeType,
-      });
+      const rawMime = (asset.mimeType ?? "image/jpeg").toLowerCase();
+      const mimeType =
+        rawMime === "image/png" || rawMime === "image/webp" ? rawMime : "image/jpeg";
+      const ext = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
+      const name = asset.fileName || `avatar.${ext}`;
+      await uploadAvatar(
+        asset.base64
+          ? { base64: asset.base64, name, type: mimeType }
+          : { uri: asset.uri, name, type: mimeType },
+      );
     } catch (err) {
       Alert.alert("Could not upload photo", err instanceof Error ? err.message : "Try again.");
     } finally {
@@ -55,17 +107,25 @@ export default function ProfileScreen() {
     }
   };
 
-  const friendsQuery = useQuery({
-    queryKey: ["mobile-friends", user?.id],
-    queryFn: () => mobileApi.listFriends(),
-    enabled: Boolean(user),
-  });
-
-  const circlesQuery = useQuery({
-    queryKey: ["mobile-circles", user?.id],
-    queryFn: () => mobileApi.listCircles(),
-    enabled: Boolean(user),
-  });
+  const handleSaveProfile = async () => {
+    if (!editName.trim()) {
+      Alert.alert("Name required", "Enter your display name.");
+      return;
+    }
+    setSavingProfile(true);
+    try {
+      await updateProfile({
+        displayName: editName.trim(),
+        homeCity: editCity.trim() || null,
+        bio: editBio.trim() || null,
+      });
+      setEditing(false);
+    } catch (err) {
+      Alert.alert("Could not update profile", err instanceof Error ? err.message : "Try again.");
+    } finally {
+      setSavingProfile(false);
+    }
+  };
 
   const handleAuth = async () => {
     setBusy(true);
@@ -87,31 +147,22 @@ export default function ProfileScreen() {
     try {
       await login({ email: "marina@festita.com", password: "festita1234" });
     } catch (err) {
-      Alert.alert("Could not connect", err instanceof Error ? err.message : "Check your network connection.");
+      Alert.alert(
+        "Could not connect",
+        err instanceof Error ? err.message : "Check your network connection.",
+      );
     } finally {
       setBusy(false);
     }
   };
 
-  const handleCreateCircle = async () => {
-    if (!circleName.trim()) return;
-    try {
-      const friendIds = (friendsQuery.data?.friends ?? [])
-        .filter((f) => f.status === "accepted")
-        .map((f) => f.friend.id);
-      await mobileApi.createCircle({ name: circleName.trim(), memberIds: friendIds });
-      setCircleName("");
-      await queryClient.invalidateQueries({ queryKey: ["mobile-circles"] });
-    } catch (err) {
-      Alert.alert("Could not save circle", err instanceof Error ? err.message : "Try again.");
-    }
-  };
-
-  const accepted = (friendsQuery.data?.friends ?? []).filter((f) => f.status === "accepted");
-  const circles = circlesQuery.data?.circles ?? [];
+  const goingCount = scheduleQuery.data?.upcoming.length ?? 0;
+  const hostingCount = scheduleQuery.data?.hosting.length ?? 0;
+  const pastCount = scheduleQuery.data?.past.length ?? 0;
 
   return (
     <SafeAreaView style={styles.screen} edges={["top"]}>
+      {/* Unified Pine-Teal Top Stage */}
       <View style={styles.stageHeader}>
         {user ? (
           <View style={styles.profileHeaderRow}>
@@ -124,7 +175,7 @@ export default function ProfileScreen() {
               <UserAvatar
                 name={user.displayName}
                 avatarUrl={user.avatarUrl}
-                size={60}
+                size={64}
                 borderColor="rgba(248, 246, 241, 0.3)"
                 borderWidth={2}
               />
@@ -132,31 +183,35 @@ export default function ProfileScreen() {
                 <Camera size={12} color="#FFFFFF" />
               </View>
             </Pressable>
+
             <View style={{ flex: 1 }}>
-              <Text style={styles.stageTitle}>{user.displayName}</Text>
-              <Text style={styles.stageSub}>
+              <Text style={styles.stageTitle} numberOfLines={1}>
+                {user.displayName}
+              </Text>
+              <Text style={styles.stageSub} numberOfLines={1}>
                 @{user.handle}
                 {user.homeCity ? `, ${user.homeCity}` : ""}
               </Text>
-              <Pressable
-                onPress={() => void handlePickAvatar()}
-                disabled={uploadingPhoto}
-                style={styles.changePhotoBtn}
-              >
-                <Text style={styles.changePhotoText}>
-                  {uploadingPhoto ? "Uploading photo..." : "Change photo"}
-                </Text>
-              </Pressable>
             </View>
+
+            <Pressable
+              onPress={() => setEditing((v) => !v)}
+              style={styles.editPill}
+              accessibilityLabel="Edit profile"
+            >
+              <Pencil size={13} color={C.stageInk} />
+              <Text style={styles.editPillText}>{editing ? "Done" : "Edit"}</Text>
+            </Pressable>
           </View>
         ) : (
           <>
             <FestitaWordmark onDark />
-            <Text style={styles.stageSub}>Sign in to host events and sync calendars.</Text>
+            <Text style={styles.stageSub}>Sign in to host events, follow friends, and sync plans.</Text>
           </>
         )}
       </View>
 
+      {/* Floating Porcelain Canvas (rounded top & bottom over Pine-Teal stage) */}
       <View style={styles.body}>
         {!user ? (
           <ScrollView contentContainerStyle={styles.content}>
@@ -186,7 +241,11 @@ export default function ProfileScreen() {
                 onPress={() => void handleAuth()}
               />
               <Button
-                label={mode === "signin" ? "Need an account? Sign up" : "Already have an account? Sign in"}
+                label={
+                  mode === "signin"
+                    ? "Need an account? Sign up"
+                    : "Already have an account? Sign in"
+                }
                 variant="secondary"
                 compact
                 onPress={() => setMode((m) => (m === "signin" ? "register" : "signin"))}
@@ -201,60 +260,170 @@ export default function ProfileScreen() {
             </TicketCard>
           </ScrollView>
         ) : (
-          <ScrollView contentContainerStyle={styles.content}>
-            <TicketCard style={{ gap: 8 }}>
-              {user.bio ? <Text style={styles.bio}>{user.bio}</Text> : null}
-              <View style={styles.statsRow}>
-                <View style={styles.statPill}>
-                  <Text style={styles.statValue}>{accepted.length}</Text>
-                  <Text style={styles.statLabel}>Friends</Text>
-                </View>
-                <View style={styles.statPill}>
-                  <Text style={styles.statValue}>{circles.length}</Text>
-                  <Text style={styles.statLabel}>Circles</Text>
-                </View>
-              </View>
-              <View style={{ marginTop: 6 }}>
-                <Button label="Sign out" variant="outline" compact onPress={() => void logout()} />
-              </View>
-            </TicketCard>
-
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Friend circles ({circles.length})</Text>
-              {circles.map((c) => (
-                <View key={c.id} style={styles.box}>
-                  <View style={styles.circleHeader}>
-                    <Text style={styles.boxTitle}>{c.name}</Text>
-                    <AvatarStack users={c.members} max={4} size={24} borderColor={C.surface} />
+          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+            {/* Bio + Activity Metrics */}
+            <View style={styles.identityCard}>
+              {editing ? (
+                <View style={{ gap: 10 }}>
+                  <View style={styles.field}>
+                    <Text style={styles.fieldLabel}>Display name</Text>
+                    <Input value={editName} onChangeText={setEditName} placeholder="Your name" />
                   </View>
-                  <Text style={styles.sub}>
-                    {c.members.map((m) => m.displayName).join(", ") || "No members yet"}
-                  </Text>
+                  <View style={styles.field}>
+                    <Text style={styles.fieldLabel}>Home city</Text>
+                    <Input value={editCity} onChangeText={setEditCity} placeholder="São Paulo" />
+                  </View>
+                  <View style={styles.field}>
+                    <Text style={styles.fieldLabel}>Bio</Text>
+                    <Input
+                      multiline
+                      numberOfLines={3}
+                      value={editBio}
+                      onChangeText={setEditBio}
+                      placeholder="What kind of gatherings do you enjoy?"
+                      style={{ minHeight: 72, textAlignVertical: "top" }}
+                    />
+                  </View>
+                  <Button
+                    label={savingProfile ? "Saving..." : "Save changes"}
+                    disabled={savingProfile}
+                    onPress={() => void handleSaveProfile()}
+                  />
                 </View>
-              ))}
-              <View style={{ gap: 8 }}>
-                <Input
-                  placeholder="New circle name (e.g. Friday Crew)"
-                  value={circleName}
-                  onChangeText={setCircleName}
-                />
-                <Button label="Save friend circle" variant="going" compact onPress={() => void handleCreateCircle()} />
+              ) : (
+                <>
+                  <Text style={styles.bio}>
+                    {user.bio || "Add a short bio so hosts and friends know what you're into."}
+                  </Text>
+                  <View style={styles.metricsRow}>
+                    <Pressable
+                      onPress={() => router.push("/my-events")}
+                      style={styles.metricTile}
+                    >
+                      <Text style={styles.metricNum}>{goingCount}</Text>
+                      <Text style={styles.metricLabel}>Going</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => router.push("/my-events")}
+                      style={styles.metricTile}
+                    >
+                      <Text style={styles.metricNum}>{hostingCount}</Text>
+                      <Text style={styles.metricLabel}>Hosting</Text>
+                    </Pressable>
+                    <View style={styles.metricTile}>
+                      <Text style={styles.metricNum}>{pastCount}</Text>
+                      <Text style={styles.metricLabel}>Attended</Text>
+                    </View>
+                  </View>
+                </>
+              )}
+            </View>
+
+            {/* Settings Section */}
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Settings</Text>
+              <View style={styles.settingsCard}>
+                <View style={styles.settingRow}>
+                  <View style={[styles.settingIcon, { backgroundColor: C.verdigrisTint }]}>
+                    <Bell size={16} color={C.verdigrisDeep} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.settingTitle}>Event reminders</Text>
+                    <Text style={styles.settingSub}>Notify 2 hours before events you're going to</Text>
+                  </View>
+                  <Switch
+                    value={eventReminders}
+                    onValueChange={setEventReminders}
+                    trackColor={{ false: C.hairline, true: C.fiesta }}
+                  />
+                </View>
+
+                <View style={styles.divider} />
+
+                <View style={styles.settingRow}>
+                  <View style={[styles.settingIcon, { backgroundColor: C.marigoldTint }]}>
+                    <Users size={16} color={C.marigoldInk} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.settingTitle}>Friend activity</Text>
+                    <Text style={styles.settingSub}>Show updates when friends join nearby events</Text>
+                  </View>
+                  <Switch
+                    value={friendAlerts}
+                    onValueChange={setFriendAlerts}
+                    trackColor={{ false: C.hairline, true: C.fiesta }}
+                  />
+                </View>
+
+                <View style={styles.divider} />
+
+                <Pressable
+                  onPress={() =>
+                    setDefaultPrivacyIdx((i) => (i + 1) % VISIBILITY_OPTIONS.length)
+                  }
+                  style={styles.settingRow}
+                >
+                  <View style={[styles.settingIcon, { backgroundColor: C.surfaceMuted }]}>
+                    <Eye size={16} color={C.ink} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.settingTitle}>Default event visibility</Text>
+                    <Text style={styles.settingSub}>Tap to change default for new events</Text>
+                  </View>
+                  <Text style={styles.settingValue}>
+                    {VISIBILITY_OPTIONS[defaultPrivacyIdx]}
+                  </Text>
+                </Pressable>
+
+                {scheduleQuery.data?.webcalUrl && (
+                  <>
+                    <View style={styles.divider} />
+                    <Pressable
+                      onPress={() => void Linking.openURL(scheduleQuery.data!.webcalUrl)}
+                      style={styles.settingRow}
+                    >
+                      <View style={[styles.settingIcon, { backgroundColor: "#E0F2FE" }]}>
+                        <CalendarDays size={16} color="#0369A1" />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.settingTitle}>Sync phone calendar</Text>
+                        <Text style={styles.settingSub}>Auto-subscribe your Going events</Text>
+                      </View>
+                      <ChevronRight size={17} color={C.graphite} />
+                    </Pressable>
+                  </>
+                )}
               </View>
             </View>
 
+            {/* Account Section */}
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Friends ({accepted.length})</Text>
-              <View style={styles.wrapRow}>
-                {accepted.map((f) => (
-                  <View key={f.id} style={styles.friendChip}>
-                    <UserAvatar
-                      name={f.friend.displayName}
-                      avatarUrl={f.friend.avatarUrl}
-                      size={26}
-                    />
-                    <Text style={styles.friendChipText}>{f.friend.displayName}</Text>
+              <Text style={styles.sectionTitle}>Account</Text>
+              <View style={styles.settingsCard}>
+                <View style={styles.settingRow}>
+                  <View style={[styles.settingIcon, { backgroundColor: C.surfaceMuted }]}>
+                    <ShieldCheck size={16} color={C.ink} />
                   </View>
-                ))}
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.settingTitle}>{user.email}</Text>
+                    <Text style={styles.settingSub}>Signed in with Better Auth</Text>
+                  </View>
+                </View>
+
+                <View style={styles.divider} />
+
+                <Pressable
+                  onPress={() => void logout()}
+                  style={styles.settingRow}
+                >
+                  <View style={[styles.settingIcon, { backgroundColor: "#FEE2E2" }]}>
+                    <LogOut size={16} color={C.crimson} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.settingTitle, { color: C.crimson }]}>Sign out</Text>
+                    <Text style={styles.settingSub}>End your session on this device</Text>
+                  </View>
+                </Pressable>
               </View>
             </View>
           </ScrollView>
@@ -275,11 +444,9 @@ const styles = StyleSheet.create({
   profileHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 14,
+    gap: 13,
   },
-  avatarTap: {
-    position: "relative",
-  },
+  avatarTap: { position: "relative" },
   cameraBadge: {
     position: "absolute",
     right: -2,
@@ -293,76 +460,77 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  changePhotoBtn: {
-    alignSelf: "flex-start",
-    marginTop: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+  editPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
     borderRadius: festitaRadii.pill,
-    backgroundColor: "rgba(248, 246, 241, 0.14)",
+    backgroundColor: "rgba(248, 246, 241, 0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(248, 246, 241, 0.18)",
   },
-  changePhotoText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: C.stageInk,
-  },
+  editPillText: { fontSize: 12, fontWeight: "700", color: C.stageInk },
   stageTitle: { fontSize: 22, fontWeight: "800", color: C.stageInk, letterSpacing: -0.5 },
-  stageSub: { fontSize: 13, fontWeight: "600", color: C.stageMuted, marginTop: 4 },
+  stageSub: { fontSize: 13, fontWeight: "600", color: C.stageMuted, marginTop: 3 },
   body: {
     flex: 1,
     backgroundColor: C.canvas,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderRadius: 26,
     overflow: "hidden",
   },
-  content: { padding: 16, gap: 16, paddingBottom: 40 },
+  content: { padding: 16, gap: 18, paddingBottom: 28 },
   heading: { fontSize: 22, fontWeight: "800", color: C.ink },
-  sub: { fontSize: 13, color: C.graphite },
+  identityCard: {
+    backgroundColor: C.surface,
+    borderRadius: festitaRadii.ticket,
+    borderWidth: 1,
+    borderColor: C.hairline,
+    padding: 16,
+    gap: 14,
+  },
   bio: { fontSize: 14, lineHeight: 20, color: C.ink },
-  statsRow: { flexDirection: "row", gap: 10 },
-  statPill: {
+  metricsRow: { flexDirection: "row", gap: 10 },
+  metricTile: {
     flex: 1,
     backgroundColor: C.canvas,
     borderRadius: festitaRadii.poster,
-    padding: 12,
     borderWidth: 1,
     borderColor: C.hairline,
+    paddingVertical: 12,
+    alignItems: "center",
+    gap: 2,
   },
-  statValue: { fontSize: 18, fontWeight: "800", color: C.ink },
-  statLabel: { fontSize: 12, fontWeight: "600", color: C.graphite, marginTop: 1 },
-  section: { gap: 10 },
-  sectionTitle: { fontSize: 17, fontWeight: "800", color: C.ink },
-  box: {
+  metricNum: { fontSize: 20, fontWeight: "800", color: C.ink },
+  metricLabel: { fontSize: 12, fontWeight: "600", color: C.graphite },
+  field: { gap: 5 },
+  fieldLabel: { fontSize: 12, fontWeight: "700", color: C.ink },
+  section: { gap: 8 },
+  sectionTitle: { fontSize: 15, fontWeight: "800", color: C.ink, paddingHorizontal: 2 },
+  settingsCard: {
     backgroundColor: C.surface,
     borderRadius: festitaRadii.poster,
     borderWidth: 1,
     borderColor: C.hairline,
-    padding: 13,
-    gap: 4,
+    overflow: "hidden",
   },
-  boxTitle: { fontSize: 14, fontWeight: "700", color: C.ink },
-  circleHeader: {
+  settingRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
   },
-  wrapRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  friendChip: {
-    flexDirection: "row",
+  settingIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
     alignItems: "center",
-    gap: 8,
-    paddingLeft: 4,
-    paddingRight: 12,
-    paddingVertical: 4,
-    borderRadius: festitaRadii.pill,
-    backgroundColor: C.surface,
-    borderWidth: 1,
-    borderColor: C.hairline,
+    justifyContent: "center",
   },
-  friendChipText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: C.ink,
-  },
+  settingTitle: { fontSize: 14, fontWeight: "700", color: C.ink },
+  settingSub: { fontSize: 12, color: C.graphite, marginTop: 1 },
+  settingValue: { fontSize: 12, fontWeight: "700", color: C.fiesta },
+  divider: { height: 1, backgroundColor: C.hairline, marginLeft: 60 },
 });

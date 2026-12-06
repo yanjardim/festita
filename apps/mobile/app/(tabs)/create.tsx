@@ -63,22 +63,31 @@ export default function CreateEventScreen() {
         mediaTypes: ["images"],
         allowsEditing: true,
         aspect: [16, 10],
-        quality: 0.82,
+        quality: 0.72,
+        base64: true,
       });
 
       if (result.canceled || !result.assets[0]) return;
       const asset = result.assets[0];
 
       setUploadingCover(true);
-      const mimeType = asset.mimeType ?? "image/jpeg";
-      const ext = mimeType.includes("png") ? "png" : mimeType.includes("webp") ? "webp" : "jpg";
+      const rawMime = (asset.mimeType ?? "image/jpeg").toLowerCase();
+      const mimeType =
+        rawMime === "image/png" || rawMime === "image/webp" ? rawMime : "image/jpeg";
+      const ext = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
       const filename = asset.fileName ?? `poster.${ext}`;
 
-      const uploaded = await mobileApi.uploadCover({
-        uri: asset.uri,
-        name: filename,
-        type: mimeType,
-      });
+      const uploaded = asset.base64
+        ? await mobileApi.uploadCover({
+            base64: asset.base64,
+            name: filename,
+            type: mimeType,
+          })
+        : await mobileApi.uploadCover({
+            uri: asset.uri,
+            name: filename,
+            type: mimeType,
+          });
       setCoverUrl(uploaded.url);
     } catch (err) {
       Alert.alert(
@@ -137,7 +146,7 @@ export default function CreateEventScreen() {
     <SafeAreaView style={styles.screen} edges={["top"]}>
       <View style={styles.stageHeader}>
         <Text style={styles.stageTitle}>Create event</Text>
-        <Text style={styles.stageSub}>One clean page, one live pin, one link to share.</Text>
+        <Text style={styles.stageSub}>Add a poster, pick a date, and publish your invite.</Text>
       </View>
 
       <View style={styles.body}>
@@ -331,8 +340,7 @@ const styles = StyleSheet.create({
   body: {
     flex: 1,
     backgroundColor: C.canvas,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderRadius: 26,
     overflow: "hidden",
   },
   authGate: { flex: 1, justifyContent: "center", padding: 20 },

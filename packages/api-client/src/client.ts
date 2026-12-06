@@ -396,9 +396,23 @@ export class FestitaClient {
 
   // --- Media Uploads ---
   async uploadCover(
-    file: File | Blob | { uri: string; name: string; type: string },
+    file:
+      | File
+      | Blob
+      | { uri: string; name: string; type: string }
+      | { base64: string; name?: string; type?: string },
     filename = "cover.jpg",
   ): Promise<{ url: string }> {
+    if (typeof file === "object" && file !== null && "base64" in file) {
+      return this.request<{ url: string }>("/api/v1/uploads/cover", {
+        method: "POST",
+        body: JSON.stringify({
+          base64: file.base64,
+          mimeType: file.type ?? "image/jpeg",
+          filename: file.name ?? filename,
+        }),
+      });
+    }
     const form = new FormData();
     if (typeof file === "object" && file !== null && "uri" in file) {
       form.append("file", file as unknown as Blob);
@@ -412,9 +426,23 @@ export class FestitaClient {
   }
 
   async uploadAvatar(
-    file: File | Blob | { uri: string; name: string; type: string },
+    file:
+      | File
+      | Blob
+      | { uri: string; name: string; type: string }
+      | { base64: string; name?: string; type?: string },
     filename = "avatar.jpg",
   ): Promise<{ url: string; user: AuthUser }> {
+    if (typeof file === "object" && file !== null && "base64" in file) {
+      return this.request<{ url: string; user: AuthUser }>("/api/v1/uploads/avatar", {
+        method: "POST",
+        body: JSON.stringify({
+          base64: file.base64,
+          mimeType: file.type ?? "image/jpeg",
+          filename: file.name ?? filename,
+        }),
+      });
+    }
     const form = new FormData();
     if (typeof file === "object" && file !== null && "uri" in file) {
       form.append("file", file as unknown as Blob);

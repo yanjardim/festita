@@ -1291,23 +1291,36 @@ export function createApp(config: AppConfig) {
   });
 
   // --- Media Uploads & Avatars ---
+  async function extractUploadedImage(c: Context): Promise<{ buffer: Buffer; mimeType?: string } | null> {
+    const contentType = c.req.header("content-type") ?? "";
+    if (contentType.includes("application/json")) {
+      const json = (await c.req.json().catch(() => null)) as {
+        base64?: string;
+        mimeType?: string;
+      } | null;
+      if (!json?.base64 || typeof json.base64 !== "string") return null;
+      const cleaned = json.base64.includes(",") ? json.base64.slice(json.base64.indexOf(",") + 1) : json.base64;
+      const buffer = Buffer.from(cleaned, "base64");
+      return { buffer, mimeType: json.mimeType };
+    }
+    const body = await c.req.parseBody();
+    const file = body.file;
+    if (!(file instanceof File)) return null;
+    const buffer = Buffer.from(await file.arrayBuffer());
+    return { buffer, mimeType: file.type };
+  }
+
   app.post("/api/v1/uploads/cover", async (c) => {
     const session = await requireSession(c);
     if (!session) return c.json({ error: "Sign in to upload cover art." }, 401);
 
-    const body = await c.req.parseBody();
-    const file = body.file;
-    if (!(file instanceof File)) {
+    const payload = await extractUploadedImage(c);
+    if (!payload) {
       return c.json({ error: "Select a JPEG, PNG, or WebP image file." }, 400);
     }
     try {
-      const { filename } = await storage.saveCover(file);
-      const reqOrigin = new URL(c.req.url).origin;
-      const baseOrigin =
-        publicApiUrl.includes("localhost") || publicApiUrl.includes("127.0.0.1")
-          ? reqOrigin
-          : publicApiUrl.replace(/\/+$/, "");
-      return c.json({ url: `${baseOrigin}/uploads/${filename}` }, 201);
+      const { filename } = await storage.saveBuffer(payload.buffer, payload.mimeType);
+      return c.json({ url: `/uploads/${filename}` }, 201);
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : "Upload failed." }, 400);
     }
@@ -1317,13 +1330,12 @@ export function createApp(config: AppConfig) {
     const session = await requireSession(c);
     if (!session) return c.json({ error: "Sign in to update your photo." }, 401);
 
-    const body = await c.req.parseBody();
-    const file = body.file;
-    if (!(file instanceof File)) {
+    const payload = await extractUploadedImage(c);
+    if (!payload) {
       return c.json({ error: "Select a JPEG, PNG, or WebP photo." }, 400);
     }
     try {
-      const { filename } = await storage.saveCover(file);
+      const { filename } = await storage.saveBuffer(payload.buffer, payload.mimeType);
       const avatarPath = `/uploads/${filename}`;
       const [updated] = await db
         .update(users)

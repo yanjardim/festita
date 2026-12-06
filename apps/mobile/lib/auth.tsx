@@ -1,7 +1,7 @@
 import * as React from "react";
 import * as SecureStore from "expo-secure-store";
 import { FestitaClient, type TokenStore } from "@festita/api-client";
-import type { AuthUser, LoginInput, RegisterInput } from "@festita/shared";
+import type { AuthUser, LoginInput, RegisterInput, UpdateProfileInput } from "@festita/shared";
 import { resolveMobileApiUrl } from "./config";
 import { mobileAuthClient, MOBILE_SESSION_TOKEN_KEY } from "./auth-client";
 
@@ -38,13 +38,18 @@ export const mobileApi = new FestitaClient({
   tokenStore: mobileTokenStore,
 });
 
+type MobileUploadPayload =
+  | { uri: string; name: string; type: string }
+  | { base64: string; name?: string; type?: string };
+
 interface MobileAuthContextValue {
   user: AuthUser | null;
   loading: boolean;
   login: (input: LoginInput) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
   logout: () => Promise<void>;
-  uploadAvatar: (file: { uri: string; name: string; type: string }) => Promise<void>;
+  updateProfile: (input: UpdateProfileInput) => Promise<void>;
+  uploadAvatar: (file: MobileUploadPayload) => Promise<void>;
   refreshUser: () => Promise<void>;
 }
 
@@ -122,17 +127,19 @@ export function MobileAuthProvider({ children }: { children: React.ReactNode }) 
     }
   }, []);
 
-  const uploadAvatar = React.useCallback(
-    async (file: { uri: string; name: string; type: string }) => {
-      const res = await mobileApi.uploadAvatar(file, file.name);
-      setUser(res.user);
-    },
-    [],
-  );
+  const updateProfile = React.useCallback(async (input: UpdateProfileInput) => {
+    const res = await mobileApi.updateProfile(input);
+    setUser(res.user);
+  }, []);
+
+  const uploadAvatar = React.useCallback(async (file: MobileUploadPayload) => {
+    const res = await mobileApi.uploadAvatar(file, file.name ?? "avatar.jpg");
+    setUser(res.user);
+  }, []);
 
   return (
     <MobileAuthContext.Provider
-      value={{ user, loading, login, register, logout, uploadAvatar, refreshUser }}
+      value={{ user, loading, login, register, logout, updateProfile, uploadAvatar, refreshUser }}
     >
       {children}
     </MobileAuthContext.Provider>

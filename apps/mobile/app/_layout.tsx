@@ -27,7 +27,13 @@ export default function RootLayout() {
             }}
           >
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen name="event/[slug]" options={{ title: "Event details" }} />
+            <Stack.Screen
+              name="event/[slug]"
+              options={{
+                headerShown: false,
+                contentStyle: { backgroundColor: festitaColors.light.canvas },
+              }}
+            />
           </Stack>
         </MobileAuthProvider>
       </QueryClientProvider>

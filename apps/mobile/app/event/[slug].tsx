@@ -1,6 +1,7 @@
 import * as React from "react";
 import {
   Alert,
+  Animated,
   Pressable,
   ScrollView,
   Share,
@@ -8,10 +9,19 @@ import {
   Text,
   View,
 } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarPlus, Lock, MapPin, Megaphone, Share2, Users } from "lucide-react-native";
+import {
+  CalendarPlus,
+  Check,
+  ChevronLeft,
+  Lock,
+  MapPin,
+  Megaphone,
+  Share2,
+  Users,
+} from "lucide-react-native";
 import { EVENT_CATEGORY_LABELS } from "@festita/shared";
 import { festitaColors, festitaRadii } from "@festita/design-tokens";
 import { mobileApi, useMobileAuth } from "@/lib/auth";
@@ -23,11 +33,15 @@ import { EventPosterArt } from "@/components/ui/FestitaMark";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 
 const C = festitaColors.light;
+const HERO_HEIGHT = 286;
 
 export default function MobileEventDetailScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
+  const router = useRouter();
   const { user } = useMobileAuth();
   const insets = useSafeAreaInsets();
+
+  const scrollY = React.useRef(new Animated.Value(0)).current;
 
   const [guestName, setGuestName] = React.useState("");
   const [guestEmail, setGuestEmail] = React.useState("");
@@ -42,11 +56,48 @@ export default function MobileEventDetailScreen() {
   });
 
   const event = data?.event;
+  const topBarHeight = insets.top + 56;
+
+  // Smooth scroll-driven poster-to-topbar interpolations (all native-driver compatible!)
+  const collapsedBarOpacity = scrollY.interpolate({
+    inputRange: [130, 215],
+    outputRange: [0, 1],
+    extrapolate: "clamp",
+  });
+
+  const collapsedTitleTranslateY = scrollY.interpolate({
+    inputRange: [145, 220],
+    outputRange: [10, 0],
+    extrapolate: "clamp",
+  });
+
+  const heroTranslateY = scrollY.interpolate({
+    inputRange: [-120, 0, HERO_HEIGHT],
+    outputRange: [-60, 0, HERO_HEIGHT * 0.42],
+    extrapolate: "clamp",
+  });
+
+  const heroScale = scrollY.interpolate({
+    inputRange: [-140, 0],
+    outputRange: [1.22, 1],
+    extrapolate: "clamp",
+  });
+
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/");
+    }
+  };
 
   const handleRsvp = async (status: "going" | "maybe" | "cant_go") => {
     if (!event) return;
     if (!user && (!guestName.trim() || !guestEmail.trim())) {
-      Alert.alert("Join as a guest", "Enter your name and email below to respond without an account.");
+      Alert.alert(
+        "Join as a guest",
+        "Enter your name and email below to respond without an account.",
+      );
       return;
     }
     setBusy(true);
@@ -59,7 +110,10 @@ export default function MobileEventDetailScreen() {
       });
       await refetch();
       if (res.rsvp.status === "waitlisted") {
-        Alert.alert("Added to waitlist", `You're #${res.rsvp.waitlistPosition ?? 1} on the waitlist.`);
+        Alert.alert(
+          "Added to waitlist",
+          `You're #${res.rsvp.waitlistPosition ?? 1} on the waitlist.`,
+        );
       }
     } catch (err) {
       Alert.alert("Could not save response", err instanceof Error ? err.message : "Try again.");
@@ -101,380 +155,550 @@ export default function MobileEventDetailScreen() {
   if (isLoading || !event) {
     return (
       <View style={styles.loading}>
+        <Pressable
+          onPress={handleBack}
+          style={[styles.backCircle, { position: "absolute", top: insets.top + 8, left: 16 }]}
+          accessibilityLabel="Go back"
+        >
+          <ChevronLeft size={22} color="#FFFFFF" />
+        </Pressable>
         <Text style={styles.sub}>Loading event...</Text>
       </View>
     );
   }
 
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 20) + 32 }]}
-    >
-      <View style={styles.posterCard}>
-        <EventPosterArt coverUrl={event.coverUrl} coverPreset={event.coverPreset} height={212} />
-        <View style={styles.posterBadge}>
-          <Badge label={EVENT_CATEGORY_LABELS[event.category]} tone="marigold" />
-        </View>
-      </View>
+    <View style={styles.root}>
+      <Animated.ScrollView
+        style={styles.screen}
+        scrollEventThrottle={16}
+        onScroll={Animated.event(
+          [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+          { useNativeDriver: true },
+        )}
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) + 32 }}
+      >
+        {/* Full-bleed Parallax Hero Poster */}
+        <View style={styles.heroContainer}>
+          <Animated.View
+            style={[
+              styles.heroArtWrap,
+              {
+                transform: [{ translateY: heroTranslateY }, { scale: heroScale }],
+              },
+            ]}
+          >
+            <EventPosterArt
+              coverUrl={event.coverUrl}
+              coverPreset={event.coverPreset}
+              height={HERO_HEIGHT}
+            />
+            <View style={styles.heroScrim} />
+          </Animated.View>
 
-      <Text style={styles.title}>{event.title}</Text>
-      <View style={styles.hostRow}>
-        <UserAvatar
-          name={event.host.displayName}
-          avatarUrl={event.host.avatarUrl}
-          size={28}
-        />
-        <Text style={styles.hostText}>Hosted by {event.host.displayName}</Text>
-      </View>
-
-      <View style={styles.infoBox}>
-        <Text style={styles.dateText}>
-          {formatShortDate(event.startsAt)} at {formatTime24(event.startsAt)}
-        </Text>
-        <View style={styles.row}>
-          <MapPin size={15} color={C.fiesta} />
-          <Text style={styles.venueText}>
-            {event.venueName}, {event.neighborhood}
-          </Text>
-        </View>
-        {event.addressHidden ? (
-          <View style={styles.row}>
-            <Lock size={14} color={C.fiestaDeep} />
-            <Text style={styles.lockedText}>Confirm you're going to unlock the exact address</Text>
+          <View style={styles.heroBadgeRow}>
+            <Badge label={EVENT_CATEGORY_LABELS[event.category]} tone="marigold" />
           </View>
-        ) : (
-          <>
-            {event.address ? <Text style={styles.sub}>{event.address}</Text> : null}
-            {event.accessInstructions ? (
-              <Text style={styles.accessNote}>{event.accessInstructions}</Text>
+        </View>
+
+        {/* Layered Porcelain Linen Sheet curving up over the poster */}
+        <View style={styles.sheet}>
+          {/* Title, Host & Event Description immediately below poster */}
+          <View style={styles.leadBlock}>
+            <Text style={styles.title}>{event.title}</Text>
+
+            <View style={styles.hostRow}>
+              <UserAvatar
+                name={event.host.displayName}
+                avatarUrl={event.host.avatarUrl}
+                size={28}
+              />
+              <Text style={styles.hostText}>Hosted by {event.host.displayName}</Text>
+            </View>
+
+            {event.description ? (
+              <Text style={styles.leadDescription}>{event.description}</Text>
             ) : null}
-          </>
-        )}
-      </View>
-
-      {/* Ticket RSVP Dock */}
-      <TicketCard style={{ gap: 10 }}>
-        <View style={styles.between}>
-          <Text style={styles.sectionTitle}>Are you coming?</Text>
-          <View style={styles.row}>
-            <Users size={14} color={C.verdigris} />
-            <Text style={styles.goingCount}>{event.goingCount} going</Text>
           </View>
-        </View>
 
-        {!user && (
-          <View style={{ gap: 8 }}>
-            <Input placeholder="Your name (join as guest)" value={guestName} onChangeText={setGuestName} />
-            <Input
-              autoCapitalize="none"
-              keyboardType="email-address"
-              placeholder="Your email"
-              value={guestEmail}
-              onChangeText={setGuestEmail}
-            />
-          </View>
-        )}
-
-        <View style={styles.rsvpRow}>
-          <View style={{ flex: 1 }}>
-            <Button
-              label="I'm going"
-              variant={event.myRsvpStatus === "going" ? "going" : "primary"}
-              compact
-              disabled={busy}
-              onPress={() => void handleRsvp("going")}
-            />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Button
-              label="Maybe"
-              variant={event.myRsvpStatus === "maybe" ? "ink" : "outline"}
-              compact
-              disabled={busy}
-              onPress={() => void handleRsvp("maybe")}
-            />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Button
-              label="Can't make it"
-              variant={event.myRsvpStatus === "cant_go" ? "destructive" : "secondary"}
-              compact
-              disabled={busy}
-              onPress={() => void handleRsvp("cant_go")}
-            />
-          </View>
-        </View>
-
-        <TicketDivider />
-
-        <View style={styles.rsvpRow}>
-          <View style={{ flex: 1 }}>
-            <Button
-              label="Save to calendar"
-              variant="outline"
-              compact
-              icon={<CalendarPlus size={14} color={C.ink} />}
-              onPress={() => void handleSaveCalendar()}
-            />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Button
-              label="Share invite"
-              variant="secondary"
-              compact
-              icon={<Share2 size={14} color={C.ink} />}
-              onPress={() => void handleShare()}
-            />
-          </View>
-        </View>
-      </TicketCard>
-
-      {event.description ? <Text style={styles.desc}>{event.description}</Text> : null}
-
-      {/* Who's going attendee facepile */}
-      {event.attendees.filter((a) => a.status === "going" || a.status === "maybe").length > 0 && (
-        <View style={styles.infoBox}>
-          <View style={styles.between}>
-            <Text style={styles.sectionTitle}>Who's going</Text>
-            <Text style={styles.sub}>
-              {event.goingCount} going, {event.maybeCount} maybe
+          {/* Date & Venue Card */}
+          <View style={styles.infoBox}>
+            <Text style={styles.dateText}>
+              {formatShortDate(event.startsAt)} at {formatTime24(event.startsAt)}
             </Text>
-          </View>
-          <View style={styles.attendeeWrap}>
-            {event.attendees
-              .filter((a) => a.status === "going" || a.status === "maybe")
-              .slice(0, 12)
-              .map((attendee) => (
-                <View key={attendee.id} style={styles.attendeeChip}>
-                  <UserAvatar
-                    name={attendee.displayName}
-                    avatarUrl={attendee.avatarUrl}
-                    size={22}
-                    tone={attendee.status === "going" ? "going" : "marigold"}
-                  />
-                  <Text style={styles.attendeeName}>{attendee.displayName}</Text>
-                  {attendee.plusOnes > 0 && (
-                    <Text style={styles.sub}>+{attendee.plusOnes}</Text>
-                  )}
-                </View>
-              ))}
-          </View>
-        </View>
-      )}
-
-      {/* Pinned Broadcasts */}
-      {event.broadcasts.length > 0 && (
-        <View style={styles.broadcastCard}>
-          <View style={styles.row}>
-            <Megaphone size={15} color={C.fiesta} />
-            <Text style={styles.sectionTitle}>Host updates</Text>
-          </View>
-          {event.broadcasts.map((b) => (
-            <View key={b.id} style={{ gap: 4 }}>
-              <Text style={styles.desc}>{b.message}</Text>
+            <View style={styles.row}>
+              <MapPin size={15} color={C.fiesta} />
+              <Text style={styles.venueText}>
+                {event.venueName}, {event.neighborhood}
+              </Text>
+            </View>
+            {event.addressHidden ? (
               <View style={styles.row}>
-                <UserAvatar
-                  name={b.author.displayName}
-                  avatarUrl={b.author.avatarUrl}
-                  size={18}
-                />
-                <Text style={styles.sub}>{b.author.displayName}</Text>
+                <Lock size={14} color={C.fiestaDeep} />
+                <Text style={styles.lockedText}>
+                  Confirm you're going to unlock the exact address
+                </Text>
+              </View>
+            ) : (
+              <>
+                {event.address ? <Text style={styles.sub}>{event.address}</Text> : null}
+                {event.accessInstructions ? (
+                  <Text style={styles.accessNote}>{event.accessInstructions}</Text>
+                ) : null}
+              </>
+            )}
+          </View>
+
+          {/* Ticket Response Dock — crisp single-line pills (zero awkward wrapping) */}
+          <TicketCard style={{ gap: 10 }}>
+            <View style={styles.between}>
+              <Text style={styles.sectionTitle}>Are you coming?</Text>
+              <View style={styles.row}>
+                <Users size={14} color={C.verdigris} />
+                <Text style={styles.goingCount}>{event.goingCount} going</Text>
               </View>
             </View>
-          ))}
-        </View>
-      )}
 
-      {/* Event Hub Tabs */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabRow}>
-        {(
-          [
-            { k: "bring", label: `Bring list (${event.bringItems.length})` },
-            { k: "polls", label: `Polls (${event.polls.length})` },
-            { k: "chat", label: `Discussion (${event.comments.length})` },
-          ] as const
-        ).map((t) => (
-          <Pressable
-            key={t.k}
-            onPress={() => setHubTab(t.k)}
-            style={[styles.tabPill, hubTab === t.k && styles.tabPillActive]}
+            {!user && (
+              <View style={{ gap: 8 }}>
+                <Input
+                  placeholder="Your name (join as guest)"
+                  value={guestName}
+                  onChangeText={setGuestName}
+                />
+                <Input
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                  placeholder="Your email"
+                  value={guestEmail}
+                  onChangeText={setGuestEmail}
+                />
+              </View>
+            )}
+
+            <View style={styles.responseRow}>
+              <Pressable
+                disabled={busy}
+                onPress={() => void handleRsvp("going")}
+                style={[
+                  styles.responseBtn,
+                  { flex: 1.05 },
+                  event.myRsvpStatus === "going"
+                    ? styles.responseGoing
+                    : styles.responsePrimary,
+                  busy && { opacity: 0.55 },
+                ]}
+              >
+                {event.myRsvpStatus === "going" && <Check size={13} color="#FFFFFF" />}
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.85}
+                  style={styles.responseTextLight}
+                >
+                  I'm going
+                </Text>
+              </Pressable>
+
+              <Pressable
+                disabled={busy}
+                onPress={() => void handleRsvp("maybe")}
+                style={[
+                  styles.responseBtn,
+                  { flex: 0.85 },
+                  event.myRsvpStatus === "maybe"
+                    ? styles.responseInk
+                    : styles.responseOutline,
+                  busy && { opacity: 0.55 },
+                ]}
+              >
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.85}
+                  style={
+                    event.myRsvpStatus === "maybe"
+                      ? styles.responseTextLight
+                      : styles.responseTextDark
+                  }
+                >
+                  Maybe
+                </Text>
+              </Pressable>
+
+              <Pressable
+                disabled={busy}
+                onPress={() => void handleRsvp("cant_go")}
+                style={[
+                  styles.responseBtn,
+                  { flex: 1.2 },
+                  event.myRsvpStatus === "cant_go"
+                    ? styles.responseDanger
+                    : styles.responseMuted,
+                  busy && { opacity: 0.55 },
+                ]}
+              >
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.82}
+                  style={
+                    event.myRsvpStatus === "cant_go"
+                      ? styles.responseTextLight
+                      : styles.responseTextDark
+                  }
+                >
+                  Can't make it
+                </Text>
+              </Pressable>
+            </View>
+
+            <TicketDivider />
+
+            <View style={styles.rsvpRow}>
+              <View style={{ flex: 1 }}>
+                <Button
+                  label="Save to calendar"
+                  variant="outline"
+                  compact
+                  icon={<CalendarPlus size={14} color={C.ink} />}
+                  onPress={() => void handleSaveCalendar()}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button
+                  label="Share invite"
+                  variant="secondary"
+                  compact
+                  icon={<Share2 size={14} color={C.ink} />}
+                  onPress={() => void handleShare()}
+                />
+              </View>
+            </View>
+          </TicketCard>
+
+          {/* Who's going attendee facepile */}
+          {event.attendees.filter((a) => a.status === "going" || a.status === "maybe").length >
+            0 && (
+            <View style={styles.infoBox}>
+              <View style={styles.between}>
+                <Text style={styles.sectionTitle}>Who's going</Text>
+                <Text style={styles.sub}>
+                  {event.goingCount} going, {event.maybeCount} maybe
+                </Text>
+              </View>
+              <View style={styles.attendeeWrap}>
+                {event.attendees
+                  .filter((a) => a.status === "going" || a.status === "maybe")
+                  .slice(0, 12)
+                  .map((attendee) => (
+                    <View key={attendee.id} style={styles.attendeeChip}>
+                      <UserAvatar
+                        name={attendee.displayName}
+                        avatarUrl={attendee.avatarUrl}
+                        size={22}
+                        tone={attendee.status === "going" ? "going" : "marigold"}
+                      />
+                      <Text style={styles.attendeeName}>{attendee.displayName}</Text>
+                      {attendee.plusOnes > 0 && (
+                        <Text style={styles.sub}>+{attendee.plusOnes}</Text>
+                      )}
+                    </View>
+                  ))}
+              </View>
+            </View>
+          )}
+
+          {/* Pinned Broadcasts */}
+          {event.broadcasts.length > 0 && (
+            <View style={styles.broadcastCard}>
+              <View style={styles.row}>
+                <Megaphone size={15} color={C.fiesta} />
+                <Text style={styles.sectionTitle}>Host updates</Text>
+              </View>
+              {event.broadcasts.map((b) => (
+                <View key={b.id} style={{ gap: 4 }}>
+                  <Text style={styles.desc}>{b.message}</Text>
+                  <View style={styles.row}>
+                    <UserAvatar
+                      name={b.author.displayName}
+                      avatarUrl={b.author.avatarUrl}
+                      size={18}
+                    />
+                    <Text style={styles.sub}>{b.author.displayName}</Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {/* Event Hub Tabs */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.tabRow}
           >
-            <Text style={[styles.tabText, hubTab === t.k && styles.tabTextActive]}>{t.label}</Text>
-          </Pressable>
-        ))}
-      </ScrollView>
+            {(
+              [
+                { k: "bring", label: `Bring list (${event.bringItems.length})` },
+                { k: "polls", label: `Polls (${event.polls.length})` },
+                { k: "chat", label: `Discussion (${event.comments.length})` },
+              ] as const
+            ).map((t) => (
+              <Pressable
+                key={t.k}
+                onPress={() => setHubTab(t.k)}
+                style={[styles.tabPill, hubTab === t.k && styles.tabPillActive]}
+              >
+                <Text style={[styles.tabText, hubTab === t.k && styles.tabTextActive]}>
+                  {t.label}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
 
-      {hubTab === "bring" && (
-        <View style={styles.hubSection}>
-          {event.bringItems.map((item) => {
-            const isMine =
-              (user && item.claimedByUserId === user.id) ||
-              (!user && guestName.trim() && item.claimedByName === guestName.trim());
-            const claimed = Boolean(item.claimedByName);
-            return (
-              <View key={item.id} style={styles.hubItem}>
+          {hubTab === "bring" && (
+            <View style={styles.hubSection}>
+              {event.bringItems.map((item) => {
+                const isMine =
+                  (user && item.claimedByUserId === user.id) ||
+                  (!user && guestName.trim() && item.claimedByName === guestName.trim());
+                const claimed = Boolean(item.claimedByName);
+                return (
+                  <View key={item.id} style={styles.hubItem}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.itemTitle}>
+                        {item.label} ({item.quantity})
+                      </Text>
+                      {claimed && (
+                        <Text style={styles.claimedText}>Claimed by {item.claimedByName}</Text>
+                      )}
+                    </View>
+                    <Button
+                      label={isMine ? "Unclaim" : claimed ? "Claimed" : "Claim"}
+                      variant={isMine ? "outline" : claimed ? "secondary" : "going"}
+                      disabled={claimed && !isMine}
+                      compact
+                      onPress={async () => {
+                        try {
+                          await mobileApi.toggleClaimBringItem(
+                            event.slug,
+                            item.id,
+                            user ? undefined : guestName.trim() || "Guest",
+                          );
+                          await refetch();
+                        } catch (err) {
+                          Alert.alert(
+                            "Could not update item",
+                            err instanceof Error ? err.message : "Try again.",
+                          );
+                        }
+                      }}
+                    />
+                  </View>
+                );
+              })}
+              {event.bringItems.length === 0 && (
+                <Text style={styles.sub}>Nothing on the bring list yet.</Text>
+              )}
+            </View>
+          )}
+
+          {hubTab === "polls" && (
+            <View style={styles.hubSection}>
+              {event.polls.map((poll) => (
+                <View key={poll.id} style={styles.infoBox}>
+                  <Text style={styles.itemTitle}>{poll.question}</Text>
+                  {poll.options.map((opt) => {
+                    const pct =
+                      poll.totalVotes > 0 ? Math.round((opt.voteCount / poll.totalVotes) * 100) : 0;
+                    return (
+                      <Pressable
+                        key={opt.id}
+                        onPress={async () => {
+                          if (!user) {
+                            Alert.alert("Sign in", "Sign in on the Profile tab to vote in polls.");
+                            return;
+                          }
+                          await mobileApi.votePoll(event.slug, poll.id, opt.id);
+                          await refetch();
+                        }}
+                        style={[styles.pollOpt, opt.votedByMe && styles.pollOptActive]}
+                      >
+                        <View style={[styles.pollFill, { width: `${pct}%` }]} />
+                        <Text style={styles.itemTitle}>{opt.label}</Text>
+                        <Text style={styles.sub}>
+                          {pct}% ({opt.voteCount})
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ))}
+              {event.polls.length === 0 && <Text style={styles.sub}>No polls yet.</Text>}
+            </View>
+          )}
+
+          {hubTab === "chat" && (
+            <View style={styles.hubSection}>
+              <View style={styles.rsvpRow}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.itemTitle}>
-                    {item.label} ({item.quantity})
-                  </Text>
-                  {claimed && (
-                    <Text style={styles.claimedText}>Claimed by {item.claimedByName}</Text>
-                  )}
+                  <Input
+                    placeholder="Write a message..."
+                    value={commentText}
+                    onChangeText={setCommentText}
+                  />
                 </View>
                 <Button
-                  label={isMine ? "Unclaim" : claimed ? "Claimed" : "Claim"}
-                  variant={isMine ? "outline" : claimed ? "secondary" : "going"}
-                  disabled={claimed && !isMine}
+                  label="Post"
                   compact
                   onPress={async () => {
-                    try {
-                      await mobileApi.toggleClaimBringItem(
-                        event.slug,
-                        item.id,
-                        user ? undefined : guestName.trim() || "Guest",
-                      );
-                      await refetch();
-                    } catch (err) {
-                      Alert.alert("Could not update item", err instanceof Error ? err.message : "Try again.");
-                    }
+                    if (!commentText.trim()) return;
+                    await mobileApi.addComment(
+                      event.slug,
+                      commentText.trim(),
+                      user ? undefined : guestName.trim() || "Guest",
+                    );
+                    setCommentText("");
+                    await refetch();
                   }}
                 />
               </View>
-            );
-          })}
-          {event.bringItems.length === 0 && (
-            <Text style={styles.sub}>Nothing on the bring list yet.</Text>
-          )}
-        </View>
-      )}
-
-      {hubTab === "polls" && (
-        <View style={styles.hubSection}>
-          {event.polls.map((poll) => (
-            <View key={poll.id} style={styles.infoBox}>
-              <Text style={styles.itemTitle}>{poll.question}</Text>
-              {poll.options.map((opt) => {
-                const pct =
-                  poll.totalVotes > 0 ? Math.round((opt.voteCount / poll.totalVotes) * 100) : 0;
+              {event.comments.map((cm) => {
+                const name = cm.author?.displayName ?? cm.guestName ?? "Guest";
                 return (
-                  <Pressable
-                    key={opt.id}
-                    onPress={async () => {
-                      if (!user) {
-                        Alert.alert("Sign in", "Sign in on the Profile tab to vote in polls.");
-                        return;
-                      }
-                      await mobileApi.votePoll(event.slug, poll.id, opt.id);
-                      await refetch();
-                    }}
-                    style={[styles.pollOpt, opt.votedByMe && styles.pollOptActive]}
-                  >
-                    <View style={[styles.pollFill, { width: `${pct}%` }]} />
-                    <Text style={styles.itemTitle}>{opt.label}</Text>
-                    <Text style={styles.sub}>{pct}% ({opt.voteCount})</Text>
-                  </Pressable>
+                  <View key={cm.id} style={styles.commentRow}>
+                    <UserAvatar
+                      name={name}
+                      avatarUrl={cm.author?.avatarUrl}
+                      size={32}
+                      tone="neutral"
+                    />
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text style={styles.itemTitle}>{name}</Text>
+                      <Text style={styles.desc}>{cm.body}</Text>
+                    </View>
+                  </View>
                 );
               })}
             </View>
-          ))}
-          {event.polls.length === 0 && <Text style={styles.sub}>No polls yet.</Text>}
+          )}
         </View>
-      )}
+      </Animated.ScrollView>
 
-      {hubTab === "chat" && (
-        <View style={styles.hubSection}>
-          <View style={styles.rsvpRow}>
-            <View style={{ flex: 1 }}>
-              <Input
-                placeholder="Write a message..."
-                value={commentText}
-                onChangeText={setCommentText}
-              />
-            </View>
-            <Button
-              label="Post"
-              compact
-              onPress={async () => {
-                if (!commentText.trim()) return;
-                await mobileApi.addComment(
-                  event.slug,
-                  commentText.trim(),
-                  user ? undefined : guestName.trim() || "Guest",
-                );
-                setCommentText("");
-                await refetch();
-              }}
-            />
-          </View>
-          {event.comments.map((cm) => {
-            const name = cm.author?.displayName ?? cm.guestName ?? "Guest";
-            return (
-              <View key={cm.id} style={styles.commentRow}>
-                <UserAvatar
-                  name={name}
-                  avatarUrl={cm.author?.avatarUrl}
-                  size={32}
-                  tone="neutral"
-                />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={styles.itemTitle}>{name}</Text>
-                  <Text style={styles.desc}>{cm.body}</Text>
-                </View>
-              </View>
-            );
-          })}
+      {/* Scroll-Triggered Collapsed Poster Top Bar (morphs poster + title into the header) */}
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.collapsedTopBar,
+          { height: topBarHeight, opacity: collapsedBarOpacity },
+        ]}
+      >
+        <View style={StyleSheet.absoluteFill}>
+          <EventPosterArt
+            coverUrl={event.coverUrl}
+            coverPreset={event.coverPreset}
+            height={topBarHeight}
+          />
+          <View style={styles.collapsedTint} />
         </View>
-      )}
-    </ScrollView>
+
+        <Animated.View
+          style={[
+            styles.collapsedTitleWrap,
+            {
+              paddingTop: insets.top,
+              transform: [{ translateY: collapsedTitleTranslateY }],
+            },
+          ]}
+        >
+          <Text style={styles.collapsedTitle} numberOfLines={1}>
+            {event.title}
+          </Text>
+          <Text style={styles.collapsedMeta} numberOfLines={1}>
+            {formatShortDate(event.startsAt)} at {formatTime24(event.startsAt)}
+          </Text>
+        </Animated.View>
+      </Animated.View>
+
+      {/* Clean Floating Back Button Only (no "tabs" label) */}
+      <View
+        pointerEvents="box-none"
+        style={[styles.floatingBar, { top: insets.top + 8 }]}
+      >
+        <Pressable
+          onPress={handleBack}
+          style={styles.backCircle}
+          accessibilityLabel="Go back"
+        >
+          <ChevronLeft size={22} color="#FFFFFF" />
+        </Pressable>
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: C.canvas },
   screen: { flex: 1, backgroundColor: C.canvas },
-  content: { padding: 16, gap: 14, paddingBottom: 48 },
-  loading: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: C.canvas },
-  posterCard: {
-    borderRadius: festitaRadii.ticket,
-    borderWidth: 1,
-    borderColor: C.hairline,
-    overflow: "hidden",
-    position: "relative",
-    shadowColor: "#0B1F1E",
-    shadowOpacity: 0.1,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
+  loading: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: C.stage,
   },
-  posterBadge: { position: "absolute", top: 12, left: 12 },
-  title: { fontSize: 26, fontWeight: "800", color: C.ink, letterSpacing: -0.5 },
+  heroContainer: {
+    height: HERO_HEIGHT,
+    width: "100%",
+    overflow: "hidden",
+    backgroundColor: C.stage,
+    position: "relative",
+  },
+  heroArtWrap: {
+    width: "100%",
+    height: HERO_HEIGHT,
+  },
+  heroScrim: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: "rgba(11, 31, 30, 0.24)",
+  },
+  heroBadgeRow: {
+    position: "absolute",
+    bottom: 36,
+    left: 16,
+  },
+  sheet: {
+    marginTop: -24,
+    backgroundColor: C.canvas,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    paddingHorizontal: 16,
+    paddingTop: 20,
+    gap: 14,
+  },
+  leadBlock: {
+    gap: 8,
+  },
+  title: {
+    fontSize: 26,
+    fontWeight: "800",
+    color: C.ink,
+    letterSpacing: -0.6,
+    lineHeight: 31,
+  },
   hostRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   hostText: { fontSize: 13, fontWeight: "700", color: C.ink },
+  leadDescription: {
+    fontSize: 15,
+    lineHeight: 22,
+    color: C.ink,
+    marginTop: 2,
+  },
   sub: { fontSize: 13, color: C.graphite },
-  attendeeWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
-  attendeeChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingLeft: 4,
-    paddingRight: 10,
-    paddingVertical: 4,
-    borderRadius: festitaRadii.pill,
-    backgroundColor: C.canvas,
-    borderWidth: 1,
-    borderColor: C.hairline,
-  },
-  attendeeName: { fontSize: 12, fontWeight: "700", color: C.ink },
-  commentRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 10,
-    backgroundColor: C.surface,
-    borderRadius: festitaRadii.poster,
-    borderWidth: 1,
-    borderColor: C.hairline,
-    padding: 12,
-  },
   desc: { fontSize: 14, lineHeight: 21, color: C.ink },
   infoBox: {
     backgroundColor: C.surface,
@@ -500,7 +724,51 @@ const styles = StyleSheet.create({
   between: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   sectionTitle: { fontSize: 16, fontWeight: "800", color: C.ink },
   goingCount: { fontSize: 13, fontWeight: "700", color: C.ink },
+  responseRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+  },
+  responseBtn: {
+    height: 40,
+    borderRadius: festitaRadii.pill,
+    paddingHorizontal: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+  },
+  responsePrimary: { backgroundColor: C.fiesta },
+  responseGoing: { backgroundColor: C.verdigris },
+  responseInk: { backgroundColor: C.stage },
+  responseOutline: {
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.hairline,
+  },
+  responseMuted: {
+    backgroundColor: C.surfaceMuted,
+    borderWidth: 1,
+    borderColor: C.hairline,
+  },
+  responseDanger: { backgroundColor: C.crimson },
+  responseTextLight: { fontSize: 12, fontWeight: "700", color: "#FFFFFF" },
+  responseTextDark: { fontSize: 12, fontWeight: "700", color: C.ink },
   rsvpRow: { flexDirection: "row", gap: 8, alignItems: "center" },
+  attendeeWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
+  attendeeChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingLeft: 4,
+    paddingRight: 10,
+    paddingVertical: 4,
+    borderRadius: festitaRadii.pill,
+    backgroundColor: C.canvas,
+    borderWidth: 1,
+    borderColor: C.hairline,
+  },
+  attendeeName: { fontSize: 12, fontWeight: "700", color: C.ink },
   broadcastCard: {
     backgroundColor: C.marigoldTint,
     borderRadius: festitaRadii.poster,
@@ -552,5 +820,69 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     backgroundColor: "rgba(255, 184, 0, 0.24)",
+  },
+  commentRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    backgroundColor: C.surface,
+    borderRadius: festitaRadii.poster,
+    borderWidth: 1,
+    borderColor: C.hairline,
+    padding: 12,
+  },
+  collapsedTopBar: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    overflow: "hidden",
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(248, 246, 241, 0.14)",
+    justifyContent: "center",
+  },
+  collapsedTint: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: "rgba(11, 31, 30, 0.76)",
+  },
+  collapsedTitleWrap: {
+    flex: 1,
+    justifyContent: "center",
+    paddingLeft: 66,
+    paddingRight: 18,
+  },
+  collapsedTitle: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: "#FFFFFF",
+    letterSpacing: -0.3,
+  },
+  collapsedMeta: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: "rgba(248, 246, 241, 0.78)",
+    marginTop: 1,
+  },
+  floatingBar: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  backCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "rgba(11, 31, 30, 0.68)",
+    borderWidth: 1,
+    borderColor: "rgba(248, 246, 241, 0.22)",
+    alignItems: "center",
+    justifyContent: "center",
   },
 });

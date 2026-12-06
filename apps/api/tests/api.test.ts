@@ -426,6 +426,24 @@ describe("Festita API integration & security invariants", () => {
     expect(uploadBody.user.id).toBe(user.user.id);
     expect(uploadBody.user.avatarUrl).toBe(uploadBody.url);
 
+    // Upload a poster via mobile JSON base64 payload (handles iOS JPEG/HEIC seamlessly)
+    const jpgBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+    const coverRes = await req("/api/v1/uploads/cover", {
+      method: "POST",
+      token: bearerToken,
+      body: {
+        base64: jpgBytes.toString("base64"),
+        mimeType: "image/jpg",
+        filename: "poster.jpg",
+      },
+    });
+    expect(coverRes.status).toBe(201);
+    const coverBody = (await coverRes.json()) as { url: string };
+    expect(coverBody.url).toMatch(/^\/uploads\/.+\.jpg$/);
+    const fetchedCover = await app.request(coverBody.url);
+    expect(fetchedCover.status).toBe(200);
+    expect(fetchedCover.headers.get("content-type")).toBe("image/jpeg");
+
     // Sign out via Better Auth and confirm session is revoked
     const signOutRes = await req("/api/auth/sign-out", {
       method: "POST",

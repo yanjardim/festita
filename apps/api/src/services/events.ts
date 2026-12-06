@@ -209,6 +209,7 @@ export async function buildEventCards(
       id: evt.id,
       slug: evt.slug,
       title: evt.title,
+      description: evt.description,
       category: evt.category as EventCategory,
       coverUrl: evt.coverUrl,
       coverPreset: evt.coverPreset,

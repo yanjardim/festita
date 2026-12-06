@@ -12,6 +12,7 @@ import {
   festitaColors,
   getCoverPreset,
 } from "@festita/design-tokens";
+import { resolveMobileMediaUrl } from "@/lib/config";
 
 const C = festitaColors.light;
 
@@ -39,10 +40,11 @@ export function EventPosterArt({
   coverPreset?: string | null;
   height?: number;
 }) {
-  if (coverUrl) {
+  const resolvedCover = resolveMobileMediaUrl(coverUrl);
+  if (resolvedCover) {
     return (
       <Image
-        source={{ uri: coverUrl }}
+        source={{ uri: resolvedCover }}
         style={{ width: "100%", height, resizeMode: "cover" }}
       />
     );

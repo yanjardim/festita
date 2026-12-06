@@ -192,8 +192,7 @@ const styles = StyleSheet.create({
   body: {
     flex: 1,
     backgroundColor: C.canvas,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderRadius: 26,
     overflow: "hidden",
   },
   bottomSheet: {

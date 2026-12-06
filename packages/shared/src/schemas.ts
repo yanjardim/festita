@@ -266,6 +266,7 @@ export interface EventCardDto {
   id: string;
   slug: string;
   title: string;
+  description: string;
   category: EventCategory;
   coverUrl: string | null;
   coverPreset: string;

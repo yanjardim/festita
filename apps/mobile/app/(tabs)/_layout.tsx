@@ -14,15 +14,19 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: C.fiesta,
-        tabBarInactiveTintColor: C.graphite,
+        sceneStyle: {
+          backgroundColor: C.stage,
+        },
+        tabBarActiveTintColor: C.stageInk,
+        tabBarInactiveTintColor: C.stageMuted,
         tabBarStyle: {
-          backgroundColor: C.surface,
-          borderTopColor: C.hairline,
-          borderTopWidth: 1,
+          backgroundColor: C.stage,
+          borderTopWidth: 0,
+          elevation: 0,
+          shadowOpacity: 0,
           height: 58 + bottomInset,
           paddingBottom: bottomInset,
-          paddingTop: 8,
+          paddingTop: 10,
         },
         tabBarItemStyle: {
           paddingVertical: 2,
@@ -30,7 +34,7 @@ export default function TabsLayout() {
         tabBarLabelStyle: {
           fontSize: 11,
           fontWeight: "700",
-          marginTop: 2,
+          marginTop: 3,
         },
       }}
     >
@@ -38,35 +42,45 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: "Discover",
-          tabBarIcon: ({ color, size }) => <Compass size={size} color={color} />,
+          tabBarIcon: ({ color, size, focused }) => (
+            <Compass size={size} color={focused ? C.fiesta : color} />
+          ),
         }}
       />
       <Tabs.Screen
         name="map"
         options={{
           title: "Map",
-          tabBarIcon: ({ color, size }) => <MapPin size={size} color={color} />,
+          tabBarIcon: ({ color, size, focused }) => (
+            <MapPin size={size} color={focused ? C.fiesta : color} />
+          ),
         }}
       />
       <Tabs.Screen
         name="create"
         options={{
           title: "Create",
-          tabBarIcon: ({ color, size }) => <PlusCircle size={size} color={color} />,
+          tabBarIcon: ({ color, size, focused }) => (
+            <PlusCircle size={size} color={focused ? C.fiesta : color} />
+          ),
         }}
       />
       <Tabs.Screen
         name="my-events"
         options={{
           title: "Calendar",
-          tabBarIcon: ({ color, size }) => <CalendarDays size={size} color={color} />,
+          tabBarIcon: ({ color, size, focused }) => (
+            <CalendarDays size={size} color={focused ? C.fiesta : color} />
+          ),
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           title: "Profile",
-          tabBarIcon: ({ color, size }) => <User size={size} color={color} />,
+          tabBarIcon: ({ color, size, focused }) => (
+            <User size={size} color={focused ? C.fiesta : color} />
+          ),
         }}
       />
     </Tabs>

@@ -1,4 +1,5 @@
 import { getCoverPreset } from "@festita/design-tokens";
+import { resolveMediaUrl } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 export function EventPosterArt({
@@ -12,10 +13,11 @@ export function EventPosterArt({
   title: string;
   className?: string;
 }) {
-  if (coverUrl) {
+  const resolvedCover = resolveMediaUrl(coverUrl);
+  if (resolvedCover) {
     return (
       <img
-        src={coverUrl}
+        src={resolvedCover}
         alt={title}
         className={cn("h-full w-full object-cover", className)}
       />

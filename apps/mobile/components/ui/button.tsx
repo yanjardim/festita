@@ -62,7 +62,14 @@ export function Button({
       {...props}
     >
       {icon}
-      <Text style={[styles.label, compact && styles.labelCompact, { color: fg }]}>{label}</Text>
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.85}
+        style={[styles.label, compact && styles.labelCompact, { color: fg }]}
+      >
+        {label}
+      </Text>
     </Pressable>
   );
 }
