@@ -17,7 +17,7 @@ import { EventPosterArt } from "@/components/EventPosterArt";
 import { TicketRsvpDock } from "@/components/TicketRsvpDock";
 import { EventHub } from "@/components/EventHub";
 import { AvatarStack, UserAvatar } from "@/components/UserAvatar";
-import { Map, MapMarker } from "@/components/ui/map";
+import { Map, MapMarker, useMap } from "@/components/ui/map";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -54,6 +54,14 @@ export const Route = createFileRoute("/e/$slug")({
   },
   component: EventDetailPage,
 });
+
+function VenueMapCameraSync({ lat, lng, zoom }: { lat: number; lng: number; zoom: number }) {
+  const { map } = useMap();
+  React.useEffect(() => {
+    map?.easeTo({ center: [lng, lat], zoom, duration: 350 });
+  }, [map, lat, lng, zoom]);
+  return null;
+}
 
 function EventDetailPage() {
   const { t, i18n } = useTranslation();
@@ -357,6 +365,11 @@ function EventDetailPage() {
               <div className="overflow-hidden rounded-[var(--radius-poster)] border border-[var(--border)]">
                 <div className="h-52 w-full">
                   <Map center={[event.longitude, event.latitude]} zoom={event.addressHidden ? 13 : 15}>
+                    <VenueMapCameraSync
+                      lat={event.latitude}
+                      lng={event.longitude}
+                      zoom={event.addressHidden ? 13 : 15}
+                    />
                     <MapMarker longitude={event.longitude} latitude={event.latitude}>
                       <div className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-[var(--primary)] text-[var(--primary-foreground)] shadow-md">
                         <MapPin className="h-4 w-4" />

@@ -1,17 +1,18 @@
 import * as React from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ImagePlus, Lock, MapPin, Plus, Search, Trash2 } from "lucide-react";
+import { ImagePlus, Lock, Plus, Trash2 } from "lucide-react";
 import {
   EVENT_CATEGORIES,
   type EventCategory,
   type EventVisibility,
+  type GeoPlaceDto,
 } from "@festita/shared";
 import { festitaCoverPresets } from "@festita/design-tokens";
 import { useTranslation } from "@festita/i18n";
 import { getApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { EventPosterArt } from "@/components/EventPosterArt";
-import { Map, MapMarker, useMap } from "@/components/ui/map";
+import { LocationAddressPicker } from "@/components/LocationAddressPicker";
 import { Button } from "@/components/ui/button";
 import { Card, TicketCard } from "@/components/ui/card";
 import { Input, Textarea } from "@/components/ui/input";
@@ -21,14 +22,6 @@ import { DateCalendarPicker } from "@/components/ui/date-calendar-picker";
 export const Route = createFileRoute("/create")({
   component: CreateEventPage,
 });
-
-function PickerCameraSync({ lat, lng }: { lat: number; lng: number }) {
-  const { map } = useMap();
-  React.useEffect(() => {
-    map?.easeTo({ center: [lng, lat], zoom: 14, duration: 400 });
-  }, [map, lat, lng]);
-  return null;
-}
 
 function CreateEventPage() {
   const { t } = useTranslation();
@@ -59,8 +52,6 @@ function CreateEventPage() {
 
   const [latitude, setLatitude] = React.useState(-23.5665);
   const [longitude, setLongitude] = React.useState(-46.6918);
-  const [geoSearch, setGeoSearch] = React.useState("");
-  const [searchingGeo, setSearchingGeo] = React.useState(false);
 
   const [visibility, setVisibility] = React.useState<EventVisibility>("public");
   const [capacity, setCapacity] = React.useState("");
@@ -71,28 +62,15 @@ function CreateEventPage() {
   const [newBringQty, setNewBringQty] = React.useState("1");
   const [submitting, setSubmitting] = React.useState(false);
 
-  const handleGeocode = async () => {
-    if (!geoSearch.trim()) return;
-    setSearchingGeo(true);
-    try {
-      const resp = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(geoSearch.trim())}`,
-      );
-      const list = (await resp.json()) as { lat: string; lon: string; display_name: string }[];
-      const top = list[0];
-      if (!top) {
-        toast(t("create.spotNotFoundToast"), "error");
-        return;
-      }
-      setLatitude(Number(top.lat));
-      setLongitude(Number(top.lon));
-      if (!address) setAddress(top.display_name.split(",").slice(0, 2).join(","));
-      toast(t("create.pinUpdatedToast"), "success");
-    } catch {
-      toast(t("create.geoUnavailableToast"), "error");
-    } finally {
-      setSearchingGeo(false);
+  const handlePlaceResolved = (place: GeoPlaceDto, source: "search" | "map") => {
+    if (place.address) setAddress(place.address);
+    if (place.neighborhood) setNeighborhood(place.neighborhood);
+    if (source === "search" && (!venueName.trim() || place.venueName !== place.address)) {
+      setVenueName(place.venueName);
+    } else if (!venueName.trim() && place.venueName) {
+      setVenueName(place.venueName);
     }
+    toast(t("create.pinUpdatedToast"), "success");
   };
 
   const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -240,55 +218,17 @@ function CreateEventPage() {
             </div>
           </Card>
 
-          {/* Interactive Map Pin Drop */}
+          {/* Live Address Autocomplete + Interactive Map Pin Drop */}
           <Card className="p-4">
-            <p className="text-xs font-bold text-[var(--foreground)]">
-              {t("create.pinSpotTitle")}
-            </p>
-            <div className="mt-2 flex gap-2">
-              <Input
-                placeholder={t("create.searchSpotPlaceholder")}
-                value={geoSearch}
-                onChange={(e) => setGeoSearch(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    void handleGeocode();
-                  }
-                }}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => void handleGeocode()}
-                disabled={searchingGeo}
-              >
-                <Search className="h-4 w-4" />
-              </Button>
-            </div>
-            <div className="mt-3 h-52 overflow-hidden rounded-[var(--radius-poster)] border border-[var(--border)]">
-              <Map
-                center={[longitude, latitude]}
-                zoom={13.5}
-                onMapClick={(coords) => {
-                  setLatitude(Number(coords.latitude.toFixed(5)));
-                  setLongitude(Number(coords.longitude.toFixed(5)));
-                }}
-              >
-                <PickerCameraSync lat={latitude} lng={longitude} />
-                <MapMarker longitude={longitude} latitude={latitude}>
-                  <div className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-[var(--primary)] text-[var(--primary-foreground)] shadow-md">
-                    <MapPin className="h-4 w-4" />
-                  </div>
-                </MapMarker>
-              </Map>
-            </div>
-            <p className="tabular-nums mt-1.5 text-[11px] text-[var(--muted-foreground)]">
-              {t("create.pinCoords", {
-                lat: latitude.toFixed(4),
-                lng: longitude.toFixed(4),
-              })}
-            </p>
+            <LocationAddressPicker
+              latitude={latitude}
+              longitude={longitude}
+              onCoordinatesChange={(lat, lng) => {
+                setLatitude(lat);
+                setLongitude(lng);
+              }}
+              onPlaceResolved={handlePlaceResolved}
+            />
           </Card>
         </div>
 

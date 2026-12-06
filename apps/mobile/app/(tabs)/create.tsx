@@ -8,6 +8,7 @@ import {
   EVENT_CATEGORIES,
   type EventCategory,
   type EventVisibility,
+  type GeoPlaceDto,
 } from "@festita/shared";
 import { festitaColors, festitaCoverPresets, festitaRadii } from "@festita/design-tokens";
 import { useTranslation } from "@festita/i18n";
@@ -16,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input, TicketCard } from "@/components/ui/card";
 import { EventPosterArt } from "@/components/ui/FestitaMark";
 import { DateTimeCalendarField } from "@/components/ui/DateTimeCalendarPicker";
+import { MobileLocationAddressPicker } from "@/components/ui/LocationAddressPicker";
 
 const C = festitaColors.light;
 
@@ -44,10 +46,22 @@ export default function CreateEventScreen() {
   const [venueName, setVenueName] = React.useState("");
   const [neighborhood, setNeighborhood] = React.useState("Pinheiros");
   const [address, setAddress] = React.useState("");
+  const [latitude, setLatitude] = React.useState(-23.5665);
+  const [longitude, setLongitude] = React.useState(-46.6918);
   const [revealAddressOnRsvp, setRevealAddressOnRsvp] = React.useState(false);
   const [visibility, setVisibility] = React.useState<EventVisibility>("public");
   const [capacity, setCapacity] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
+
+  const handlePlaceResolved = (place: GeoPlaceDto, source: "search" | "map") => {
+    if (place.address) setAddress(place.address);
+    if (place.neighborhood) setNeighborhood(place.neighborhood);
+    if (source === "search" && (!venueName.trim() || place.venueName !== place.address)) {
+      setVenueName(place.venueName);
+    } else if (!venueName.trim() && place.venueName) {
+      setVenueName(place.venueName);
+    }
+  };
 
   const handlePickPoster = async () => {
     try {
@@ -117,8 +131,8 @@ export default function CreateEventScreen() {
         neighborhood: neighborhood.trim(),
         address: address.trim(),
         revealAddressOnRsvp,
-        latitude: -23.5665,
-        longitude: -46.6918,
+        latitude,
+        longitude,
         visibility,
         capacity: capacity ? Number(capacity) : null,
         cohostIds: [],
@@ -257,6 +271,16 @@ export default function CreateEventScreen() {
                 ))}
               </View>
             </View>
+
+            <MobileLocationAddressPicker
+              latitude={latitude}
+              longitude={longitude}
+              onCoordinatesChange={(lat, lng) => {
+                setLatitude(lat);
+                setLongitude(lng);
+              }}
+              onPlaceResolved={handlePlaceResolved}
+            />
 
             <View style={styles.field}>
               <Text style={styles.label}>{t("create.venueLabel")}</Text>

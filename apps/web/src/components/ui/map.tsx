@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import type * as maplibregl from "maplibre-gl";
 import { Compass, LocateFixed, Minus, Plus } from "lucide-react";
 import { festitaMapStyles } from "@festita/design-tokens";
+import { useTranslation } from "@festita/i18n";
 import { cn } from "@/lib/utils";
 import { useTheme } from "@/lib/theme";
 
@@ -51,6 +52,7 @@ export function Map({
   onBoundsChange,
   onMapClick,
 }: MapProps) {
+  const { t } = useTranslation();
   const { theme } = useTheme();
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const [mapInstance, setMapInstance] = React.useState<maplibregl.Map | null>(null);
@@ -63,6 +65,7 @@ export function Map({
   onClickRef.current = onMapClick;
 
   const styleUrl = theme === "dark" ? festitaMapStyles.dark : festitaMapStyles.light;
+  const appliedStyleRef = React.useRef<string>(styleUrl);
 
   React.useEffect(() => {
     if (!containerRef.current) return;
@@ -114,9 +117,10 @@ export function Map({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sync light/dark theme basemap dynamically
+  // Sync light/dark theme basemap dynamically (skip redundant setStyle on initial mount)
   React.useEffect(() => {
-    if (!mapInstance) return;
+    if (!mapInstance || appliedStyleRef.current === styleUrl) return;
+    appliedStyleRef.current = styleUrl;
     mapInstance.setStyle(styleUrl);
   }, [mapInstance, styleUrl]);
 
@@ -126,7 +130,7 @@ export function Map({
         <div ref={containerRef} className="h-full w-full" />
         {!isLoaded && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[var(--secondary)]/80 text-sm font-medium text-[var(--muted-foreground)]">
-            Loading city map...
+            {t("common.loading")}
           </div>
         )}
         {children}
@@ -140,20 +144,32 @@ export interface MapMarkerProps {
   latitude: number;
   children: React.ReactNode;
   onClick?: () => void;
+  draggable?: boolean;
+  onDragEnd?: (coords: { latitude: number; longitude: number }) => void;
   zIndex?: number;
 }
 
-export function MapMarker({ longitude, latitude, children, onClick, zIndex = 1 }: MapMarkerProps) {
+export function MapMarker({
+  longitude,
+  latitude,
+  children,
+  onClick,
+  draggable = false,
+  onDragEnd,
+  zIndex = 1,
+}: MapMarkerProps) {
   const { map, lib } = useMap();
   const [portalEl, setPortalEl] = React.useState<HTMLDivElement | null>(null);
   const markerRef = React.useRef<maplibregl.Marker | null>(null);
   const onClickRef = React.useRef(onClick);
+  const onDragEndRef = React.useRef(onDragEnd);
   onClickRef.current = onClick;
+  onDragEndRef.current = onDragEnd;
 
   React.useEffect(() => {
     if (!map || !lib) return;
     const el = document.createElement("div");
-    el.style.cursor = "pointer";
+    el.style.cursor = draggable ? "grab" : "pointer";
     el.style.zIndex = String(zIndex);
     const handleClick = (e: MouseEvent) => {
       e.stopPropagation();
@@ -161,21 +177,32 @@ export function MapMarker({ longitude, latitude, children, onClick, zIndex = 1 }
     };
     el.addEventListener("click", handleClick);
 
-    const marker = new lib.Marker({ element: el, anchor: "bottom" })
+    const marker = new lib.Marker({ element: el, anchor: "bottom", draggable })
       .setLngLat([longitude, latitude])
       .addTo(map);
+
+    const handleDragEnd = () => {
+      const pos = marker.getLngLat();
+      onDragEndRef.current?.({ latitude: pos.lat, longitude: pos.lng });
+    };
+    if (draggable) {
+      marker.on("dragend", handleDragEnd);
+    }
 
     markerRef.current = marker;
     setPortalEl(el);
 
     return () => {
       el.removeEventListener("click", handleClick);
+      if (draggable) {
+        marker.off("dragend", handleDragEnd);
+      }
       marker.remove();
       markerRef.current = null;
       setPortalEl(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, lib]);
+  }, [map, lib, draggable]);
 
   React.useEffect(() => {
     markerRef.current?.setLngLat([longitude, latitude]);

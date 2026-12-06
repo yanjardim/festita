@@ -34,6 +34,7 @@ import {
   type EventCategory,
   type EventDetailDto,
   type EventVisibility,
+  type GeoPlaceDto,
   type RsvpAttendeeDto,
 } from "@festita/shared";
 import { festitaColors, festitaCoverPresets, festitaRadii } from "@festita/design-tokens";
@@ -49,6 +50,7 @@ import { Badge, Input, TicketCard } from "@/components/ui/card";
 import { EventPosterArt } from "@/components/ui/FestitaMark";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { DateTimeCalendarField } from "@/components/ui/DateTimeCalendarPicker";
+import { MobileLocationAddressPicker } from "@/components/ui/LocationAddressPicker";
 
 const C = festitaColors.light;
 
@@ -94,6 +96,8 @@ export default function MobileManageEventScreen() {
   const [address, setAddress] = React.useState("");
   const [accessInstructions, setAccessInstructions] = React.useState("");
   const [revealAddressOnRsvp, setRevealAddressOnRsvp] = React.useState(false);
+  const [latitude, setLatitude] = React.useState(-23.5665);
+  const [longitude, setLongitude] = React.useState(-46.6918);
   const [visibility, setVisibility] = React.useState<EventVisibility>("public");
   const [capacity, setCapacity] = React.useState("");
   const [savingDetails, setSavingDetails] = React.useState(false);
@@ -136,6 +140,8 @@ export default function MobileManageEventScreen() {
     setAddress(event.address ?? "");
     setAccessInstructions(event.accessInstructions ?? "");
     setRevealAddressOnRsvp(event.revealAddressOnRsvp);
+    setLatitude(event.latitude);
+    setLongitude(event.longitude);
     setVisibility(event.visibility);
     setCapacity(event.capacity !== null ? String(event.capacity) : "");
   }, [event, hydratedId]);
@@ -218,6 +224,8 @@ export default function MobileManageEventScreen() {
         address: address.trim(),
         accessInstructions: accessInstructions.trim() || null,
         revealAddressOnRsvp,
+        latitude,
+        longitude,
         visibility,
         capacity: capacity.trim() ? Number(capacity) : null,
       });
@@ -635,6 +643,26 @@ export default function MobileManageEventScreen() {
                   ))}
                 </View>
               </View>
+
+              <MobileLocationAddressPicker
+                latitude={latitude}
+                longitude={longitude}
+                initialQuery={event.address || `${event.venueName}, ${event.neighborhood}`}
+                onCoordinatesChange={(lat, lng) => {
+                  setLatitude(lat);
+                  setLongitude(lng);
+                }}
+                onPlaceResolved={(place: GeoPlaceDto, source) => {
+                  if (place.address) setAddress(place.address);
+                  if (place.neighborhood) setNeighborhood(place.neighborhood);
+                  if (
+                    source === "search" &&
+                    (!venueName.trim() || place.venueName !== place.address)
+                  ) {
+                    setVenueName(place.venueName);
+                  }
+                }}
+              />
 
               <View style={styles.field}>
                 <Text style={styles.label}>{t("create.venueLabel")}</Text>

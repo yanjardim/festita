@@ -19,6 +19,8 @@ import {
   createPollSchema,
   discoveryQuerySchema,
   friendRequestSchema,
+  geoReverseQuerySchema,
+  geoSearchQuerySchema,
   respondFriendSchema,
   sendInvitesSchema,
   updateCircleSchema,
@@ -49,6 +51,7 @@ import {
 } from "./db/schema.js";
 import { generateOpaqueToken, newId } from "./lib/auth.js";
 import { createBetterAuth } from "./lib/better-auth.js";
+import { reverseGeocodePoint, searchAddresses } from "./lib/geocoding.js";
 import { EventRealtimeHub } from "./lib/sse.js";
 import { createLocalStorage } from "./lib/storage.js";
 import {
@@ -169,6 +172,33 @@ export function createApp(config: AppConfig) {
       .returning();
     if (!updated) return c.json({ error: "Account not found." }, 404);
     return c.json({ user: toAuthUser(updated) });
+  });
+
+  // --- Public Geocoding & Address Autocomplete (Photon / OpenStreetMap + ViaCEP) ---
+  app.get("/api/v1/geo/search", async (c) => {
+    const parsed = geoSearchQuerySchema.safeParse({
+      q: c.req.query("q"),
+      lat: c.req.query("lat"),
+      lng: c.req.query("lng"),
+      limit: c.req.query("limit"),
+    });
+    if (!parsed.success) {
+      return c.json({ places: [] });
+    }
+    const places = await searchAddresses(parsed.data);
+    return c.json({ places });
+  });
+
+  app.get("/api/v1/geo/reverse", async (c) => {
+    const parsed = geoReverseQuerySchema.safeParse({
+      lat: c.req.query("lat"),
+      lng: c.req.query("lng"),
+    });
+    if (!parsed.success) {
+      return c.json({ error: "Invalid coordinates." }, 400);
+    }
+    const place = await reverseGeocodePoint(parsed.data.lat, parsed.data.lng);
+    return c.json({ place });
   });
 
   // --- Events & Geospatial Map Discovery ---

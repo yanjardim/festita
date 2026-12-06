@@ -368,3 +368,30 @@ export interface EventRealtimePacket {
   slug: string;
   timestamp: string;
 }
+
+// --- Geocoding & Address Autocomplete ---
+export const geoSearchQuerySchema = z.object({
+  q: z.string().trim().min(2).max(160),
+  lat: z.coerce.number().min(-90).max(90).optional(),
+  lng: z.coerce.number().min(-180).max(180).optional(),
+  limit: z.coerce.number().int().min(1).max(10).default(6),
+});
+
+export const geoReverseQuerySchema = z.object({
+  lat: z.coerce.number().min(-90).max(90),
+  lng: z.coerce.number().min(-180).max(180),
+});
+
+export interface GeoPlaceDto {
+  id: string;
+  title: string;
+  subtitle: string;
+  venueName: string;
+  address: string;
+  neighborhood: string;
+  city: string;
+  state: string;
+  postcode: string;
+  latitude: number;
+  longitude: number;
+}

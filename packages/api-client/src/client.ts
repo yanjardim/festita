@@ -12,6 +12,7 @@ import type {
   EventDetailDto,
   FriendCircleDto,
   FriendshipDto,
+  GeoPlaceDto,
   LoginInput,
   MyScheduleDto,
   PollDto,
@@ -210,6 +211,24 @@ export class FestitaClient {
       method: "PATCH",
       body: JSON.stringify(input),
     });
+  }
+
+  // --- Geocoding & Address Autocomplete ---
+  async searchPlaces(
+    q: string,
+    opts?: { lat?: number; lng?: number; limit?: number },
+  ): Promise<{ places: GeoPlaceDto[] }> {
+    const params = new URLSearchParams({ q });
+    if (opts?.lat !== undefined) params.set("lat", String(opts.lat));
+    if (opts?.lng !== undefined) params.set("lng", String(opts.lng));
+    if (opts?.limit !== undefined) params.set("limit", String(opts.limit));
+    return this.request<{ places: GeoPlaceDto[] }>(`/api/v1/geo/search?${params.toString()}`);
+  }
+
+  async reverseGeocode(lat: number, lng: number): Promise<{ place: GeoPlaceDto | null }> {
+    return this.request<{ place: GeoPlaceDto | null }>(
+      `/api/v1/geo/reverse?lat=${encodeURIComponent(String(lat))}&lng=${encodeURIComponent(String(lng))}`,
+    );
   }
 
   // --- Events & Map Discovery ---

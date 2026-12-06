@@ -38,6 +38,7 @@ import { saveEventToDeviceCalendar } from "@/lib/calendar";
 import { Button } from "@/components/ui/button";
 import { Badge, Input, TicketCard, TicketDivider } from "@/components/ui/card";
 import { EventPosterArt } from "@/components/ui/FestitaMark";
+import { MobileVenueMiniMap } from "@/components/ui/LocationAddressPicker";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 
 const C = festitaColors.light;
@@ -272,6 +273,18 @@ export default function MobileEventDetailScreen() {
               </>
             )}
           </View>
+
+          {/* Embedded Venue Map Preview */}
+          <MobileVenueMiniMap
+            latitude={event.latitude}
+            longitude={event.longitude}
+            addressHidden={event.addressHidden}
+            label={
+              event.addressHidden
+                ? t("eventDetail.approxArea", { neighborhood: event.neighborhood })
+                : `${event.venueName}, ${event.neighborhood}`
+            }
+          />
 
           {/* Ticket Response Dock — crisp single-line pills (zero awkward wrapping) */}
           <TicketCard style={{ gap: 10 }}>
