@@ -1,17 +1,20 @@
 import * as React from "react";
-import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import * as ImagePicker from "expo-image-picker";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Camera } from "lucide-react-native";
 import { festitaColors, festitaRadii } from "@festita/design-tokens";
 import { mobileApi, useMobileAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
-import { Badge, Input, TicketCard, TicketDivider } from "@/components/ui/card";
+import { Input, TicketCard, TicketDivider } from "@/components/ui/card";
 import { FestitaWordmark } from "@/components/ui/FestitaMark";
+import { AvatarStack, UserAvatar } from "@/components/ui/UserAvatar";
 
 const C = festitaColors.light;
 
 export default function ProfileScreen() {
-  const { user, login, register, logout } = useMobileAuth();
+  const { user, login, register, logout, uploadAvatar } = useMobileAuth();
   const queryClient = useQueryClient();
 
   const [mode, setMode] = React.useState<"signin" | "register">("signin");
@@ -20,6 +23,37 @@ export default function ProfileScreen() {
   const [displayName, setDisplayName] = React.useState("");
   const [circleName, setCircleName] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = React.useState(false);
+
+  const handlePickAvatar = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert("Photo access needed", "Allow photo library access to update your profile picture.");
+      return;
+    }
+    const picked = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.85,
+    });
+    if (picked.canceled || !picked.assets[0]) return;
+    const asset = picked.assets[0];
+    setUploadingPhoto(true);
+    try {
+      const mimeType = asset.mimeType || "image/jpeg";
+      const ext = mimeType.includes("png") ? "png" : mimeType.includes("webp") ? "webp" : "jpg";
+      await uploadAvatar({
+        uri: asset.uri,
+        name: asset.fileName || `avatar.${ext}`,
+        type: mimeType,
+      });
+    } catch (err) {
+      Alert.alert("Could not upload photo", err instanceof Error ? err.message : "Try again.");
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
 
   const friendsQuery = useQuery({
     queryKey: ["mobile-friends", user?.id],
@@ -80,13 +114,41 @@ export default function ProfileScreen() {
     <SafeAreaView style={styles.screen} edges={["top"]}>
       <View style={styles.stageHeader}>
         {user ? (
-          <>
-            <Text style={styles.stageTitle}>{user.displayName}</Text>
-            <Text style={styles.stageSub}>
-              @{user.handle}
-              {user.homeCity ? `, ${user.homeCity}` : ""}
-            </Text>
-          </>
+          <View style={styles.profileHeaderRow}>
+            <Pressable
+              onPress={() => void handlePickAvatar()}
+              disabled={uploadingPhoto}
+              accessibilityLabel="Change profile photo"
+              style={styles.avatarTap}
+            >
+              <UserAvatar
+                name={user.displayName}
+                avatarUrl={user.avatarUrl}
+                size={60}
+                borderColor="rgba(248, 246, 241, 0.3)"
+                borderWidth={2}
+              />
+              <View style={styles.cameraBadge}>
+                <Camera size={12} color="#FFFFFF" />
+              </View>
+            </Pressable>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.stageTitle}>{user.displayName}</Text>
+              <Text style={styles.stageSub}>
+                @{user.handle}
+                {user.homeCity ? `, ${user.homeCity}` : ""}
+              </Text>
+              <Pressable
+                onPress={() => void handlePickAvatar()}
+                disabled={uploadingPhoto}
+                style={styles.changePhotoBtn}
+              >
+                <Text style={styles.changePhotoText}>
+                  {uploadingPhoto ? "Uploading photo..." : "Change photo"}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
         ) : (
           <>
             <FestitaWordmark onDark />
@@ -161,7 +223,10 @@ export default function ProfileScreen() {
               <Text style={styles.sectionTitle}>Friend circles ({circles.length})</Text>
               {circles.map((c) => (
                 <View key={c.id} style={styles.box}>
-                  <Text style={styles.boxTitle}>{c.name}</Text>
+                  <View style={styles.circleHeader}>
+                    <Text style={styles.boxTitle}>{c.name}</Text>
+                    <AvatarStack users={c.members} max={4} size={24} borderColor={C.surface} />
+                  </View>
                   <Text style={styles.sub}>
                     {c.members.map((m) => m.displayName).join(", ") || "No members yet"}
                   </Text>
@@ -181,7 +246,14 @@ export default function ProfileScreen() {
               <Text style={styles.sectionTitle}>Friends ({accepted.length})</Text>
               <View style={styles.wrapRow}>
                 {accepted.map((f) => (
-                  <Badge key={f.id} label={f.friend.displayName} />
+                  <View key={f.id} style={styles.friendChip}>
+                    <UserAvatar
+                      name={f.friend.displayName}
+                      avatarUrl={f.friend.avatarUrl}
+                      size={26}
+                    />
+                    <Text style={styles.friendChipText}>{f.friend.displayName}</Text>
+                  </View>
                 ))}
               </View>
             </View>
@@ -200,7 +272,41 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 16,
   },
-  stageTitle: { fontSize: 24, fontWeight: "800", color: C.stageInk, letterSpacing: -0.6 },
+  profileHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+  },
+  avatarTap: {
+    position: "relative",
+  },
+  cameraBadge: {
+    position: "absolute",
+    right: -2,
+    bottom: -2,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: C.fiesta,
+    borderWidth: 2,
+    borderColor: C.stage,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  changePhotoBtn: {
+    alignSelf: "flex-start",
+    marginTop: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: festitaRadii.pill,
+    backgroundColor: "rgba(248, 246, 241, 0.14)",
+  },
+  changePhotoText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: C.stageInk,
+  },
+  stageTitle: { fontSize: 22, fontWeight: "800", color: C.stageInk, letterSpacing: -0.5 },
   stageSub: { fontSize: 13, fontWeight: "600", color: C.stageMuted, marginTop: 4 },
   body: {
     flex: 1,
@@ -235,5 +341,28 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   boxTitle: { fontSize: 14, fontWeight: "700", color: C.ink },
+  circleHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
   wrapRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  friendChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingLeft: 4,
+    paddingRight: 12,
+    paddingVertical: 4,
+    borderRadius: festitaRadii.pill,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.hairline,
+  },
+  friendChipText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: C.ink,
+  },
 });

@@ -3,24 +3,29 @@ import * as SecureStore from "expo-secure-store";
 import { FestitaClient, type TokenStore } from "@festita/api-client";
 import type { AuthUser, LoginInput, RegisterInput } from "@festita/shared";
 import { resolveMobileApiUrl } from "./config";
+import { mobileAuthClient, MOBILE_SESSION_TOKEN_KEY } from "./auth-client";
 
-const ACCESS_KEY = "festita_mobile_access";
-const REFRESH_KEY = "festita_mobile_refresh";
+const LEGACY_ACCESS_KEY = "festita_mobile_access";
+const LEGACY_REFRESH_KEY = "festita_mobile_refresh";
 
 export function createSecureTokenStore(storage = SecureStore): TokenStore {
   return {
-    getAccessToken: () => storage.getItemAsync(ACCESS_KEY).catch(() => null),
-    getRefreshToken: () => storage.getItemAsync(REFRESH_KEY).catch(() => null),
-    setTokens: async (access, refresh) => {
-      await Promise.all([
-        storage.setItemAsync(ACCESS_KEY, access),
-        storage.setItemAsync(REFRESH_KEY, refresh),
-      ]);
+    getAccessToken: () => storage.getItemAsync(MOBILE_SESSION_TOKEN_KEY).catch(() => null),
+    getCookieHeader: () => {
+      try {
+        return mobileAuthClient.getCookie() || null;
+      } catch {
+        return null;
+      }
+    },
+    setTokens: async (access) => {
+      await storage.setItemAsync(MOBILE_SESSION_TOKEN_KEY, access);
     },
     clearTokens: async () => {
       await Promise.all([
-        storage.deleteItemAsync(ACCESS_KEY).catch(() => {}),
-        storage.deleteItemAsync(REFRESH_KEY).catch(() => {}),
+        storage.deleteItemAsync(MOBILE_SESSION_TOKEN_KEY).catch(() => {}),
+        storage.deleteItemAsync(LEGACY_ACCESS_KEY).catch(() => {}),
+        storage.deleteItemAsync(LEGACY_REFRESH_KEY).catch(() => {}),
       ]);
     },
   };
@@ -39,6 +44,7 @@ interface MobileAuthContextValue {
   login: (input: LoginInput) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
   logout: () => Promise<void>;
+  uploadAvatar: (file: { uri: string; name: string; type: string }) => Promise<void>;
   refreshUser: () => Promise<void>;
 }
 
@@ -50,7 +56,8 @@ export function MobileAuthProvider({ children }: { children: React.ReactNode }) 
 
   const refreshUser = React.useCallback(async () => {
     const token = await mobileTokenStore.getAccessToken();
-    if (!token) {
+    const cookie = mobileTokenStore.getCookieHeader ? await mobileTokenStore.getCookieHeader() : null;
+    if (!token && !cookie) {
       setUser(null);
       setLoading(false);
       return;
@@ -70,22 +77,63 @@ export function MobileAuthProvider({ children }: { children: React.ReactNode }) 
   }, [refreshUser]);
 
   const login = React.useCallback(async (input: LoginInput) => {
-    const res = await mobileApi.login(input);
-    setUser(res.user);
+    const result = await mobileAuthClient.signIn.email({
+      email: input.email,
+      password: input.password,
+    });
+    if (result.error) {
+      throw new Error(result.error.message || "Email or password did not match.");
+    }
+    if (result.data?.token) {
+      await mobileTokenStore.setTokens(result.data.token);
+    }
+    const me = await mobileApi.me();
+    setUser(me.user);
   }, []);
 
   const register = React.useCallback(async (input: RegisterInput) => {
-    const res = await mobileApi.register(input);
-    setUser(res.user);
+    const payload = {
+      email: input.email,
+      password: input.password,
+      name: input.displayName,
+      displayName: input.displayName,
+      ...(input.handle ? { handle: input.handle } : {}),
+      ...(input.homeCity ? { homeCity: input.homeCity } : {}),
+    };
+    const result = await mobileAuthClient.signUp.email(
+      payload as Parameters<typeof mobileAuthClient.signUp.email>[0],
+    );
+    if (result.error) {
+      throw new Error(result.error.message || "Could not create account.");
+    }
+    if (result.data?.token) {
+      await mobileTokenStore.setTokens(result.data.token);
+    }
+    const me = await mobileApi.me();
+    setUser(me.user);
   }, []);
 
   const logout = React.useCallback(async () => {
-    await mobileApi.logout();
-    setUser(null);
+    try {
+      await mobileAuthClient.signOut();
+    } finally {
+      await mobileTokenStore.clearTokens();
+      setUser(null);
+    }
   }, []);
 
+  const uploadAvatar = React.useCallback(
+    async (file: { uri: string; name: string; type: string }) => {
+      const res = await mobileApi.uploadAvatar(file, file.name);
+      setUser(res.user);
+    },
+    [],
+  );
+
   return (
-    <MobileAuthContext.Provider value={{ user, loading, login, register, logout, refreshUser }}>
+    <MobileAuthContext.Provider
+      value={{ user, loading, login, register, logout, uploadAvatar, refreshUser }}
+    >
       {children}
     </MobileAuthContext.Provider>
   );

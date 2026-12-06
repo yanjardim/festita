@@ -1,12 +1,14 @@
 import path from "node:path";
 import { serve } from "@hono/node-server";
 import { createDatabase } from "./db/client.js";
-import { seedIfEmpty } from "./db/seed.js";
+import { ensureDemoBetterAuthAndAvatars, seedIfEmpty } from "./db/seed.js";
 import { createApp } from "./app.js";
 
 const PORT = Number(process.env.PORT ?? 4000);
-const JWT_SECRET =
-  process.env.JWT_SECRET ?? "festita-dev-jwt-secret-change-me-in-production-32bytes";
+const AUTH_SECRET =
+  process.env.BETTER_AUTH_SECRET ??
+  process.env.JWT_SECRET ??
+  "festita-dev-jwt-secret-change-me-in-production-32bytes";
 const PUBLIC_WEB_URL = process.env.PUBLIC_WEB_URL ?? "http://localhost:3000";
 const PUBLIC_API_URL = process.env.PUBLIC_API_URL ?? `http://localhost:${PORT}`;
 const UPLOADS_DIR = process.env.UPLOADS_DIR ?? path.resolve(process.cwd(), "uploads");
@@ -18,12 +20,14 @@ if (process.env.AUTO_SEED !== "false") {
   const seeded = await seedIfEmpty(dbBundle.db);
   if (seeded) {
     console.log("[festita-api] Seeded demo events and accounts (marina@festita.com / festita1234)");
+  } else {
+    await ensureDemoBetterAuthAndAvatars(dbBundle.db);
   }
 }
 
 const app = createApp({
   db: dbBundle.db,
-  jwtSecret: JWT_SECRET,
+  jwtSecret: AUTH_SECRET,
   publicWebUrl: PUBLIC_WEB_URL,
   publicApiUrl: PUBLIC_API_URL,
   uploadsDir: UPLOADS_DIR,

@@ -65,7 +65,16 @@ export const updateProfileSchema = z.object({
   displayName: z.string().trim().min(2).max(80).optional(),
   bio: z.string().trim().max(280).nullable().optional(),
   homeCity: z.string().trim().max(80).nullable().optional(),
-  avatarUrl: z.string().trim().url().max(500).nullable().optional(),
+  avatarUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .refine(
+      (value) => value.startsWith("/") || value.startsWith("http://") || value.startsWith("https://"),
+      "Avatar URL must be a valid URL or path",
+    )
+    .nullable()
+    .optional(),
 });
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 
@@ -87,7 +96,7 @@ export interface AuthUser extends UserSummary {
 export interface AuthResponse {
   user: AuthUser;
   accessToken: string;
-  refreshToken: string;
+  refreshToken?: string;
 }
 
 // --- Friends & Circles ---
@@ -276,6 +285,7 @@ export interface EventCardDto {
   waitlistCount: number;
   host: UserSummary;
   friendsGoing: UserSummary[];
+  goingPreview: UserSummary[];
   myRsvpStatus: RsvpStatus | null;
   distanceKm: number | null;
 }

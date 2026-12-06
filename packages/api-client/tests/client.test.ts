@@ -2,46 +2,56 @@ import { describe, expect, it, vi } from "vitest";
 import { ApiError, FestitaClient, type TokenStore } from "../src/index.js";
 
 describe("@festita/api-client", () => {
-  it("attaches bearer token and retries automatically after a 401 token refresh", async () => {
-    let access = "expired-token";
-    let refresh = "valid-refresh";
+  it("signs in via Better Auth, captures set-auth-token, and attaches bearer token to API calls", async () => {
+    let token: string | null = null;
 
     const tokenStore: TokenStore = {
-      getAccessToken: () => access,
-      getRefreshToken: () => refresh,
-      setTokens: (a, r) => {
-        access = a;
-        refresh = r;
+      getAccessToken: () => token,
+      setTokens: (a) => {
+        token = a;
       },
       clearTokens: () => {
-        access = "";
-        refresh = "";
+        token = null;
       },
     };
 
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ error: "Token expired" }), {
-          status: 401,
-          headers: { "content-type": "application/json" },
-        }),
+        new Response(
+          JSON.stringify({
+            token: "ba-session-token",
+            user: { id: "u1", email: "marina@festita.com", name: "Marina Costa" },
+          }),
+          {
+            status: 200,
+            headers: {
+              "content-type": "application/json",
+              "set-auth-token": "ba-session-token",
+            },
+          },
+        ),
       )
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
-            accessToken: "fresh-token",
-            refreshToken: "fresh-refresh",
-            user: { id: "u1", email: "a@b.com", handle: "marina", displayName: "Marina", avatarUrl: null, bio: null, homeCity: null, calendarToken: "cal", createdAt: "" },
+            user: {
+              id: "u1",
+              email: "marina@festita.com",
+              handle: "marina",
+              displayName: "Marina Costa",
+              avatarUrl: "/avatars/marina.jpg",
+              bio: null,
+              homeCity: "São Paulo",
+              calendarToken: "cal_1",
+              createdAt: "2026-01-01T00:00:00.000Z",
+            },
           }),
-          { status: 200, headers: { "content-type": "application/json" } },
+          {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          },
         ),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ user: { id: "u1", handle: "marina" } }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
       );
 
     const client = new FestitaClient({
@@ -50,10 +60,13 @@ describe("@festita/api-client", () => {
       fetchImpl: fetchMock,
     });
 
-    const result = await client.me();
+    const result = await client.login({ email: "marina@festita.com", password: "festita1234" });
     expect(result.user.handle).toBe("marina");
-    expect(access).toBe("fresh-token");
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(result.user.avatarUrl).toBe("/avatars/marina.jpg");
+    expect(token).toBe("ba-session-token");
+    expect(client.resolveMediaUrl(result.user.avatarUrl)).toBe("http://localhost:4000/avatars/marina.jpg");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("http://localhost:4000/api/auth/sign-in/email");
   });
 
   it("throws structured ApiError on server error responses", async () => {

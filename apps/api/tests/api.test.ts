@@ -38,12 +38,23 @@ describe("Festita API integration & security invariants", () => {
   }
 
   async function registerUser(email: string, displayName: string) {
-    const res = await req("/api/v1/auth/register", {
+    const res = await req("/api/auth/sign-up/email", {
       method: "POST",
-      body: { email, password: "password123", displayName },
+      body: { email, password: "password123", name: displayName, displayName },
     });
-    expect(res.status).toBe(201);
-    return (await res.json()) as { accessToken: string; refreshToken: string; user: { id: string; calendarToken: string; email: string } };
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      token: string;
+      user: { id: string; email: string; handle: string; displayName: string; calendarToken: string };
+    };
+    const token = res.headers.get("set-auth-token") ?? body.token;
+    expect(token).toBeTruthy();
+    const meRes = await req("/api/v1/auth/me", { token });
+    expect(meRes.status).toBe(200);
+    const { user } = (await meRes.json()) as {
+      user: { id: string; calendarToken: string; email: string; avatarUrl: string | null };
+    };
+    return { accessToken: token, user };
   }
 
   it("enforces reveal-on-RSVP privacy: hides exact address & rounds coords until confirmed going", async () => {
@@ -378,5 +389,52 @@ describe("Festita API integration & security invariants", () => {
     const { event: cloned } = (await cloneRes.json()) as { event: { title: string; slug: string } };
     expect(cloned.title).toBe("Taco Fiesta Vol. 2");
     expect(cloned.slug).not.toBe(event.slug);
+  });
+
+  it("supports Better Auth sign-in, sign-out, demo avatars, and user avatar uploads", async () => {
+    const user = await registerUser("avatar-user@festita.com", "Avatar Tester");
+
+    // Sign in with Better Auth email/password
+    const signInRes = await req("/api/auth/sign-in/email", {
+      method: "POST",
+      body: { email: "avatar-user@festita.com", password: "password123" },
+    });
+    expect(signInRes.status).toBe(200);
+    const signInBody = (await signInRes.json()) as { token: string };
+    const bearerToken = signInRes.headers.get("set-auth-token") ?? signInBody.token;
+    expect(bearerToken).toBeTruthy();
+
+    // Serve built-in demo avatar
+    const demoAvatarRes = await app.request("/avatars/marina.jpg");
+    expect(demoAvatarRes.status).toBe(200);
+    expect(demoAvatarRes.headers.get("content-type")).toBe("image/jpeg");
+
+    // Upload a custom PNG avatar
+    const pngBytes = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+    ]);
+    const form = new FormData();
+    form.append("file", new File([pngBytes], "me.png", { type: "image/png" }));
+    const uploadRes = await app.request("/api/v1/uploads/avatar", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${bearerToken}` },
+      body: form,
+    });
+    expect(uploadRes.status).toBe(201);
+    const uploadBody = (await uploadRes.json()) as { url: string; user: { id: string; avatarUrl: string } };
+    expect(uploadBody.url).toMatch(/^\/uploads\/.+\.png$/);
+    expect(uploadBody.user.id).toBe(user.user.id);
+    expect(uploadBody.user.avatarUrl).toBe(uploadBody.url);
+
+    // Sign out via Better Auth and confirm session is revoked
+    const signOutRes = await req("/api/auth/sign-out", {
+      method: "POST",
+      token: bearerToken,
+      body: {},
+    });
+    expect(signOutRes.status).toBe(200);
+
+    const afterSignOut = await req("/api/v1/auth/me", { token: bearerToken });
+    expect(afterSignOut.status).toBe(401);
   });
 });

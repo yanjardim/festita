@@ -149,13 +149,20 @@ export async function buildEventCards(
     let waitlistCount = 0;
     let myRsvpStatus: RsvpStatus | null = null;
     const friendsGoing: UserSummary[] = [];
+    const otherGoing: UserSummary[] = [];
 
     for (const r of evtRsvps) {
       if (r.status === "going") {
         goingCount += 1 + r.plusOnes;
-        if (r.userId && friendIds.has(r.userId)) {
+        if (r.userId) {
           const u = userMap.get(r.userId);
-          if (u) friendsGoing.push(u);
+          if (u) {
+            if (friendIds.has(r.userId)) {
+              friendsGoing.push(u);
+            } else {
+              otherGoing.push(u);
+            }
+          }
         }
       } else if (r.status === "maybe") {
         maybeCount += 1;
@@ -165,6 +172,27 @@ export async function buildEventCards(
       if (viewerUserId && r.userId === viewerUserId) {
         myRsvpStatus = r.status as RsvpStatus;
       }
+    }
+
+    const seenPreview = new Set<string>();
+    const goingPreview: UserSummary[] = [];
+    for (const candidate of [...friendsGoing, ...otherGoing]) {
+      if (!seenPreview.has(candidate.id)) {
+        seenPreview.add(candidate.id);
+        goingPreview.push(candidate);
+        if (goingPreview.length >= 4) break;
+      }
+    }
+    const hostSummary = userMap.get(evt.hostId) ?? {
+      id: evt.hostId,
+      handle: "host",
+      displayName: "Festita Host",
+      avatarUrl: null,
+      bio: null,
+      homeCity: null,
+    };
+    if (goingPreview.length === 0) {
+      goingPreview.push(hostSummary);
     }
 
     const isHostOrCohost =
@@ -198,15 +226,9 @@ export async function buildEventCards(
       goingCount,
       maybeCount,
       waitlistCount,
-      host: userMap.get(evt.hostId) ?? {
-        id: evt.hostId,
-        handle: "host",
-        displayName: "Festita Host",
-        avatarUrl: null,
-        bio: null,
-        homeCity: null,
-      },
+      host: hostSummary,
       friendsGoing,
+      goingPreview,
       myRsvpStatus,
       distanceKm,
     };
@@ -385,14 +407,19 @@ export async function getEventDetailBySlug(
   let maybeCount = 0;
   let waitlistCount = 0;
   const friendsGoing: UserSummary[] = [];
+  const otherGoing: UserSummary[] = [];
   const attendees: RsvpAttendeeDto[] = [];
 
   for (const r of rsvpRows) {
     const user = r.userId ? userMap.get(r.userId) : null;
     if (r.status === "going") {
       goingCount += 1 + r.plusOnes;
-      if (r.userId && friendIds.has(r.userId) && user) {
-        friendsGoing.push(user);
+      if (user) {
+        if (r.userId && friendIds.has(r.userId)) {
+          friendsGoing.push(user);
+        } else {
+          otherGoing.push(user);
+        }
       }
     } else if (r.status === "maybe") {
       maybeCount += 1;
@@ -471,6 +498,28 @@ export async function getEventDetailBySlug(
     .map((c) => userMap.get(c.userId))
     .filter((u): u is UserSummary => Boolean(u));
 
+  const hostSummary = userMap.get(evt.hostId) ?? {
+    id: evt.hostId,
+    handle: "host",
+    displayName: "Festita Host",
+    avatarUrl: null,
+    bio: null,
+    homeCity: null,
+  };
+
+  const seenPreview = new Set<string>();
+  const goingPreview: UserSummary[] = [];
+  for (const candidate of [...friendsGoing, ...otherGoing]) {
+    if (!seenPreview.has(candidate.id)) {
+      seenPreview.add(candidate.id);
+      goingPreview.push(candidate);
+      if (goingPreview.length >= 4) break;
+    }
+  }
+  if (goingPreview.length === 0) {
+    goingPreview.push(hostSummary);
+  }
+
   return {
     id: evt.id,
     slug: evt.slug,
@@ -497,16 +546,10 @@ export async function getEventDetailBySlug(
     goingCount,
     maybeCount,
     waitlistCount,
-    host: userMap.get(evt.hostId) ?? {
-      id: evt.hostId,
-      handle: "host",
-      displayName: "Festita Host",
-      avatarUrl: null,
-      bio: null,
-      homeCity: null,
-    },
+    host: hostSummary,
     cohosts,
     friendsGoing,
+    goingPreview,
     canManage,
     myRsvpStatus: myRsvpRow ? (myRsvpRow.status as RsvpStatus) : null,
     myRsvp: myRsvpRow

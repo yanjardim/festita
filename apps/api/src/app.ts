@@ -1,6 +1,8 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
-import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { streamSSE } from "hono/streaming";
 import { and, asc, desc, eq, ilike, inArray, ne, or } from "drizzle-orm";
 import {
@@ -17,11 +19,7 @@ import {
   createPollSchema,
   discoveryQuerySchema,
   friendRequestSchema,
-  loginSchema,
-  refreshSchema,
-  registerSchema,
   respondFriendSchema,
-  sanitizeHandle,
   sendInvitesSchema,
   updateCircleSchema,
   updateEventSchema,
@@ -46,30 +44,23 @@ import {
   friendCircleMembers,
   friendCircles,
   friendships,
-  refreshTokens,
   rsvps,
   users,
 } from "./db/schema.js";
-import {
-  generateOpaqueToken,
-  hashPassword,
-  hashToken,
-  newId,
-  signAccessToken,
-  verifyAccessToken,
-  verifyPassword,
-} from "./lib/auth.js";
+import { generateOpaqueToken, newId } from "./lib/auth.js";
+import { createBetterAuth } from "./lib/better-auth.js";
 import { EventRealtimeHub } from "./lib/sse.js";
 import { createLocalStorage } from "./lib/storage.js";
 import {
   buildEventCards,
-  claimGuestRecordsForUser,
   discoverEventsList,
   getAcceptedFriendIds,
   getEventDetailBySlug,
   reconcileWaitlist,
   toUserSummary,
 } from "./services/events.js";
+
+const AVATARS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../assets/avatars");
 
 export interface AppConfig {
   db: AppDb;
@@ -85,7 +76,7 @@ function toAuthUser(u: typeof users.$inferSelect): AuthUser {
     email: u.email,
     handle: u.handle,
     displayName: u.displayName,
-    avatarUrl: u.avatarUrl,
+    avatarUrl: u.avatarUrl ?? u.image ?? null,
     bio: u.bio,
     homeCity: u.homeCity,
     calendarToken: u.calendarToken,
@@ -97,6 +88,12 @@ export function createApp(config: AppConfig) {
   const { db, jwtSecret, publicWebUrl, publicApiUrl, uploadsDir } = config;
   const sseHub = new EventRealtimeHub();
   const storage = createLocalStorage(uploadsDir);
+  const auth = createBetterAuth({
+    db,
+    secret: jwtSecret,
+    publicApiUrl,
+    publicWebUrl,
+  });
   const app = new Hono();
 
   app.use(
@@ -104,18 +101,21 @@ export function createApp(config: AppConfig) {
     cors({
       origin: (origin) => origin || publicWebUrl,
       credentials: true,
-      allowHeaders: ["Content-Type", "Authorization"],
+      allowHeaders: ["Content-Type", "Authorization", "Cookie", "expo-origin", "x-skip-oauth-proxy"],
+      exposeHeaders: ["set-auth-token", "set-cookie"],
       allowMethods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
     }),
   );
 
   async function resolveSession(c: Context) {
-    const authHeader = c.req.header("Authorization");
-    const bearer = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
-    const cookieToken = getCookie(c, "festita_access");
-    const token = bearer || cookieToken;
-    if (!token) return null;
-    return verifyAccessToken(token, jwtSecret);
+    const session = await auth.api.getSession({ headers: c.req.raw.headers });
+    if (!session?.user) return null;
+    const handle = (session.user as { handle?: string }).handle ?? "";
+    return {
+      userId: session.user.id,
+      email: session.user.email,
+      handle,
+    };
   }
 
   async function requireSession(c: Context) {
@@ -124,157 +124,13 @@ export function createApp(config: AppConfig) {
     return session;
   }
 
-  async function issueAuthSession(c: Context, user: typeof users.$inferSelect) {
-    const accessToken = await signAccessToken(
-      { sub: user.id, email: user.email, handle: user.handle },
-      jwtSecret,
-    );
-    const rawRefresh = generateOpaqueToken(36);
-    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-
-    await db.insert(refreshTokens).values({
-      id: newId("rt"),
-      userId: user.id,
-      tokenHash: hashToken(rawRefresh),
-      expiresAt,
-    });
-
-    const isProd = process.env.NODE_ENV === "production";
-    setCookie(c, "festita_access", accessToken, {
-      httpOnly: true,
-      sameSite: "Lax",
-      secure: isProd,
-      path: "/",
-      maxAge: 15 * 60,
-    });
-    setCookie(c, "festita_refresh", rawRefresh, {
-      httpOnly: true,
-      sameSite: "Lax",
-      secure: isProd,
-      path: "/",
-      maxAge: 30 * 24 * 60 * 60,
-    });
-
-    return {
-      user: toAuthUser(user),
-      accessToken,
-      refreshToken: rawRefresh,
-    };
-  }
-
   // --- Health ---
-  app.get("/health", (c) => c.json({ ok: true, service: "festita-api", timestamp: new Date().toISOString() }));
+  app.get("/health", (c) => c.json({ ok: true, service: "festita-api", auth: "better-auth", timestamp: new Date().toISOString() }));
 
-  // --- Auth Routes ---
-  app.post("/api/v1/auth/register", async (c) => {
-    const raw = await c.req.json().catch(() => null);
-    const parsed = registerSchema.safeParse(raw);
-    if (!parsed.success) {
-      return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid registration details", details: parsed.error.flatten() }, 400);
-    }
+  // --- Better Auth Handler (/api/auth/*) ---
+  app.on(["POST", "GET"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 
-    const email = parsed.data.email.toLowerCase();
-    const existingEmail = await db.select().from(users).where(eq(users.email, email)).limit(1);
-    if (existingEmail.length > 0) {
-      return c.json({ error: "An account with this email already exists. Try signing in instead." }, 409);
-    }
-
-    let handle = parsed.data.handle ?? sanitizeHandle(parsed.data.displayName);
-    const existingHandle = await db.select().from(users).where(eq(users.handle, handle)).limit(1);
-    if (existingHandle.length > 0) {
-      handle = `${handle}_${Math.floor(100 + Math.random() * 899)}`;
-    }
-
-    const id = newId("usr");
-    const passwordHash = await hashPassword(parsed.data.password);
-    const calendarToken = generateOpaqueToken(24);
-
-    const [created] = await db
-      .insert(users)
-      .values({
-        id,
-        email,
-        handle,
-        displayName: parsed.data.displayName,
-        passwordHash,
-        homeCity: parsed.data.homeCity ?? null,
-        calendarToken,
-      })
-      .returning();
-
-    if (!created) return c.json({ error: "Could not create account." }, 500);
-
-    // Automatically attach any prior guest RSVPs & email invites to this new account
-    await claimGuestRecordsForUser(db, created.id, email);
-
-    const session = await issueAuthSession(c, created);
-    return c.json(session, 201);
-  });
-
-  app.post("/api/v1/auth/login", async (c) => {
-    const raw = await c.req.json().catch(() => null);
-    const parsed = loginSchema.safeParse(raw);
-    if (!parsed.success) {
-      return c.json({ error: "Enter a valid email and password." }, 400);
-    }
-
-    const email = parsed.data.email.toLowerCase();
-    const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
-    if (!user || !(await verifyPassword(parsed.data.password, user.passwordHash))) {
-      return c.json({ error: "Email or password did not match." }, 401);
-    }
-
-    const session = await issueAuthSession(c, user);
-    return c.json(session);
-  });
-
-  app.post("/api/v1/auth/refresh", async (c) => {
-    const raw = await c.req.json().catch(() => ({}));
-    const parsed = refreshSchema.safeParse(raw);
-    const rawToken = (parsed.success ? parsed.data.refreshToken : undefined) ?? getCookie(c, "festita_refresh");
-    if (!rawToken) {
-      return c.json({ error: "Missing refresh token." }, 401);
-    }
-
-    const hashed = hashToken(rawToken);
-    const [stored] = await db
-      .select()
-      .from(refreshTokens)
-      .where(eq(refreshTokens.tokenHash, hashed))
-      .limit(1);
-
-    if (!stored || stored.revokedAt || stored.expiresAt.getTime() < Date.now()) {
-      return c.json({ error: "Session expired. Please sign in again." }, 401);
-    }
-
-    await db
-      .update(refreshTokens)
-      .set({ revokedAt: new Date() })
-      .where(eq(refreshTokens.id, stored.id));
-
-    const [user] = await db.select().from(users).where(eq(users.id, stored.userId)).limit(1);
-    if (!user) return c.json({ error: "Account not found." }, 401);
-
-    const session = await issueAuthSession(c, user);
-    return c.json(session);
-  });
-
-  app.post("/api/v1/auth/logout", async (c) => {
-    const raw = await c.req.json().catch(() => ({}));
-    const rawToken =
-      (typeof raw?.refreshToken === "string" ? raw.refreshToken : undefined) ??
-      getCookie(c, "festita_refresh");
-    if (rawToken) {
-      await db
-        .update(refreshTokens)
-        .set({ revokedAt: new Date() })
-        .where(eq(refreshTokens.tokenHash, hashToken(rawToken)));
-    }
-    deleteCookie(c, "festita_access", { path: "/" });
-    deleteCookie(c, "festita_refresh", { path: "/" });
-    return c.json({ ok: true });
-  });
-
+  // --- Profile Routes (backed by Better Auth session) ---
   app.get("/api/v1/auth/me", async (c) => {
     const session = await requireSession(c);
     if (!session) return c.json({ error: "Sign in to continue." }, 401);
@@ -292,11 +148,19 @@ export function createApp(config: AppConfig) {
       return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid profile update." }, 400);
     }
 
-    const updates: Partial<typeof users.$inferInsert> = {};
-    if (parsed.data.displayName !== undefined) updates.displayName = parsed.data.displayName;
+    const updates: Partial<typeof users.$inferInsert> = {
+      updatedAt: new Date(),
+    };
+    if (parsed.data.displayName !== undefined) {
+      updates.displayName = parsed.data.displayName;
+      updates.name = parsed.data.displayName;
+    }
     if (parsed.data.bio !== undefined) updates.bio = parsed.data.bio;
     if (parsed.data.homeCity !== undefined) updates.homeCity = parsed.data.homeCity;
-    if (parsed.data.avatarUrl !== undefined) updates.avatarUrl = parsed.data.avatarUrl;
+    if (parsed.data.avatarUrl !== undefined) {
+      updates.avatarUrl = parsed.data.avatarUrl;
+      updates.image = parsed.data.avatarUrl;
+    }
 
     const [updated] = await db
       .update(users)
@@ -1426,7 +1290,7 @@ export function createApp(config: AppConfig) {
     return c.body(null, 204);
   });
 
-  // --- Media Uploads ---
+  // --- Media Uploads & Avatars ---
   app.post("/api/v1/uploads/cover", async (c) => {
     const session = await requireSession(c);
     if (!session) return c.json({ error: "Sign in to upload cover art." }, 401);
@@ -1446,6 +1310,58 @@ export function createApp(config: AppConfig) {
       return c.json({ url: `${baseOrigin}/uploads/${filename}` }, 201);
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : "Upload failed." }, 400);
+    }
+  });
+
+  app.post("/api/v1/uploads/avatar", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to update your photo." }, 401);
+
+    const body = await c.req.parseBody();
+    const file = body.file;
+    if (!(file instanceof File)) {
+      return c.json({ error: "Select a JPEG, PNG, or WebP photo." }, 400);
+    }
+    try {
+      const { filename } = await storage.saveCover(file);
+      const avatarPath = `/uploads/${filename}`;
+      const [updated] = await db
+        .update(users)
+        .set({
+          avatarUrl: avatarPath,
+          image: avatarPath,
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, session.userId))
+        .returning();
+      if (!updated) return c.json({ error: "Account not found." }, 404);
+      return c.json({ url: avatarPath, user: toAuthUser(updated) }, 201);
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : "Upload failed." }, 400);
+    }
+  });
+
+  app.get("/avatars/:filename", async (c) => {
+    const safe = path.basename(c.req.param("filename"));
+    if (!safe || safe.includes("..")) return c.json({ error: "File not found." }, 404);
+    try {
+      const buffer = await readFile(path.join(AVATARS_DIR, safe));
+      const ext = path.extname(safe).toLowerCase();
+      const contentType =
+        ext === ".png"
+          ? "image/png"
+          : ext === ".webp"
+            ? "image/webp"
+            : "image/jpeg";
+      return new Response(new Uint8Array(buffer), {
+        status: 200,
+        headers: {
+          "Content-Type": contentType,
+          "Cache-Control": "public, max-age=31536000, immutable",
+        },
+      });
+    } catch {
+      return c.json({ error: "Avatar not found." }, 404);
     }
   });
 

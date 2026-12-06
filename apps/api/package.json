@@ -12,9 +12,11 @@
     "seed": "tsx src/db/seed.ts"
   },
   "dependencies": {
+    "@better-auth/expo": "^1.7.29",
     "@electric-sql/pglite": "^0.6.1",
     "@festita/shared": "workspace:*",
     "@hono/node-server": "^2.1.11",
+    "better-auth": "^1.7.29",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.23",
     "jose": "^6.3.0",

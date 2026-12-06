@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { LocateFixed, MapPin, Users } from "lucide-react-native";
+import { LocateFixed, MapPin } from "lucide-react-native";
 import {
   EVENT_CATEGORIES,
   EVENT_CATEGORY_LABELS,
@@ -17,6 +17,7 @@ import { formatDistanceKm, requestUserCoords } from "@/lib/location";
 import { FestitaNativeMap } from "@/components/ui/map";
 import { TicketCard } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { AvatarStack } from "@/components/ui/UserAvatar";
 
 const C = festitaColors.light;
 
@@ -125,7 +126,13 @@ export default function NearbyMapScreen() {
               </View>
               <View style={styles.actions}>
                 <View style={styles.metaRow}>
-                  <Users size={14} color={C.verdigris} />
+                  <AvatarStack
+                    users={activeEvent.goingPreview}
+                    totalCount={activeEvent.goingCount}
+                    max={3}
+                    size={24}
+                    borderColor={C.surface}
+                  />
                   <Text style={styles.goingText}>{activeEvent.goingCount} going</Text>
                 </View>
                 <Button

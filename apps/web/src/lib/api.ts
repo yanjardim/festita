@@ -1,7 +1,8 @@
 import { FestitaClient, type TokenStore } from "@festita/api-client";
 
-const ACCESS_KEY = "festita_access_token";
-const REFRESH_KEY = "festita_refresh_token";
+const SESSION_TOKEN_KEY = "festita_ba_token";
+const LEGACY_ACCESS_KEY = "festita_access_token";
+const LEGACY_REFRESH_KEY = "festita_refresh_token";
 
 export function getPublicApiUrl(): string {
   if (typeof window !== "undefined") {
@@ -16,24 +17,28 @@ export function getPublicApiUrl(): string {
   );
 }
 
+export function resolveMediaUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  if (url.startsWith("/")) {
+    return `${getPublicApiUrl().replace(/\/+$/, "")}${url}`;
+  }
+  return url;
+}
+
 export const browserTokenStore: TokenStore = {
   getAccessToken: () => {
     if (typeof window === "undefined") return null;
-    return window.localStorage.getItem(ACCESS_KEY);
+    return window.localStorage.getItem(SESSION_TOKEN_KEY);
   },
-  getRefreshToken: () => {
-    if (typeof window === "undefined") return null;
-    return window.localStorage.getItem(REFRESH_KEY);
-  },
-  setTokens: (access, refresh) => {
+  setTokens: (access) => {
     if (typeof window === "undefined") return;
-    window.localStorage.setItem(ACCESS_KEY, access);
-    window.localStorage.setItem(REFRESH_KEY, refresh);
+    window.localStorage.setItem(SESSION_TOKEN_KEY, access);
   },
   clearTokens: () => {
     if (typeof window === "undefined") return;
-    window.localStorage.removeItem(ACCESS_KEY);
-    window.localStorage.removeItem(REFRESH_KEY);
+    window.localStorage.removeItem(SESSION_TOKEN_KEY);
+    window.localStorage.removeItem(LEGACY_ACCESS_KEY);
+    window.localStorage.removeItem(LEGACY_REFRESH_KEY);
   },
 };
 

@@ -1,6 +1,8 @@
+import * as React from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { CalendarDays, Compass, LogOut, Moon, Plus, Sun, Users } from "lucide-react";
+import { CalendarDays, Camera, Compass, LogOut, Moon, Plus, Sun, Users } from "lucide-react";
 import { FestitaLogo } from "./FestitaLogo";
+import { UserAvatar } from "./UserAvatar";
 import { Button } from "./ui/button";
 import {
   DropdownMenu,
@@ -11,12 +13,28 @@ import {
 } from "./ui/dropdown-menu";
 import { useAuth } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
-import { cn, getInitials } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 export function Header() {
-  const { user, logout } = useAuth();
+  const { user, logout, uploadAvatar, toast } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+  const [uploadingPhoto, setUploadingPhoto] = React.useState(false);
+
+  const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploadingPhoto(true);
+    try {
+      await uploadAvatar(file);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not upload photo.", "error");
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
 
   const navItems = [
     { to: "/", label: "Discover", icon: Compass },
@@ -74,43 +92,73 @@ export function Header() {
           </Button>
 
           {user ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  className="flex h-9 items-center gap-2 rounded-full border border-white/18 bg-white/10 px-2.5 text-sm font-semibold text-[var(--stage-foreground)] transition-colors hover:bg-white/16 cursor-pointer"
-                >
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--accent)] text-xs font-extrabold text-[var(--accent-foreground)]">
-                    {getInitials(user.displayName)}
-                  </span>
-                  <span className="hidden sm:inline">{user.displayName.split(" ")[0]}</span>
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <div className="px-2.5 py-2">
-                  <p className="text-sm font-bold text-[var(--foreground)]">{user.displayName}</p>
-                  <p className="text-xs text-[var(--muted-foreground)]">@{user.handle}</p>
-                </div>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                  <Link to="/calendar" className="w-full">
-                    <CalendarDays className="h-4 w-4" />
-                    My calendar
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link to="/friends" className="w-full">
-                    <Users className="h-4 w-4" />
-                    Friends &amp; circles
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => void logout()} className="text-[var(--destructive)]">
-                  <LogOut className="h-4 w-4" />
-                  Sign out
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => void handlePhotoChange(e)}
+                className="hidden"
+              />
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    className="flex h-9 items-center gap-2 rounded-full border border-white/18 bg-white/10 pl-1.5 pr-3 text-sm font-semibold text-[var(--stage-foreground)] transition-colors hover:bg-white/16 cursor-pointer"
+                  >
+                    <UserAvatar
+                      name={user.displayName}
+                      avatarUrl={user.avatarUrl}
+                      size="sm"
+                      className="ring-1 ring-white/30"
+                    />
+                    <span className="hidden sm:inline">{user.displayName.split(" ")[0]}</span>
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <div className="flex items-center gap-2.5 px-2.5 py-2">
+                    <UserAvatar
+                      name={user.displayName}
+                      avatarUrl={user.avatarUrl}
+                      size="lg"
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-[var(--foreground)]">
+                        {user.displayName}
+                      </p>
+                      <p className="truncate text-xs text-[var(--muted-foreground)]">
+                        @{user.handle}
+                      </p>
+                    </div>
+                  </div>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    disabled={uploadingPhoto}
+                    onSelect={() => fileInputRef.current?.click()}
+                  >
+                    <Camera className="h-4 w-4" />
+                    {uploadingPhoto ? "Uploading photo..." : "Change profile photo"}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link to="/calendar" className="w-full">
+                      <CalendarDays className="h-4 w-4" />
+                      My calendar
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link to="/friends" className="w-full">
+                      <Users className="h-4 w-4" />
+                      Friends &amp; circles
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => void logout()} className="text-[var(--destructive)]">
+                    <LogOut className="h-4 w-4" />
+                    Sign out
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </>
           ) : (
             <Link
               to="/auth"

@@ -37,7 +37,7 @@ import {
 } from "./ui/dropdown-menu";
 import { getApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { getInitials } from "@/lib/utils";
+import { UserAvatar } from "./UserAvatar";
 
 export interface TicketRsvpDockProps {
   event: EventDetailDto;
@@ -410,17 +410,14 @@ export function TicketRsvpDock({
             .map((attendee) => (
               <div
                 key={attendee.id}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--background)] px-2.5 py-1 text-xs font-medium text-[var(--foreground)]"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--background)] pl-1 pr-2.5 py-1 text-xs font-medium text-[var(--foreground)]"
               >
-                <span
-                  className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold ${
-                    attendee.status === "going"
-                      ? "bg-[var(--going)] text-[var(--going-foreground)]"
-                      : "bg-[var(--accent)] text-[var(--accent-foreground)]"
-                  }`}
-                >
-                  {getInitials(attendee.displayName)}
-                </span>
+                <UserAvatar
+                  name={attendee.displayName}
+                  avatarUrl={attendee.avatarUrl}
+                  size="xs"
+                  tone={attendee.status === "going" ? "going" : "marigold"}
+                />
                 <span>{attendee.displayName}</span>
                 {attendee.plusOnes > 0 && (
                   <span className="tabular-nums text-[var(--muted-foreground)]">
@@ -587,12 +584,17 @@ export function TicketRsvpDock({
                               : [...prev, f.friend.id],
                           )
                         }
-                        className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                        className={`inline-flex items-center gap-1.5 rounded-full border pl-1 pr-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                           active
                             ? "border-[var(--going)] bg-[var(--going)] text-[var(--going-foreground)]"
                             : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)]"
                         }`}
                       >
+                        <UserAvatar
+                          name={f.friend.displayName}
+                          avatarUrl={f.friend.avatarUrl}
+                          size="xs"
+                        />
                         {f.friend.displayName}
                       </button>
                     );

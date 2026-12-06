@@ -20,6 +20,7 @@ import { saveEventToDeviceCalendar } from "@/lib/calendar";
 import { Button } from "@/components/ui/button";
 import { Badge, Input, TicketCard, TicketDivider } from "@/components/ui/card";
 import { EventPosterArt } from "@/components/ui/FestitaMark";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 
 const C = festitaColors.light;
 
@@ -118,7 +119,14 @@ export default function MobileEventDetailScreen() {
       </View>
 
       <Text style={styles.title}>{event.title}</Text>
-      <Text style={styles.sub}>Hosted by {event.host.displayName}</Text>
+      <View style={styles.hostRow}>
+        <UserAvatar
+          name={event.host.displayName}
+          avatarUrl={event.host.avatarUrl}
+          size={28}
+        />
+        <Text style={styles.hostText}>Hosted by {event.host.displayName}</Text>
+      </View>
 
       <View style={styles.infoBox}>
         <Text style={styles.dateText}>
@@ -224,6 +232,37 @@ export default function MobileEventDetailScreen() {
 
       {event.description ? <Text style={styles.desc}>{event.description}</Text> : null}
 
+      {/* Who's going attendee facepile */}
+      {event.attendees.filter((a) => a.status === "going" || a.status === "maybe").length > 0 && (
+        <View style={styles.infoBox}>
+          <View style={styles.between}>
+            <Text style={styles.sectionTitle}>Who's going</Text>
+            <Text style={styles.sub}>
+              {event.goingCount} going, {event.maybeCount} maybe
+            </Text>
+          </View>
+          <View style={styles.attendeeWrap}>
+            {event.attendees
+              .filter((a) => a.status === "going" || a.status === "maybe")
+              .slice(0, 12)
+              .map((attendee) => (
+                <View key={attendee.id} style={styles.attendeeChip}>
+                  <UserAvatar
+                    name={attendee.displayName}
+                    avatarUrl={attendee.avatarUrl}
+                    size={22}
+                    tone={attendee.status === "going" ? "going" : "marigold"}
+                  />
+                  <Text style={styles.attendeeName}>{attendee.displayName}</Text>
+                  {attendee.plusOnes > 0 && (
+                    <Text style={styles.sub}>+{attendee.plusOnes}</Text>
+                  )}
+                </View>
+              ))}
+          </View>
+        </View>
+      )}
+
       {/* Pinned Broadcasts */}
       {event.broadcasts.length > 0 && (
         <View style={styles.broadcastCard}>
@@ -232,9 +271,17 @@ export default function MobileEventDetailScreen() {
             <Text style={styles.sectionTitle}>Host updates</Text>
           </View>
           {event.broadcasts.map((b) => (
-            <Text key={b.id} style={styles.desc}>
-              {b.message}
-            </Text>
+            <View key={b.id} style={{ gap: 4 }}>
+              <Text style={styles.desc}>{b.message}</Text>
+              <View style={styles.row}>
+                <UserAvatar
+                  name={b.author.displayName}
+                  avatarUrl={b.author.avatarUrl}
+                  size={18}
+                />
+                <Text style={styles.sub}>{b.author.displayName}</Text>
+              </View>
+            </View>
           ))}
         </View>
       )}
@@ -360,14 +407,23 @@ export default function MobileEventDetailScreen() {
               }}
             />
           </View>
-          {event.comments.map((cm) => (
-            <View key={cm.id} style={styles.infoBox}>
-              <Text style={styles.itemTitle}>
-                {cm.author?.displayName ?? cm.guestName ?? "Guest"}
-              </Text>
-              <Text style={styles.desc}>{cm.body}</Text>
-            </View>
-          ))}
+          {event.comments.map((cm) => {
+            const name = cm.author?.displayName ?? cm.guestName ?? "Guest";
+            return (
+              <View key={cm.id} style={styles.commentRow}>
+                <UserAvatar
+                  name={name}
+                  avatarUrl={cm.author?.avatarUrl}
+                  size={32}
+                  tone="neutral"
+                />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.itemTitle}>{name}</Text>
+                  <Text style={styles.desc}>{cm.body}</Text>
+                </View>
+              </View>
+            );
+          })}
         </View>
       )}
     </ScrollView>
@@ -392,7 +448,33 @@ const styles = StyleSheet.create({
   },
   posterBadge: { position: "absolute", top: 12, left: 12 },
   title: { fontSize: 26, fontWeight: "800", color: C.ink, letterSpacing: -0.5 },
+  hostRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  hostText: { fontSize: 13, fontWeight: "700", color: C.ink },
   sub: { fontSize: 13, color: C.graphite },
+  attendeeWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
+  attendeeChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingLeft: 4,
+    paddingRight: 10,
+    paddingVertical: 4,
+    borderRadius: festitaRadii.pill,
+    backgroundColor: C.canvas,
+    borderWidth: 1,
+    borderColor: C.hairline,
+  },
+  attendeeName: { fontSize: 12, fontWeight: "700", color: C.ink },
+  commentRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    backgroundColor: C.surface,
+    borderRadius: festitaRadii.poster,
+    borderWidth: 1,
+    borderColor: C.hairline,
+    padding: 12,
+  },
   desc: { fontSize: 14, lineHeight: 21, color: C.ink },
   infoBox: {
     backgroundColor: C.surface,

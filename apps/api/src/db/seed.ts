@@ -1,7 +1,9 @@
-import { count } from "drizzle-orm";
+import { and, count, eq } from "drizzle-orm";
+import { hashPassword } from "better-auth/crypto";
 import type { AppDb } from "./client.js";
 import { createDatabase } from "./client.js";
 import {
+  accounts,
   eventBringItems,
   eventBroadcasts,
   eventComments,
@@ -15,13 +17,59 @@ import {
   rsvps,
   users,
 } from "./schema.js";
-import { generateOpaqueToken, hashPassword } from "../lib/auth.js";
+import { generateOpaqueToken } from "../lib/auth.js";
+
+const DEMO_AVATARS: Record<string, string> = {
+  usr_marina: "/avatars/marina.jpg",
+  usr_lucas: "/avatars/lucas.jpg",
+  usr_camila: "/avatars/camila.jpg",
+  usr_rafael: "/avatars/rafael.jpg",
+};
 
 function offsetFromNow(days: number, hour: number, minute = 0): Date {
   const d = new Date();
   d.setDate(d.getDate() + days);
   d.setHours(hour, minute, 0, 0);
   return d;
+}
+
+export async function ensureDemoBetterAuthAndAvatars(db: AppDb): Promise<void> {
+  let cachedHash: string | null = null;
+
+  for (const [userId, avatarPath] of Object.entries(DEMO_AVATARS)) {
+    const [existingUser] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+    if (!existingUser) continue;
+
+    if (!existingUser.avatarUrl || !existingUser.image || !existingUser.name) {
+      await db
+        .update(users)
+        .set({
+          name: existingUser.name || existingUser.displayName,
+          avatarUrl: existingUser.avatarUrl ?? avatarPath,
+          image: existingUser.image ?? existingUser.avatarUrl ?? avatarPath,
+          emailVerified: true,
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, userId));
+    }
+
+    const [existingAccount] = await db
+      .select({ id: accounts.id })
+      .from(accounts)
+      .where(and(eq(accounts.userId, userId), eq(accounts.providerId, "credential")))
+      .limit(1);
+
+    if (!existingAccount) {
+      cachedHash ??= await hashPassword("festita1234");
+      await db.insert(accounts).values({
+        id: `acc_${existingUser.handle}`,
+        accountId: userId,
+        providerId: "credential",
+        userId,
+        password: cachedHash,
+      });
+    }
+  }
 }
 
 export async function seedIfEmpty(db: AppDb): Promise<boolean> {
@@ -33,44 +81,56 @@ export async function seedIfEmpty(db: AppDb): Promise<boolean> {
   const demoUsers = [
     {
       id: "usr_marina",
+      name: "Marina Costa",
       email: "marina@festita.com",
+      emailVerified: true,
+      image: DEMO_AVATARS.usr_marina,
       handle: "marina",
       displayName: "Marina Costa",
-      passwordHash: demoPass,
-      avatarUrl: null,
+      passwordHash: null,
+      avatarUrl: DEMO_AVATARS.usr_marina,
       bio: "Hosting rooftop vinyl nights, Sunday runs, and spontaneous pasta dinners.",
       homeCity: "São Paulo",
       calendarToken: "cal_marina_demo_token_2026",
     },
     {
       id: "usr_lucas",
+      name: "Lucas Ferreira",
       email: "lucas@festita.com",
+      emailVerified: true,
+      image: DEMO_AVATARS.usr_lucas,
       handle: "lucas",
       displayName: "Lucas Ferreira",
-      passwordHash: demoPass,
-      avatarUrl: null,
+      passwordHash: null,
+      avatarUrl: DEMO_AVATARS.usr_lucas,
       bio: "Records, natural wine, and neighborhood street food.",
       homeCity: "São Paulo",
       calendarToken: "cal_lucas_demo_token_2026",
     },
     {
       id: "usr_camila",
+      name: "Camila Rocha",
       email: "camila@festita.com",
+      emailVerified: true,
+      image: DEMO_AVATARS.usr_camila,
       handle: "camila",
       displayName: "Camila Rocha",
-      passwordHash: demoPass,
-      avatarUrl: null,
+      passwordHash: null,
+      avatarUrl: DEMO_AVATARS.usr_camila,
       bio: "Always organizing the table so nobody else has to.",
       homeCity: "São Paulo",
       calendarToken: "cal_camila_demo_token_2026",
     },
     {
       id: "usr_rafael",
+      name: "Rafael Mendes",
       email: "rafael@festita.com",
+      emailVerified: true,
+      image: DEMO_AVATARS.usr_rafael,
       handle: "rafael",
       displayName: "Rafael Mendes",
-      passwordHash: demoPass,
-      avatarUrl: null,
+      passwordHash: null,
+      avatarUrl: DEMO_AVATARS.usr_rafael,
       bio: "If it's on my calendar, I'm there.",
       homeCity: "São Paulo",
       calendarToken: "cal_rafael_demo_token_2026",
@@ -78,6 +138,16 @@ export async function seedIfEmpty(db: AppDb): Promise<boolean> {
   ];
 
   await db.insert(users).values(demoUsers);
+
+  await db.insert(accounts).values(
+    demoUsers.map((u) => ({
+      id: `acc_${u.handle}`,
+      accountId: u.id,
+      providerId: "credential",
+      userId: u.id,
+      password: demoPass,
+    })),
+  );
 
   await db.insert(friendships).values([
     { id: "fr_1", requesterId: "usr_marina", addresseeId: "usr_lucas", status: "accepted" },
@@ -382,6 +452,78 @@ export async function seedIfEmpty(db: AppDb): Promise<boolean> {
       id: "rsvp_11",
       eventId: "evt_samba",
       userId: "usr_lucas",
+      status: "going",
+      plusOnes: 0,
+      checkInToken: generateOpaqueToken(12),
+    },
+    {
+      id: "rsvp_12",
+      eventId: "evt_samba",
+      userId: "usr_camila",
+      status: "going",
+      plusOnes: 0,
+      checkInToken: generateOpaqueToken(12),
+    },
+    {
+      id: "rsvp_13",
+      eventId: "evt_gallery",
+      userId: "usr_camila",
+      status: "going",
+      plusOnes: 0,
+      checkInToken: generateOpaqueToken(12),
+    },
+    {
+      id: "rsvp_14",
+      eventId: "evt_gallery",
+      userId: "usr_marina",
+      status: "going",
+      plusOnes: 0,
+      checkInToken: generateOpaqueToken(12),
+    },
+    {
+      id: "rsvp_15",
+      eventId: "evt_picnic",
+      userId: "usr_rafael",
+      status: "going",
+      plusOnes: 0,
+      checkInToken: generateOpaqueToken(12),
+    },
+    {
+      id: "rsvp_16",
+      eventId: "evt_picnic",
+      userId: "usr_camila",
+      status: "going",
+      plusOnes: 0,
+      checkInToken: generateOpaqueToken(12),
+    },
+    {
+      id: "rsvp_17",
+      eventId: "evt_ramen",
+      userId: "usr_lucas",
+      status: "going",
+      plusOnes: 0,
+      checkInToken: generateOpaqueToken(12),
+    },
+    {
+      id: "rsvp_18",
+      eventId: "evt_ramen",
+      userId: "usr_rafael",
+      status: "going",
+      plusOnes: 0,
+      checkInToken: generateOpaqueToken(12),
+    },
+    {
+      id: "rsvp_19",
+      eventId: "evt_indie_builders",
+      userId: "usr_rafael",
+      status: "going",
+      plusOnes: 0,
+      checkInToken: generateOpaqueToken(12),
+    },
+    {
+      id: "rsvp_20",
+      eventId: "evt_indie_builders",
+      userId: "usr_marina",
       status: "going",
       plusOnes: 0,
       checkInToken: generateOpaqueToken(12),

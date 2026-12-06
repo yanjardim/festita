@@ -1,6 +1,7 @@
 import * as React from "react";
 import type { AuthUser, LoginInput, RegisterInput, UpdateProfileInput } from "@festita/shared";
 import { browserTokenStore, getApiClient } from "./api";
+import { getAuthClient } from "./auth-client";
 
 interface ToastItem {
   id: string;
@@ -15,6 +16,7 @@ interface AuthContextValue {
   register: (input: RegisterInput) => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (input: UpdateProfileInput) => Promise<void>;
+  uploadAvatar: (file: File) => Promise<void>;
   refreshUser: () => Promise<void>;
   toast: (message: string, tone?: ToastItem["tone"]) => void;
 }
@@ -36,12 +38,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshUser = React.useCallback(async () => {
     if (typeof window === "undefined") return;
-    const token = browserTokenStore.getAccessToken();
-    if (!token) {
-      setUser(null);
-      setLoading(false);
-      return;
-    }
     try {
       const res = await getApiClient().me();
       setUser(res.user);
@@ -57,19 +53,50 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [refreshUser]);
 
   const login = React.useCallback(async (input: LoginInput) => {
-    const res = await getApiClient().login(input);
-    setUser(res.user);
+    const authClient = getAuthClient();
+    const result = await authClient.signIn.email({
+      email: input.email,
+      password: input.password,
+    });
+    if (result.error) {
+      throw new Error(result.error.message || "Email or password did not match.");
+    }
+    if (result.data?.token) {
+      browserTokenStore.setTokens(result.data.token);
+    }
+    const me = await getApiClient().me();
+    setUser(me.user);
   }, []);
 
   const register = React.useCallback(async (input: RegisterInput) => {
-    const res = await getApiClient().register(input);
-    setUser(res.user);
+    const authClient = getAuthClient();
+    const payload = {
+      email: input.email,
+      password: input.password,
+      name: input.displayName,
+      displayName: input.displayName,
+      ...(input.handle ? { handle: input.handle } : {}),
+      ...(input.homeCity ? { homeCity: input.homeCity } : {}),
+    };
+    const result = await authClient.signUp.email(payload as Parameters<typeof authClient.signUp.email>[0]);
+    if (result.error) {
+      throw new Error(result.error.message || "Could not create account.");
+    }
+    if (result.data?.token) {
+      browserTokenStore.setTokens(result.data.token);
+    }
+    const me = await getApiClient().me();
+    setUser(me.user);
   }, []);
 
   const logout = React.useCallback(async () => {
-    await getApiClient().logout();
-    setUser(null);
-    toast("Signed out");
+    try {
+      await getAuthClient().signOut();
+    } finally {
+      browserTokenStore.clearTokens();
+      setUser(null);
+      toast("Signed out");
+    }
   }, [toast]);
 
   const updateProfile = React.useCallback(async (input: UpdateProfileInput) => {
@@ -77,9 +104,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(res.user);
   }, []);
 
+  const uploadAvatar = React.useCallback(
+    async (file: File) => {
+      const res = await getApiClient().uploadAvatar(file, file.name || "avatar.jpg");
+      setUser(res.user);
+      toast("Profile photo updated", "success");
+    },
+    [toast],
+  );
+
   return (
     <AuthContext.Provider
-      value={{ user, loading, login, register, logout, updateProfile, refreshUser, toast }}
+      value={{
+        user,
+        loading,
+        login,
+        register,
+        logout,
+        updateProfile,
+        uploadAvatar,
+        refreshUser,
+        toast,
+      }}
     >
       {children}
       <div

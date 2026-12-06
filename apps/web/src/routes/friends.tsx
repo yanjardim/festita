@@ -1,23 +1,39 @@
 import * as React from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Plus, Search, Trash2, UserPlus, Users, X } from "lucide-react";
+import { Check, Camera, Plus, Search, Trash2, UserPlus, Users, X } from "lucide-react";
 import type { UserSummary } from "@festita/shared";
 import { getApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { UserAvatar } from "@/components/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { Card, TicketCard } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { getInitials } from "@/lib/utils";
 
 export const Route = createFileRoute("/friends")({
   component: FriendsPage,
 });
 
 function FriendsPage() {
-  const { user, toast } = useAuth();
+  const { user, uploadAvatar, toast } = useAuth();
   const queryClient = useQueryClient();
+  const avatarInputRef = React.useRef<HTMLInputElement | null>(null);
+  const [uploadingAvatar, setUploadingAvatar] = React.useState(false);
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploadingAvatar(true);
+    try {
+      await uploadAvatar(file);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not upload photo", "error");
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
 
   const [searchQ, setSearchQ] = React.useState("");
   const [searchResults, setSearchResults] = React.useState<UserSummary[]>([]);
@@ -115,13 +131,43 @@ function FriendsPage() {
   return (
     <div>
       <section className="festita-stage border-b border-white/10">
-        <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
-          <h1 className="font-display text-3xl font-extrabold text-[var(--stage-foreground)]">
-            Friends &amp; circles
-          </h1>
-          <p className="mt-1 text-sm text-[var(--stage-muted)]">
-            See which friends are going nearby and invite whole crews in one tap.
-          </p>
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-6 sm:px-6">
+          <div>
+            <h1 className="font-display text-3xl font-extrabold text-[var(--stage-foreground)]">
+              Friends &amp; circles
+            </h1>
+            <p className="mt-1 text-sm text-[var(--stage-muted)]">
+              See which friends are going nearby and invite whole crews in one tap.
+            </p>
+          </div>
+          <div className="flex items-center gap-3 rounded-full border border-white/15 bg-white/8 p-1.5 pr-4">
+            <UserAvatar
+              name={user.displayName}
+              avatarUrl={user.avatarUrl}
+              size="lg"
+              className="ring-2 ring-white/25"
+            />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold text-white">{user.displayName}</p>
+              <p className="truncate text-xs text-white/70">@{user.handle}</p>
+            </div>
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => void handleAvatarUpload(e)}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={uploadingAvatar}
+              onClick={() => avatarInputRef.current?.click()}
+              className="ml-1 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-white/25 cursor-pointer"
+            >
+              <Camera className="h-3.5 w-3.5" />
+              {uploadingAvatar ? "Saving..." : "Change photo"}
+            </button>
+          </div>
         </div>
       </section>
 
@@ -151,11 +197,14 @@ function FriendsPage() {
                 {searchResults.map((u) => (
                   <div
                     key={u.id}
-                    className="flex items-center justify-between rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--background)] px-3 py-2"
+                    className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--background)] px-3 py-2"
                   >
-                    <div>
-                      <p className="text-sm font-semibold">{u.displayName}</p>
-                      <p className="text-xs text-[var(--muted-foreground)]">@{u.handle}</p>
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <UserAvatar name={u.displayName} avatarUrl={u.avatarUrl} size="lg" />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold">{u.displayName}</p>
+                        <p className="truncate text-xs text-[var(--muted-foreground)]">@{u.handle}</p>
+                      </div>
                     </div>
                     <Button size="sm" variant="outline" onClick={() => void addFriend(u.id)}>
                       <UserPlus className="h-3.5 w-3.5" />
@@ -176,9 +225,18 @@ function FriendsPage() {
                     key={req.id}
                     className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] bg-[var(--background)] p-2.5"
                   >
-                    <div>
-                      <p className="text-sm font-semibold">{req.friend.displayName}</p>
-                      <p className="text-xs text-[var(--muted-foreground)]">@{req.friend.handle}</p>
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <UserAvatar
+                        name={req.friend.displayName}
+                        avatarUrl={req.friend.avatarUrl}
+                        size="lg"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold">{req.friend.displayName}</p>
+                        <p className="truncate text-xs text-[var(--muted-foreground)]">
+                          @{req.friend.handle}
+                        </p>
+                      </div>
                     </div>
                     <div className="flex gap-1.5">
                       <Button size="sm" variant="going" onClick={() => void respond(req.id, "accept")}>
@@ -205,9 +263,11 @@ function FriendsPage() {
                   key={item.id}
                   className="flex items-center gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--background)] p-3"
                 >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-xs font-extrabold text-[var(--accent-foreground)]">
-                    {getInitials(item.friend.displayName)}
-                  </span>
+                  <UserAvatar
+                    name={item.friend.displayName}
+                    avatarUrl={item.friend.avatarUrl}
+                    size="lg"
+                  />
                   <div className="min-w-0">
                     <p className="truncate text-sm font-bold">{item.friend.displayName}</p>
                     <p className="truncate text-xs text-[var(--muted-foreground)]">
@@ -232,11 +292,16 @@ function FriendsPage() {
                   {suggestions.map((s) => (
                     <div
                       key={s.id}
-                      className="flex items-center justify-between rounded-[var(--radius-control)] border border-[var(--border)] px-3 py-2"
+                      className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--border)] px-3 py-2"
                     >
-                      <div>
-                        <p className="text-sm font-semibold">{s.displayName}</p>
-                        <p className="text-xs text-[var(--muted-foreground)]">@{s.handle}</p>
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <UserAvatar name={s.displayName} avatarUrl={s.avatarUrl} size="lg" />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold">{s.displayName}</p>
+                          <p className="truncate text-xs text-[var(--muted-foreground)]">
+                            @{s.handle}
+                          </p>
+                        </div>
                       </div>
                       <Button size="sm" variant="outline" onClick={() => void addFriend(s.id)}>
                         <UserPlus className="h-3.5 w-3.5" />
@@ -280,7 +345,12 @@ function FriendsPage() {
                   </div>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {circle.members.map((m) => (
-                      <Badge key={m.id} variant="default" className="text-[11px]">
+                      <Badge
+                        key={m.id}
+                        variant="default"
+                        className="inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 text-[11px]"
+                      >
+                        <UserAvatar name={m.displayName} avatarUrl={m.avatarUrl} size="xs" />
                         {m.displayName}
                       </Badge>
                     ))}
@@ -315,12 +385,17 @@ function FriendsPage() {
                               : [...prev, f.friend.id],
                           )
                         }
-                        className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                        className={`inline-flex items-center gap-1.5 rounded-full border pl-1 pr-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                           active
                             ? "border-[var(--going)] bg-[var(--going)] text-[var(--going-foreground)]"
                             : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)]"
                         }`}
                       >
+                        <UserAvatar
+                          name={f.friend.displayName}
+                          avatarUrl={f.friend.avatarUrl}
+                          size="xs"
+                        />
                         {f.friend.displayName}
                       </button>
                     );

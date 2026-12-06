@@ -1,8 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { Calendar, Lock, MapPin, Sparkles, Users } from "lucide-react";
+import { Calendar, Lock, MapPin, Sparkles } from "lucide-react";
 import type { EventCardDto } from "@festita/shared";
 import { EVENT_CATEGORY_LABELS } from "@festita/shared";
 import { EventPosterArt } from "./EventPosterArt";
+import { AvatarStack } from "./UserAvatar";
 import { Badge } from "./ui/badge";
 import {
   cn,
@@ -114,7 +115,7 @@ export function EventCard({
             )}
           />
 
-          <div className="sm:w-full sm:text-center">
+          <div className="sm:flex sm:w-full sm:flex-col sm:items-center sm:text-center">
             <span className="inline-flex items-center gap-1 rounded-full bg-[#0B1F1E] px-2.5 py-1 text-[11px] font-bold text-[#F8F6F1]">
               <Sparkles className="h-3 w-3 text-[#FFB800]" />
               Featured
@@ -122,7 +123,18 @@ export function EventCard({
             <p className="mt-2 text-xs font-semibold text-[#556461]">
               {EVENT_CATEGORY_LABELS[event.category]}
             </p>
-            <p className="tabular-nums mt-0.5 text-sm font-bold text-[#0B1F1E]">
+            {event.goingPreview.length > 0 && (
+              <div className="mt-2">
+                <AvatarStack
+                  users={event.goingPreview}
+                  totalCount={event.goingCount}
+                  max={4}
+                  size="sm"
+                  ringClassName="ring-2 ring-[#FFFDF9]"
+                />
+              </div>
+            )}
+            <p className="tabular-nums mt-1.5 text-sm font-bold text-[#0B1F1E]">
               {event.goingCount} going
             </p>
             {spotsLeft !== null && (
@@ -208,8 +220,13 @@ export function EventCard({
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="tabular-nums inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--foreground)]">
-              <Users className="h-3.5 w-3.5 text-[var(--going)]" />
+            <AvatarStack
+              users={event.goingPreview}
+              totalCount={event.goingCount}
+              max={3}
+              size="sm"
+            />
+            <span className="tabular-nums text-xs font-semibold text-[var(--foreground)]">
               {event.goingCount} going
             </span>
             {event.friendsGoing.length > 0 && (

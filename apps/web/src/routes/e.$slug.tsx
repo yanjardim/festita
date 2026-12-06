@@ -7,11 +7,12 @@ import { getApiClient } from "@/lib/api";
 import { EventPosterArt } from "@/components/EventPosterArt";
 import { TicketRsvpDock } from "@/components/TicketRsvpDock";
 import { EventHub } from "@/components/EventHub";
+import { AvatarStack, UserAvatar } from "@/components/UserAvatar";
 import { Map, MapMarker } from "@/components/ui/map";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { formatEventRange, getInitials } from "@/lib/utils";
+import { formatEventRange } from "@/lib/utils";
 
 export const Route = createFileRoute("/e/$slug")({
   loader: async ({ params }) => {
@@ -136,13 +137,18 @@ function EventDetailPage() {
 
             <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-[var(--muted-foreground)]">
               <span className="inline-flex items-center gap-2 font-semibold text-[var(--foreground)]">
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--accent)] text-xs font-extrabold text-[var(--accent-foreground)]">
-                  {getInitials(event.host.displayName)}
-                </span>
+                <UserAvatar
+                  name={event.host.displayName}
+                  avatarUrl={event.host.avatarUrl}
+                  size="md"
+                />
                 Hosted by {event.host.displayName}
               </span>
               {event.cohosts.length > 0 && (
-                <span>with {event.cohosts.map((c) => c.displayName).join(", ")}</span>
+                <span className="inline-flex items-center gap-2">
+                  <AvatarStack users={event.cohosts} max={3} size="xs" />
+                  <span>with {event.cohosts.map((c) => c.displayName).join(", ")}</span>
+                </span>
               )}
             </div>
           </div>

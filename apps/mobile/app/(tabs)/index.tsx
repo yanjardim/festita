@@ -11,7 +11,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { MapPin, Users } from "lucide-react-native";
+import { MapPin } from "lucide-react-native";
 import {
   EVENT_CATEGORIES,
   EVENT_CATEGORY_LABELS,
@@ -23,6 +23,7 @@ import { mobileApi } from "@/lib/auth";
 import { formatShortDate, formatTime24 } from "@/lib/config";
 import { Badge, Input } from "@/components/ui/card";
 import { EventPosterArt, FestitaWordmark } from "@/components/ui/FestitaMark";
+import { AvatarStack } from "@/components/ui/UserAvatar";
 
 const C = festitaColors.light;
 
@@ -171,7 +172,13 @@ export default function ExploreScreen() {
                   </View>
                   <View style={styles.footerRow}>
                     <View style={styles.metaRow}>
-                      <Users size={14} color={C.verdigris} />
+                      <AvatarStack
+                        users={item.goingPreview}
+                        totalCount={item.goingCount}
+                        max={3}
+                        size={24}
+                        borderColor={C.surface}
+                      />
                       <Text style={styles.goingText}>{item.goingCount} going</Text>
                     </View>
                     {item.friendsGoing.length > 0 ? (

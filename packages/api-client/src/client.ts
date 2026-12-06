@@ -38,9 +38,10 @@ export class ApiError extends Error {
 
 export interface TokenStore {
   getAccessToken: () => string | null | Promise<string | null>;
-  getRefreshToken: () => string | null | Promise<string | null>;
-  setTokens: (accessToken: string, refreshToken: string) => void | Promise<void>;
+  getRefreshToken?: () => string | null | Promise<string | null>;
+  setTokens: (accessToken: string, refreshToken?: string) => void | Promise<void>;
   clearTokens: () => void | Promise<void>;
+  getCookieHeader?: () => string | null | Promise<string | null>;
 }
 
 export interface FestitaClientOptions {
@@ -55,7 +56,6 @@ export class FestitaClient {
   private readonly tokenStore?: TokenStore;
   private readonly fetchImpl: typeof fetch;
   private readonly credentials?: RequestCredentials;
-  private refreshPromise: Promise<boolean> | null = null;
 
   constructor(options: FestitaClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
@@ -64,11 +64,19 @@ export class FestitaClient {
     this.credentials = options.credentials;
   }
 
-  private async request<T>(
-    path: string,
-    init: RequestInit = {},
-    allowRefresh = true,
-  ): Promise<T> {
+  getBaseUrl(): string {
+    return this.baseUrl;
+  }
+
+  resolveMediaUrl(url: string | null | undefined): string | null {
+    if (!url) return null;
+    if (url.startsWith("/")) {
+      return `${this.baseUrl}${url}`;
+    }
+    return url;
+  }
+
+  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const headers = new Headers(init.headers);
     if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
@@ -79,25 +87,35 @@ export class FestitaClient {
       headers.set("Authorization", `Bearer ${token}`);
     }
 
+    const cookieHeader = this.tokenStore?.getCookieHeader
+      ? await this.tokenStore.getCookieHeader()
+      : null;
+    if (cookieHeader && !headers.has("Cookie")) {
+      headers.set("Cookie", cookieHeader);
+    }
+
     const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
       ...init,
       headers,
       credentials: this.credentials,
     });
 
-    if (response.status === 401 && allowRefresh && this.tokenStore) {
-      const refreshed = await this.tryRefresh();
-      if (refreshed) {
-        return this.request<T>(path, init, false);
-      }
+    const refreshedAuthToken = response.headers.get("set-auth-token");
+    if (refreshedAuthToken && this.tokenStore) {
+      await this.tokenStore.setTokens(refreshedAuthToken);
     }
 
     if (!response.ok) {
       let message = `Request failed (${response.status})`;
       let details: unknown;
       try {
-        const errBody = (await response.json()) as { error?: string; details?: unknown };
+        const errBody = (await response.json()) as {
+          error?: string;
+          message?: string;
+          details?: unknown;
+        };
         if (errBody.error) message = errBody.error;
+        else if (errBody.message) message = errBody.message;
         details = errBody.details;
       } catch {
         // non-JSON error body
@@ -116,63 +134,68 @@ export class FestitaClient {
     return (await response.text()) as T;
   }
 
-  private async tryRefresh(): Promise<boolean> {
-    if (!this.tokenStore) return false;
-    if (this.refreshPromise) return this.refreshPromise;
+  // --- Better Auth ---
+  private async authRequest(path: string, payload: Record<string, unknown>): Promise<AuthResponse> {
+    const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      credentials: this.credentials,
+    });
 
-    this.refreshPromise = (async () => {
+    if (!response.ok) {
+      let message = `Authentication failed (${response.status})`;
+      let details: unknown;
       try {
-        const refreshToken = await this.tokenStore!.getRefreshToken();
-        if (!refreshToken) return false;
-        const response = await this.fetchImpl(`${this.baseUrl}/api/v1/auth/refresh`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ refreshToken }),
-          credentials: this.credentials,
-        });
-        if (!response.ok) {
-          await this.tokenStore!.clearTokens();
-          return false;
-        }
-        const data = (await response.json()) as AuthResponse;
-        await this.tokenStore!.setTokens(data.accessToken, data.refreshToken);
-        return true;
+        const errBody = (await response.json()) as {
+          message?: string;
+          error?: string;
+          code?: string;
+        };
+        if (errBody.message) message = errBody.message;
+        else if (errBody.error) message = errBody.error;
+        details = errBody;
       } catch {
-        return false;
-      } finally {
-        this.refreshPromise = null;
+        // non-JSON error body
       }
-    })();
+      throw new ApiError(response.status, message, details);
+    }
 
-    return this.refreshPromise;
+    const data = (await response.json()) as { token?: string; user?: AuthUser };
+    const sessionToken = response.headers.get("set-auth-token") ?? data.token ?? "";
+    if (sessionToken && this.tokenStore) {
+      await this.tokenStore.setTokens(sessionToken);
+    }
+
+    // Hydrate full Festita profile (handle, avatarUrl, bio, homeCity, calendarToken)
+    const { user } = await this.me();
+    return { user, accessToken: sessionToken };
   }
 
-  // --- Auth ---
   async register(input: RegisterInput): Promise<AuthResponse> {
-    const res = await this.request<AuthResponse>("/api/v1/auth/register", {
-      method: "POST",
-      body: JSON.stringify(input),
-    }, false);
-    if (this.tokenStore) await this.tokenStore.setTokens(res.accessToken, res.refreshToken);
-    return res;
+    return this.authRequest("/api/auth/sign-up/email", {
+      email: input.email,
+      password: input.password,
+      name: input.displayName,
+      displayName: input.displayName,
+      handle: input.handle,
+      homeCity: input.homeCity,
+    });
   }
 
   async login(input: LoginInput): Promise<AuthResponse> {
-    const res = await this.request<AuthResponse>("/api/v1/auth/login", {
-      method: "POST",
-      body: JSON.stringify(input),
-    }, false);
-    if (this.tokenStore) await this.tokenStore.setTokens(res.accessToken, res.refreshToken);
-    return res;
+    return this.authRequest("/api/auth/sign-in/email", {
+      email: input.email,
+      password: input.password,
+    });
   }
 
   async logout(): Promise<void> {
-    const refreshToken = this.tokenStore ? await this.tokenStore.getRefreshToken() : null;
     try {
-      await this.request("/api/v1/auth/logout", {
+      await this.request("/api/auth/sign-out", {
         method: "POST",
-        body: JSON.stringify({ refreshToken: refreshToken ?? undefined }),
-      }, false);
+        body: JSON.stringify({}),
+      });
     } finally {
       if (this.tokenStore) await this.tokenStore.clearTokens();
     }
@@ -383,6 +406,22 @@ export class FestitaClient {
       form.append("file", file, filename);
     }
     return this.request<{ url: string }>("/api/v1/uploads/cover", {
+      method: "POST",
+      body: form,
+    });
+  }
+
+  async uploadAvatar(
+    file: File | Blob | { uri: string; name: string; type: string },
+    filename = "avatar.jpg",
+  ): Promise<{ url: string; user: AuthUser }> {
+    const form = new FormData();
+    if (typeof file === "object" && file !== null && "uri" in file) {
+      form.append("file", file as unknown as Blob);
+    } else {
+      form.append("file", file, filename);
+    }
+    return this.request<{ url: string; user: AuthUser }>("/api/v1/uploads/avatar", {
       method: "POST",
       body: form,
     });

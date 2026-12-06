@@ -16,7 +16,8 @@ import { Input, Textarea } from "./ui/input";
 import { Badge } from "./ui/badge";
 import { getApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatEventDateShort, formatEventTime, getInitials } from "@/lib/utils";
+import { formatEventDateShort, formatEventTime } from "@/lib/utils";
+import { UserAvatar } from "./UserAvatar";
 
 export interface EventHubProps {
   event: EventDetailDto;
@@ -178,7 +179,12 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
                 className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--card)] p-3"
               >
                 <p className="text-sm text-[var(--foreground)]">{bc.message}</p>
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-xs text-[var(--muted-foreground)]">
+                <div className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-[var(--muted-foreground)]">
+                  <UserAvatar
+                    name={bc.author.displayName}
+                    avatarUrl={bc.author.avatarUrl}
+                    size="xs"
+                  />
                   <span className="font-semibold text-[var(--foreground)]">{bc.author.displayName}</span>
                   <span className="tabular-nums">
                     {formatEventDateShort(bc.createdAt)} at {formatEventTime(bc.createdAt)}
@@ -450,9 +456,12 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
                     key={cm.id}
                     className="flex gap-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--background)] p-3"
                   >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--secondary)] text-xs font-bold text-[var(--foreground)]">
-                      {getInitials(name)}
-                    </span>
+                    <UserAvatar
+                      name={name}
+                      avatarUrl={cm.author?.avatarUrl}
+                      size="lg"
+                      tone="neutral"
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-semibold text-[var(--foreground)]">{name}</span>

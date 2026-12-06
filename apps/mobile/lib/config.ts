@@ -17,6 +17,14 @@ export function resolveMobileApiUrl(
   return "http://localhost:4000";
 }
 
+export function resolveMobileMediaUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  if (url.startsWith("/")) {
+    return `${resolveMobileApiUrl().replace(/\/+$/, "")}${url}`;
+  }
+  return url;
+}
+
 export function formatShortDate(iso: string): string {
   const date = new Date(iso);
   return new Intl.DateTimeFormat("en-US", {
