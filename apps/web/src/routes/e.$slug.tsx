@@ -124,7 +124,7 @@ function EventDetailPage() {
       <div
         aria-hidden={!scrolledPastPoster}
         className={cn(
-          "fixed left-0 right-0 top-16 z-30 overflow-hidden border-b border-white/15 transition-all duration-200",
+          "fixed left-0 right-0 top-14 z-30 overflow-hidden border-b border-white/15 transition-all duration-200 md:top-16",
           scrolledPastPoster
             ? "pointer-events-auto translate-y-0 opacity-100"
             : "pointer-events-none -translate-y-2 opacity-0",
@@ -174,21 +174,42 @@ function EventDetailPage() {
         </div>
       </div>
 
+      {/* Mobile-web full-bleed hero poster with floating back button (matches Mobile) */}
+      <div className="relative h-64 w-full overflow-hidden bg-[var(--stage)] md:hidden">
+        <EventPosterArt
+          coverUrl={event.coverUrl}
+          coverPreset={event.coverPreset}
+          title={event.title}
+        />
+        <div className="pointer-events-none absolute inset-0 bg-[#0B1F1E]/25" />
+        <Link
+          to="/discover"
+          aria-label="Back to Discover"
+          className="absolute left-4 top-4 flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-[#0B1F1E]/70 text-white backdrop-blur-xs"
+        >
+          <ArrowLeft className="h-4 w-4" />
+        </Link>
+        <div className="absolute bottom-9 left-4 flex flex-wrap gap-2">
+          <Badge variant="marigold">{EVENT_CATEGORY_LABELS[event.category]}</Badge>
+          {event.status === "cancelled" && <Badge variant="destructive">Cancelled</Badge>}
+        </div>
+      </div>
+
       {/* Floating Porcelain Linen Sheet */}
-      <div className="mx-auto max-w-6xl px-0 pt-2 sm:px-3 lg:px-4">
-        <div className="festita-sheet px-4 py-6 shadow-[0_24px_60px_rgba(0,0,0,0.25)] sm:px-6">
+      <div className="relative z-10 mx-auto -mt-6 max-w-6xl px-0 md:mt-0 md:px-3 md:pt-2 lg:px-4">
+        <div className="festita-sheet px-4 py-5 shadow-[0_24px_60px_rgba(0,0,0,0.25)] sm:px-6 md:py-6">
           <Link
             to="/discover"
-            className="mb-5 inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+            className="mb-5 hidden items-center gap-1.5 text-sm font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] md:inline-flex"
           >
             <ArrowLeft className="h-4 w-4" />
             Back to Discover
           </Link>
 
-          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
             {/* Left Editorial Column */}
-            <div className="space-y-6 lg:col-span-7 xl:col-span-8">
-              <div className="relative aspect-[16/9] w-full overflow-hidden rounded-[var(--radius-ticket)] border border-[var(--border)] shadow-[var(--shadow-ticket)]">
+            <div className="space-y-5 lg:col-span-7 lg:space-y-6 xl:col-span-8">
+              <div className="relative hidden aspect-[16/9] w-full overflow-hidden rounded-[var(--radius-ticket)] border border-[var(--border)] shadow-[var(--shadow-ticket)] md:block">
                 <EventPosterArt
                   coverUrl={event.coverUrl}
                   coverPreset={event.coverPreset}
@@ -314,7 +335,7 @@ function EventDetailPage() {
 
             {/* Right Sticky Ticket Response Dock */}
             <aside className="lg:col-span-5 xl:col-span-4">
-              <div className="sticky top-32">
+              <div className="lg:sticky lg:top-32">
                 <TicketRsvpDock
                   event={event}
                   guestEmail={guestEmail}

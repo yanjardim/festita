@@ -1,10 +1,11 @@
 import * as React from "react";
 import { Link } from "@tanstack/react-router";
-import { MapPin, RefreshCw, Users } from "lucide-react";
+import { MapPin, RefreshCw } from "lucide-react";
 import type { EventCardDto } from "@festita/shared";
 import { EVENT_CATEGORY_LABELS } from "@festita/shared";
 import { Map, MapControls, MapMarker, MapPopup, useMap, type MapBoundsPayload } from "./ui/map";
 import { EventPosterArt } from "./EventPosterArt";
+import { AvatarStack } from "./UserAvatar";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { cn, formatEventDateShort, formatEventTime } from "@/lib/utils";
@@ -140,10 +141,17 @@ export function DiscoveryMap({
                   <span className="truncate">{selectedEvent.neighborhood}</span>
                 </p>
                 <div className="mt-3 flex items-center justify-between gap-2">
-                  <span className="tabular-nums inline-flex items-center gap-1 text-xs font-semibold text-[var(--foreground)]">
-                    <Users className="h-3.5 w-3.5 text-[var(--going)]" />
-                    {selectedEvent.goingCount} going
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <AvatarStack
+                      users={selectedEvent.goingPreview}
+                      totalCount={selectedEvent.goingCount}
+                      max={3}
+                      size="xs"
+                    />
+                    <span className="tabular-nums text-xs font-semibold text-[var(--foreground)]">
+                      {selectedEvent.goingCount} going
+                    </span>
+                  </div>
                   <Button asChild size="sm" className="h-8 px-3.5 text-xs">
                     <Link to="/e/$slug" params={{ slug: selectedEvent.slug }}>
                       Open pass

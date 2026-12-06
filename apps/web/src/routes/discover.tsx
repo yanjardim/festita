@@ -220,29 +220,60 @@ function DiscoverPage() {
           {view === "nearby" ? (
             <>
               {/* Search + Filter Ribbon */}
-              <div className="flex flex-col gap-3.5 border-b border-[var(--border)] pb-5">
-                <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                  <div className="relative w-full md:max-w-sm">
-                    <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted-foreground)]" />
-                    <Input
-                      placeholder="Search neighborhood, vinyl, run, dinner..."
-                      value={searchText}
-                      onChange={(e) => setSearchText(e.target.value)}
-                      className="rounded-full pl-10 pr-9"
-                    />
-                    {searchText && (
+              <div className="flex flex-col gap-3 border-b border-[var(--border)] pb-4">
+                <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
+                  <div className="flex items-center gap-2 md:w-full md:max-w-sm">
+                    <div className="relative min-w-0 flex-1">
+                      <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted-foreground)]" />
+                      <Input
+                        placeholder="Search neighborhood, music, dinner..."
+                        value={searchText}
+                        onChange={(e) => setSearchText(e.target.value)}
+                        className="rounded-full pl-10 pr-9"
+                      />
+                      {searchText && (
+                        <button
+                          type="button"
+                          aria-label="Clear search"
+                          onClick={() => setSearchText("")}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="inline-flex shrink-0 rounded-full border border-[var(--border)] bg-[var(--secondary)] p-0.5 lg:hidden">
                       <button
                         type="button"
-                        aria-label="Clear search"
-                        onClick={() => setSearchText("")}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
+                        onClick={() => setMobileMode("list")}
+                        className={cn(
+                          "inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer",
+                          mobileMode === "list"
+                            ? "bg-[var(--stage)] text-white"
+                            : "text-[var(--foreground)]",
+                        )}
                       >
-                        <X className="h-3.5 w-3.5" />
+                        <List className="h-3.5 w-3.5" />
+                        List
                       </button>
-                    )}
+                      <button
+                        type="button"
+                        onClick={() => setMobileMode("map")}
+                        className={cn(
+                          "inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer",
+                          mobileMode === "map"
+                            ? "bg-[var(--stage)] text-white"
+                            : "text-[var(--foreground)]",
+                        )}
+                      >
+                        <MapIcon className="h-3.5 w-3.5" />
+                        Map
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5">
                     {TIME_CHIPS.map((chip) => {
                       const active = timeFilter === chip.value;
                       return (
@@ -251,7 +282,7 @@ function DiscoverPage() {
                           type="button"
                           onClick={() => setTimeFilter(chip.value)}
                           className={cn(
-                            "rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
+                            "shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer",
                             active
                               ? "bg-[var(--accent)] text-[var(--accent-foreground)] shadow-xs"
                               : "border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)]",
@@ -261,30 +292,11 @@ function DiscoverPage() {
                         </button>
                       );
                     })}
-
-                    <div className="ml-auto flex items-center gap-1.5 lg:hidden">
-                      <Button
-                        size="sm"
-                        variant={mobileMode === "list" ? "ink" : "outline"}
-                        onClick={() => setMobileMode("list")}
-                      >
-                        <List className="h-3.5 w-3.5" />
-                        List
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant={mobileMode === "map" ? "ink" : "outline"}
-                        onClick={() => setMobileMode("map")}
-                      >
-                        <MapIcon className="h-3.5 w-3.5" />
-                        Map
-                      </Button>
-                    </div>
                   </div>
                 </div>
 
                 {/* Category Pills */}
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
                   <button
                     type="button"
                     onClick={() => setCategory(undefined)}
@@ -393,7 +405,7 @@ function DiscoverPage() {
                     mobileMode === "list" ? "hidden lg:block" : "block",
                   )}
                 >
-                  <div className="sticky top-20 h-[70vh] min-h-[480px] lg:h-[calc(100vh-6.5rem)]">
+                  <div className="h-[62dvh] min-h-[400px] lg:sticky lg:top-20 lg:h-[calc(100vh-6.5rem)]">
                     <DiscoveryMap
                       events={events}
                       hoveredEventId={hoveredId}

@@ -9,6 +9,7 @@ import {
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import appCss from "@/styles/app.css?url";
 import { Header } from "@/components/Header";
+import { MobileBottomNav } from "@/components/MobileBottomNav";
 import { FestitaLogo } from "@/components/FestitaLogo";
 import { AuthProvider } from "@/lib/auth";
 import { ThemeProvider } from "@/lib/theme";
@@ -21,7 +22,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { name: "theme-color", content: "#0B1F1E" },
       { title: "Festita — Gatherings worth showing up to" },
       {
@@ -39,7 +40,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Syne:wght@600;700;800&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap",
       },
     ],
   }),
@@ -59,10 +60,10 @@ function RootLayout() {
             <AuthProvider>
               <div className="flex min-h-screen flex-col bg-[var(--stage)]">
                 <Header />
-                <main className="flex-1">
+                <main className="flex-1 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
                   <Outlet />
                 </main>
-                <footer className="bg-[var(--stage)] text-[var(--stage-foreground)]">
+                <footer className="hidden bg-[var(--stage)] text-[var(--stage-foreground)] md:block">
                   <div className="mx-auto flex max-w-[1440px] flex-col items-start justify-between gap-6 px-4 py-10 sm:flex-row sm:items-center sm:px-6">
                     <div>
                       <FestitaLogo onDark />
@@ -89,6 +90,7 @@ function RootLayout() {
                     </nav>
                   </div>
                 </footer>
+                <MobileBottomNav />
               </div>
             </AuthProvider>
           </ThemeProvider>

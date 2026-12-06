@@ -46,8 +46,8 @@
   --shadow-press: 0 2px 8px rgba(242, 46, 91, 0.22);
   --shadow-press-lg: 0 10px 26px rgba(11, 31, 30, 0.12);
 
-  --font-display: "Syne", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 }
 
 .dark {

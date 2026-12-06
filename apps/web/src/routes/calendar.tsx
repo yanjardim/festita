@@ -252,9 +252,9 @@ function CalendarPage() {
 
       {/* Floating Porcelain Linen Sheet */}
       <div className="mx-auto max-w-[1440px] px-0 sm:px-3 lg:px-4">
-        <div className="festita-sheet px-4 py-6 shadow-[0_24px_60px_rgba(0,0,0,0.22)] sm:px-6">
+        <div className="festita-sheet px-4 py-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] sm:px-6 sm:py-6">
           {/* Color-coded Filter Pills */}
-          <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] pb-5">
+          <div className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto border-b border-[var(--border)] pb-4">
             {(
               [
                 { key: "all", label: `All (${counts.all})`, dot: null },
@@ -274,7 +274,7 @@ function CalendarPage() {
                   type="button"
                   onClick={() => setFilter(pill.key)}
                   className={cn(
-                    "inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer",
+                    "inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer",
                     active
                       ? "border-[var(--stage)] bg-[var(--stage)] text-white"
                       : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)]",
@@ -292,11 +292,11 @@ function CalendarPage() {
             })}
           </div>
 
-          <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Left Column: Real Interactive Month Grid + Sync Box */}
             <aside className="space-y-4 lg:col-span-5">
-              <div className="sticky top-20 space-y-4">
-                <Card className="p-5">
+              <div className="space-y-4 lg:sticky lg:top-20">
+                <Card className="p-4 sm:p-5">
                   <div className="mb-4 flex items-center justify-between">
                     <button
                       type="button"
@@ -356,7 +356,7 @@ function CalendarPage() {
                           type="button"
                           onClick={() => setSelectedDay((prev) => (prev === key ? null : key))}
                           className={cn(
-                            "flex h-12 flex-col items-center justify-center gap-1 rounded-xl transition-colors cursor-pointer",
+                            "flex h-11 flex-col items-center justify-center gap-1 rounded-xl transition-colors cursor-pointer sm:h-12",
                             isSelected
                               ? "bg-[var(--stage)] text-white"
                               : isTodayCell

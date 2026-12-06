@@ -234,10 +234,10 @@ export function TicketRsvpDock({
 
   return (
     <div className="space-y-4">
-      <TicketCard className="p-5">
+      <TicketCard className="p-4 sm:p-5">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h2 className="font-display text-lg font-bold text-[var(--foreground)]">
+            <h2 className="font-display text-lg font-extrabold text-[var(--foreground)]">
               {myStatus === "going"
                 ? "You're on the list"
                 : myStatus === "waitlisted"
@@ -253,21 +253,21 @@ export function TicketRsvpDock({
           {myStatus === "waitlisted" && <Badge variant="fiesta">Waitlisted</Badge>}
         </div>
 
-        <div className="mt-4 flex items-center gap-2">
+        <div className="mt-4 flex items-center gap-1.5 sm:gap-2">
           <Button
             variant={myStatus === "going" ? "going" : "default"}
             disabled={submitting || event.status === "cancelled"}
             onClick={() => void submitRsvp("going")}
-            className="flex-1 whitespace-nowrap px-2.5 text-xs sm:text-sm"
+            className="min-w-0 flex-[1.05] gap-1 whitespace-nowrap px-2 text-xs sm:px-3 sm:text-sm"
           >
-            {myStatus === "going" && <Check className="h-4 w-4 shrink-0" />}
+            {myStatus === "going" && <Check className="h-3.5 w-3.5 shrink-0" />}
             I'm going
           </Button>
           <Button
             variant={myStatus === "maybe" ? "ink" : "outline"}
             disabled={submitting || event.status === "cancelled"}
             onClick={() => void submitRsvp("maybe")}
-            className="flex-[0.8] whitespace-nowrap px-2.5 text-xs sm:text-sm"
+            className="min-w-0 flex-[0.8] whitespace-nowrap px-2 text-xs sm:px-3 sm:text-sm"
           >
             Maybe
           </Button>
@@ -275,7 +275,7 @@ export function TicketRsvpDock({
             variant={myStatus === "cant_go" ? "destructive" : "secondary"}
             disabled={submitting || event.status === "cancelled"}
             onClick={() => void submitRsvp("cant_go")}
-            className="flex-[1.15] whitespace-nowrap px-2.5 text-xs sm:text-sm"
+            className="min-w-0 flex-[1.2] whitespace-nowrap px-2 text-xs sm:px-3 sm:text-sm"
           >
             Can't make it
           </Button>

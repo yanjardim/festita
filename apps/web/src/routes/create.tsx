@@ -1,12 +1,11 @@
 import * as React from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ImagePlus, Lock, MapPin, Plus, Search, Trash2, Users } from "lucide-react";
+import { ImagePlus, Lock, MapPin, Plus, Search, Trash2 } from "lucide-react";
 import {
   EVENT_CATEGORIES,
   EVENT_CATEGORY_LABELS,
   type EventCategory,
   type EventVisibility,
-  type FriendCircleDto,
 } from "@festita/shared";
 import { festitaCoverPresets } from "@festita/design-tokens";
 import { getApiClient } from "@/lib/api";
@@ -69,18 +68,7 @@ function CreateEventPage() {
   ]);
   const [newBringLabel, setNewBringLabel] = React.useState("");
   const [newBringQty, setNewBringQty] = React.useState("1");
-
-  const [circles, setCircles] = React.useState<FriendCircleDto[]>([]);
-  const [selectedCircles, setSelectedCircles] = React.useState<string[]>([]);
   const [submitting, setSubmitting] = React.useState(false);
-
-  React.useEffect(() => {
-    if (!user) return;
-    void getApiClient()
-      .listCircles()
-      .then((res) => setCircles(res.circles))
-      .catch(() => {});
-  }, [user]);
 
   const handleGeocode = async () => {
     if (!geoSearch.trim()) return;
@@ -151,7 +139,7 @@ function CreateEventPage() {
         cohostIds: [],
         initialBringItems: bringItems.filter((i) => i.label.trim()),
         inviteUserIds: [],
-        inviteCircleIds: selectedCircles,
+        inviteCircleIds: [],
       });
       toast("Event published", "success");
       await navigate({ to: "/e/$slug", params: { slug: res.event.slug } });
@@ -480,21 +468,23 @@ function CreateEventPage() {
                   </div>
                 ))}
               </div>
-              <div className="mt-2 flex gap-2">
+              <div className="mt-2 flex min-w-0 gap-2">
                 <Input
                   placeholder="Add item..."
                   value={newBringLabel}
                   onChange={(e) => setNewBringLabel(e.target.value)}
+                  className="min-w-0 flex-1"
                 />
                 <Input
                   placeholder="Qty"
                   value={newBringQty}
                   onChange={(e) => setNewBringQty(e.target.value)}
-                  className="w-24"
+                  className="w-20 shrink-0"
                 />
                 <Button
                   type="button"
                   variant="outline"
+                  className="shrink-0"
                   onClick={() => {
                     if (!newBringLabel.trim()) return;
                     setBringItems((prev) => [
@@ -509,38 +499,6 @@ function CreateEventPage() {
                 </Button>
               </div>
             </div>
-
-            {circles.length > 0 && (
-              <div className="border-t border-[var(--border)] pt-4">
-                <h2 className="flex items-center gap-1.5 font-display text-base font-bold">
-                  <Users className="h-4 w-4 text-[var(--primary)]" />
-                  Pre-invite Friend Circles
-                </h2>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {circles.map((c) => {
-                    const active = selectedCircles.includes(c.id);
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() =>
-                          setSelectedCircles((prev) =>
-                            active ? prev.filter((id) => id !== c.id) : [...prev, c.id],
-                          )
-                        }
-                        className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                          active
-                            ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-foreground)]"
-                            : "border-[var(--border)] bg-[var(--secondary)] text-[var(--foreground)] hover:bg-[var(--border)]/50"
-                        }`}
-                      >
-                        {c.name} ({c.members.length})
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
           </Card>
 
           <Button type="submit" size="lg" disabled={submitting} className="w-full">

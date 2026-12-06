@@ -53,6 +53,11 @@
     background-color: var(--stage);
     color: var(--foreground);
     -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
+  }
+
+  body {
+    overflow-x: clip;
   }
 
   h1,
@@ -60,8 +65,17 @@
   h3,
   h4 {
     font-family: var(--font-display);
-    letter-spacing: -0.025em;
+    letter-spacing: -0.03em;
   }
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 .tabular-nums {
@@ -96,10 +110,10 @@
   color: var(--stage-foreground);
 }
 
-/* Die-cut festival ticket pass */
+/* Floating Porcelain Linen layer inside the Midnight Pine-Teal Velvet Frame */
 .festita-sheet {
   background-color: var(--background);
-  border-radius: 28px;
+  border-radius: 26px;
 }
 
 .festita-ticket {

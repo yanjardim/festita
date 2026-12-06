@@ -148,7 +148,7 @@ export function DateCalendarPicker({
       </div>
 
       {open && (
-        <div className="absolute left-0 top-full z-40 mt-2 w-[310px] rounded-[var(--radius-poster)] border border-[var(--border)] bg-[var(--popover)] p-4 shadow-[var(--shadow-ticket)]">
+        <div className="absolute left-0 top-full z-40 mt-2 w-full min-w-[272px] max-w-[min(316px,calc(100vw-2rem))] rounded-[var(--radius-poster)] border border-[var(--border)] bg-[var(--popover)] p-4 shadow-[var(--shadow-ticket)]">
           <div className="flex items-center justify-between">
             <button
               type="button"

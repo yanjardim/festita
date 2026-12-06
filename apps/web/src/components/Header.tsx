@@ -44,7 +44,7 @@ export function Header() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-white/10 bg-[var(--stage)]/95 text-[var(--stage-foreground)] backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6">
+      <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6 md:h-16">
         <div className="flex items-center gap-7">
           <Link to="/" className="focus-visible:outline-none">
             <FestitaLogo onDark />
@@ -73,7 +73,7 @@ export function Header() {
           </nav>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={toggleTheme}
@@ -83,7 +83,7 @@ export function Header() {
             {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
 
-          <Button asChild size="sm" className="h-9 rounded-full px-4">
+          <Button asChild size="sm" className="hidden h-9 rounded-full px-4 md:inline-flex">
             <Link to="/create">
               <Plus className="h-4 w-4" />
               <span>Create event</span>
@@ -103,7 +103,7 @@ export function Header() {
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    className="flex h-9 items-center gap-2 rounded-full border border-white/18 bg-white/10 pl-1.5 pr-3 text-sm font-semibold text-[var(--stage-foreground)] transition-colors hover:bg-white/16 cursor-pointer"
+                    className="flex h-9 items-center gap-2 rounded-full border border-white/18 bg-white/10 pl-1.5 pr-1.5 text-sm font-semibold text-[var(--stage-foreground)] transition-colors hover:bg-white/16 cursor-pointer sm:pr-3"
                   >
                     <UserAvatar
                       name={user.displayName}
@@ -157,7 +157,10 @@ export function Header() {
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => void logout()} className="text-[var(--destructive)]">
+                  <DropdownMenuItem
+                    onSelect={() => void logout()}
+                    className="text-[var(--destructive)]"
+                  >
                     <LogOut className="h-4 w-4" />
                     Sign out
                   </DropdownMenuItem>
@@ -167,49 +170,12 @@ export function Header() {
           ) : (
             <Link
               to="/auth"
-              className="inline-flex h-9 items-center justify-center rounded-full border border-white/20 bg-white/8 px-4 text-xs font-semibold text-[var(--stage-foreground)] transition-colors hover:bg-white/16"
+              className="inline-flex h-9 items-center justify-center rounded-full border border-white/20 bg-white/8 px-3.5 text-xs font-semibold text-[var(--stage-foreground)] transition-colors hover:bg-white/16"
             >
               Sign in
             </Link>
           )}
         </div>
-      </div>
-
-      {/* Mobile web quick nav bar */}
-      <div className="flex items-center justify-around border-t border-white/10 bg-[var(--stage-elevated)] px-2 py-1.5 md:hidden">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const active = pathname.startsWith(item.to);
-          return (
-            <Link
-              key={item.to}
-              to={item.to}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors",
-                active
-                  ? "bg-[var(--primary)] text-white"
-                  : "text-[var(--stage-muted)] hover:text-white",
-              )}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              {item.label}
-            </Link>
-          );
-        })}
-        {user && (
-          <Link
-            to="/profile"
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors",
-              pathname.startsWith("/profile")
-                ? "bg-[var(--primary)] text-white"
-                : "text-[var(--stage-muted)] hover:text-white",
-            )}
-          >
-            <Settings className="h-3.5 w-3.5" />
-            Profile
-          </Link>
-        )}
       </div>
     </header>
   );

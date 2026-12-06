@@ -200,13 +200,14 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
           </div>
 
           {event.canManage && (
-            <form onSubmit={postBroadcast} className="mt-3 flex gap-2">
+            <form onSubmit={postBroadcast} className="mt-3 flex min-w-0 gap-2">
               <Input
                 placeholder="Pin an update for all guests..."
                 value={broadcastMsg}
                 onChange={(e) => setBroadcastMsg(e.target.value)}
+                className="min-w-0 flex-1"
               />
-              <Button type="submit" size="sm" className="h-10 shrink-0 px-4">
+              <Button type="submit" size="sm" className="h-10 shrink-0 px-3.5 sm:px-4">
                 Pin update
               </Button>
             </form>
@@ -283,8 +284,9 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
                       variant={isMine ? "outline" : claimed ? "secondary" : "going"}
                       disabled={claimed && !isMine}
                       onClick={() => void claimItem(item.id)}
+                      className="shrink-0 whitespace-nowrap"
                     >
-                      {isMine ? "Unclaim" : claimed ? "Claimed" : "Claim item"}
+                      {isMine ? "Unclaim" : claimed ? "Claimed" : "Claim"}
                     </Button>
                   </div>
                 );
@@ -435,13 +437,14 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
                   onChange={(e) => setGuestCommentName(e.target.value)}
                 />
               )}
-              <div className="flex gap-2">
+              <div className="flex min-w-0 gap-2">
                 <Input
                   placeholder="Ask a question or drop a note..."
                   value={commentBody}
                   onChange={(e) => setCommentBody(e.target.value)}
+                  className="min-w-0 flex-1"
                 />
-                <Button type="submit" size="sm" className="h-10 shrink-0 px-4">
+                <Button type="submit" size="sm" className="h-10 shrink-0 px-3.5 sm:px-4">
                   <Send className="h-4 w-4" />
                   Post
                 </Button>

@@ -53,16 +53,18 @@ export function EventCard({
         )}
       >
         {/* Left Ticket Poster Panel */}
-        <div className="relative min-h-[196px] flex-1 overflow-hidden sm:min-h-[218px]">
-          <EventPosterArt
-            coverUrl={event.coverUrl}
-            coverPreset={event.coverPreset}
-            title={event.title}
-          />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B1F1E]/88 via-[#0B1F1E]/28 to-transparent" />
+        <div className="relative flex min-h-[246px] flex-1 flex-col justify-between overflow-hidden sm:min-h-[234px]">
+          <div className="absolute inset-0">
+            <EventPosterArt
+              coverUrl={event.coverUrl}
+              coverPreset={event.coverPreset}
+              title={event.title}
+            />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B1F1E]/92 via-[#0B1F1E]/38 to-[#0B1F1E]/15" />
+          </div>
 
           {/* Top Date Seal & Live Indicator */}
-          <div className="absolute left-3.5 top-3.5 flex flex-wrap items-center gap-2">
+          <div className="relative z-10 flex flex-wrap items-center gap-2 p-3.5">
             <span className="inline-flex h-11 w-11 flex-col items-center justify-center rounded-full bg-[var(--accent)] text-[#0B1F1E] shadow-md">
               <span className="text-[9px] font-bold leading-none">{dateParts.weekday}</span>
               <span className="tabular-nums text-sm font-extrabold leading-tight">{dateParts.day}</span>
@@ -76,15 +78,15 @@ export function EventCard({
           </div>
 
           {/* Bottom Poster Copy */}
-          <div className="absolute inset-x-0 bottom-0 p-4 text-white">
+          <div className="relative z-10 p-4 pt-6 text-white">
             <p className="tabular-nums text-xs font-semibold text-[#FFE082]">
               {formatEventDateShort(event.startsAt)} at {formatEventTime(event.startsAt)}
             </p>
-            <h2 className="mt-0.5 line-clamp-2 font-display text-xl font-bold leading-tight text-white sm:text-2xl">
+            <h2 className="mt-0.5 line-clamp-2 font-display text-xl font-extrabold leading-tight text-white sm:text-2xl">
               {event.title}
             </h2>
             {event.description && (
-              <p className="mt-1 line-clamp-2 max-w-xl text-xs leading-relaxed text-white/80">
+              <p className="mt-1 line-clamp-2 max-w-xl text-xs leading-relaxed text-white/82">
                 {event.description}
               </p>
             )}
@@ -104,7 +106,7 @@ export function EventCard({
         </div>
 
         {/* Die-cut Perforated Ticket Stub */}
-        <div className="relative flex flex-row items-center justify-between gap-3 border-t border-dashed border-[#D8D1C3] bg-[#FFFDF9] px-4 py-3.5 sm:w-[180px] sm:flex-col sm:justify-between sm:border-l sm:border-t-0 sm:px-4 sm:py-4">
+        <div className="relative flex flex-row items-center justify-between gap-3 border-t border-dashed border-[#D8D1C3] bg-[#FFFDF9] px-4 py-3.5 sm:w-[184px] sm:flex-col sm:justify-between sm:border-l sm:border-t-0 sm:px-4 sm:py-4">
           <span
             aria-hidden="true"
             className={cn(
@@ -120,16 +122,16 @@ export function EventCard({
             )}
           />
 
-          <div className="sm:flex sm:w-full sm:flex-col sm:items-center sm:text-center">
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#0B1F1E] px-2.5 py-1 text-[11px] font-bold text-[#F8F6F1]">
+          <div className="flex flex-row items-center gap-3 sm:w-full sm:flex-col sm:gap-0 sm:text-center">
+            <span className="hidden items-center gap-1 rounded-full bg-[#0B1F1E] px-2.5 py-1 text-[11px] font-bold text-[#F8F6F1] sm:inline-flex">
               <Sparkles className="h-3 w-3 text-[#FFB800]" />
               Featured
             </span>
-            <p className="mt-2 text-xs font-semibold text-[#556461]">
+            <p className="hidden text-xs font-semibold text-[#556461] sm:mt-2 sm:block">
               {EVENT_CATEGORY_LABELS[event.category]}
             </p>
             {event.goingPreview.length > 0 && (
-              <div className="mt-2">
+              <div className="sm:mt-2">
                 <AvatarStack
                   users={event.goingPreview}
                   totalCount={event.goingCount}
@@ -139,19 +141,21 @@ export function EventCard({
                 />
               </div>
             )}
-            <p className="tabular-nums mt-1.5 text-sm font-bold text-[#0B1F1E]">
-              {event.goingCount} going
-            </p>
-            {spotsLeft !== null && (
-              <p className="tabular-nums text-[11px] font-medium text-[#556461]">
-                {spotsLeft === 0 ? "Waitlist open" : `${spotsLeft} spots left`}
+            <div className="sm:mt-1.5">
+              <p className="tabular-nums text-sm font-bold text-[#0B1F1E]">
+                {event.goingCount} going
               </p>
-            )}
+              {spotsLeft !== null && (
+                <p className="tabular-nums text-[11px] font-medium text-[#556461]">
+                  {spotsLeft === 0 ? "Waitlist open" : `${spotsLeft} spots left`}
+                </p>
+              )}
+            </div>
           </div>
 
           <span
             className={cn(
-              "inline-flex h-9 shrink-0 items-center justify-center rounded-full px-4 text-xs font-bold shadow-xs transition-colors sm:w-full",
+              "inline-flex h-9 shrink-0 items-center justify-center rounded-full px-5 text-xs font-bold shadow-xs transition-colors sm:w-full sm:px-4",
               event.myRsvpStatus === "going"
                 ? "bg-[#12B886] text-white"
                 : "bg-[#F22E5B] text-white group-hover:bg-[#D9214D]",

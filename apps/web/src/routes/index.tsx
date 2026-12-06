@@ -59,22 +59,22 @@ function LandingPage() {
     <div className="bg-[var(--stage)]">
       {/* Opening Pine-Teal Hospitality Stage */}
       <section className="festita-stage">
-        <div className="mx-auto max-w-[1440px] px-4 pb-12 pt-8 sm:px-6 lg:pb-16 lg:pt-12">
-          <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
+        <div className="mx-auto max-w-[1440px] px-4 pb-9 pt-6 sm:px-6 lg:pb-16 lg:pt-12">
+          <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
             {/* Editorial Headline & Grounded Actions */}
             <div className="lg:col-span-5">
-              <h1 className="font-display text-4xl font-extrabold leading-[1.03] tracking-tight text-[var(--stage-foreground)] sm:text-5xl lg:text-[54px]">
+              <h1 className="font-display text-[34px] font-extrabold leading-[1.06] tracking-tight text-[var(--stage-foreground)] sm:text-5xl lg:text-[52px]">
                 Gatherings your friends actually show up to.
               </h1>
 
-              <p className="mt-5 max-w-lg text-base leading-relaxed text-[var(--stage-muted)]">
+              <p className="mt-4 max-w-lg text-sm leading-relaxed text-[var(--stage-muted)] sm:mt-5 sm:text-base">
                 Publish a poster, pin the neighborhood, and send one link. Guests confirm in two
                 taps, claim what they're bringing, and unlock the exact door address only when
                 they're going.
               </p>
 
-              <div className="mt-7 flex flex-wrap items-center gap-3">
-                <Button asChild size="lg" className="h-12 px-6 text-sm">
+              <div className="mt-6 flex flex-wrap items-center gap-2.5 sm:mt-7 sm:gap-3">
+                <Button asChild size="lg" className="h-11 px-5 text-sm sm:h-12 sm:px-6">
                   <Link to="/discover">
                     <Compass className="h-4 w-4" />
                     Explore events
@@ -84,7 +84,7 @@ function LandingPage() {
                   asChild
                   size="lg"
                   variant="outline"
-                  className="h-12 border-white/22 bg-white/8 px-6 text-sm text-white hover:bg-white/16 hover:text-white"
+                  className="h-11 border-white/22 bg-white/8 px-5 text-sm text-white hover:bg-white/16 hover:text-white sm:h-12 sm:px-6"
                 >
                   <Link to="/create">
                     <Plus className="h-4 w-4" />
