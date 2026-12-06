@@ -13,3 +13,4 @@ uploads/
 .DS_Store
 coverage/
 .tanstack
+apps/web/public/maplibre-gl-worker.mjs

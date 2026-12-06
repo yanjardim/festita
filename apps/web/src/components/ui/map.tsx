@@ -58,6 +58,7 @@ export function Map({
   const [mapInstance, setMapInstance] = React.useState<maplibregl.Map | null>(null);
   const [mapLib, setMapLib] = React.useState<typeof maplibregl | null>(null);
   const [isLoaded, setIsLoaded] = React.useState(false);
+  const [mapError, setMapError] = React.useState<string | null>(null);
 
   const onBoundsRef = React.useRef(onBoundsChange);
   const onClickRef = React.useRef(onMapClick);
@@ -71,45 +72,95 @@ export function Map({
     if (!containerRef.current) return;
     let active = true;
     let instance: maplibregl.Map | null = null;
+    let resizeObserver: ResizeObserver | null = null;
+    let triedFallbackStyle = false;
 
-    void import("maplibre-gl").then((ml) => {
-      if (!active || !containerRef.current) return;
-      setMapLib(ml);
+    void import("maplibre-gl")
+      .then((ml) => {
+        if (!active || !containerRef.current) return;
 
-      instance = new ml.Map({
-        container: containerRef.current,
-        style: styleUrl,
-        center,
-        zoom,
-        attributionControl: false,
-      });
+        // Point MapLibre GL v6 to the untouched static worker script synced into `public/`
+        const resolvedWorkerUrl =
+          typeof window !== "undefined"
+            ? new URL("/maplibre-gl-worker.mjs", window.location.origin).href
+            : "/maplibre-gl-worker.mjs";
+        if (typeof ml.setWorkerUrl === "function") {
+          ml.setWorkerUrl(resolvedWorkerUrl);
+        }
 
-      instance.on("load", () => {
-        if (active) setIsLoaded(true);
-      });
+        setMapLib(ml);
 
-      instance.on("moveend", () => {
-        if (!instance || !onBoundsRef.current) return;
-        const b = instance.getBounds();
-        onBoundsRef.current({
-          north: b.getNorth(),
-          south: b.getSouth(),
-          east: b.getEast(),
-          west: b.getWest(),
+        instance = new ml.Map({
+          container: containerRef.current,
+          style: styleUrl,
+          center,
+          zoom,
+          attributionControl: false,
         });
-      });
 
-      instance.on("click", (e: maplibregl.MapMouseEvent) => {
-        if (!onClickRef.current) return;
-        onClickRef.current({ latitude: e.lngLat.lat, longitude: e.lngLat.lng });
-      });
+        if (typeof ResizeObserver !== "undefined" && containerRef.current) {
+          resizeObserver = new ResizeObserver(() => {
+            instance?.resize();
+          });
+          resizeObserver.observe(containerRef.current);
+        }
 
-      setMapInstance(instance);
-    });
+        instance.on("load", () => {
+          if (active) {
+            setMapError(null);
+            setIsLoaded(true);
+          }
+        });
+
+        instance.on("style.load", () => {
+          if (active) {
+            setMapError(null);
+            setIsLoaded(true);
+          }
+        });
+
+        instance.on("error", (ev) => {
+          if (!active) return;
+          if (!triedFallbackStyle && instance) {
+            triedFallbackStyle = true;
+            appliedStyleRef.current = festitaMapStyles.openFreeMapPositron;
+            instance.setStyle(festitaMapStyles.openFreeMapPositron);
+            return;
+          }
+          if (ev?.error?.message) {
+            setMapError(ev.error.message);
+          }
+        });
+
+        instance.on("moveend", () => {
+          if (!instance || !onBoundsRef.current) return;
+          const b = instance.getBounds();
+          onBoundsRef.current({
+            north: b.getNorth(),
+            south: b.getSouth(),
+            east: b.getEast(),
+            west: b.getWest(),
+          });
+        });
+
+        instance.on("click", (e: maplibregl.MapMouseEvent) => {
+          if (!onClickRef.current) return;
+          onClickRef.current({ latitude: e.lngLat.lat, longitude: e.lngLat.lng });
+        });
+
+        setMapInstance(instance);
+      })
+      .catch((err) => {
+        if (active) {
+          setMapError(err instanceof Error ? err.message : "Map failed to initialize");
+        }
+      });
 
     return () => {
       active = false;
+      resizeObserver?.disconnect();
       setIsLoaded(false);
+      setMapError(null);
       setMapInstance(null);
       instance?.remove();
     };
@@ -129,8 +180,8 @@ export function Map({
       <div className={cn("relative h-full w-full overflow-hidden bg-[var(--secondary)]", className)}>
         <div ref={containerRef} className="h-full w-full" />
         {!isLoaded && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[var(--secondary)]/80 text-sm font-medium text-[var(--muted-foreground)]">
-            {t("common.loading")}
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[var(--secondary)]/80 px-4 text-center text-sm font-medium text-[var(--muted-foreground)]">
+            {mapError ?? t("common.loading")}
           </div>
         )}
         {children}
