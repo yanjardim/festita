@@ -19,6 +19,7 @@
     "@festita/i18n": "workspace:*",
     "@festita/shared": "workspace:*",
     "@maplibre/maplibre-react-native": "^11.5.2",
+    "@tanstack/react-form": "^1.33.6",
     "@tanstack/react-query": "^5.108.5",
     "better-auth": "^1.7.29",
     "class-variance-authority": "^0.7.1",

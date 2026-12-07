@@ -1,5 +1,13 @@
 import * as React from "react";
-import { StyleSheet, Text, TextInput, View, type TextInputProps, type ViewProps } from "react-native";
+import {
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type TextInputInstance,
+  type TextInputProps,
+  type ViewProps,
+} from "react-native";
 import { festitaColors, festitaRadii } from "@festita/design-tokens";
 
 const C = festitaColors.light;
@@ -55,15 +63,21 @@ export function TicketDivider() {
   return <View style={styles.divider} />;
 }
 
-export function Input({ style, ...props }: TextInputProps) {
+export const Input: React.ForwardRefExoticComponent<
+  TextInputProps & React.RefAttributes<TextInputInstance>
+> = React.forwardRef<TextInputInstance, TextInputProps>(function Input(
+  { style, ...props },
+  ref,
+) {
   return (
     <TextInput
+      ref={ref}
       placeholderTextColor={C.graphite}
       style={[styles.input, style]}
       {...props}
     />
   );
-}
+});
 
 const styles = StyleSheet.create({
   badge: {
