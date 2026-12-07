@@ -41,6 +41,10 @@ export function Header() {
     { to: "/calendar", label: t("common.calendar"), icon: CalendarDays },
     { to: "/friends", label: t("common.friends"), icon: Users },
   ] as const;
+  // Schedule and friends are only for signed-in users.
+  const visibleNavItems = user
+    ? navItems
+    : navItems.filter((item) => item.to === "/discover");
 
   return (
     <header className="sticky top-0 z-40 border-b border-white/10 bg-[var(--stage)]/95 text-[var(--stage-foreground)] backdrop-blur-md">
@@ -51,7 +55,7 @@ export function Header() {
           </Link>
 
           <nav className="hidden items-center gap-1 md:flex" aria-label="Primary">
-            {navItems.map((item) => {
+            {visibleNavItems.map((item) => {
               const Icon = item.icon;
               const active = pathname.startsWith(item.to);
               return (

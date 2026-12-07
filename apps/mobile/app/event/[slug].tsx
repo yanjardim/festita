@@ -1,7 +1,6 @@
 import * as React from "react";
 import {
   Alert,
-  Animated,
   Pressable,
   ScrollView,
   Share,
@@ -10,6 +9,13 @@ import {
   View,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import Reanimated, {
+  Extrapolation,
+  interpolate,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -38,6 +44,7 @@ import { saveEventToDeviceCalendar } from "@/lib/calendar";
 import { trackMobileEventSignal } from "@/lib/signals";
 import { Button } from "@/components/ui/button";
 import { Badge, Input, TicketCard, TicketDivider } from "@/components/ui/card";
+import { KeyboardFormScrollView } from "@/components/ui/keyboard";
 import { EventPosterArt } from "@/components/ui/FestitaMark";
 import { MobileVenueMiniMap } from "@/components/ui/LocationAddressPicker";
 import { UserAvatar } from "@/components/ui/UserAvatar";
@@ -53,7 +60,10 @@ export default function MobileEventDetailScreen() {
   const { user } = useMobileAuth();
   const insets = useSafeAreaInsets();
 
-  const scrollY = React.useRef(new Animated.Value(0)).current;
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollY.value = e.contentOffset.y;
+  });
 
   const [guestName, setGuestName] = React.useState("");
   const [guestEmail, setGuestEmail] = React.useState("");
@@ -86,30 +96,30 @@ export default function MobileEventDetailScreen() {
   }, [event?.id]);
   const topBarHeight = insets.top + 56;
 
-  // Smooth scroll-driven poster-to-topbar interpolations (all native-driver compatible!)
-  const collapsedBarOpacity = scrollY.interpolate({
-    inputRange: [130, 215],
-    outputRange: [0, 1],
-    extrapolate: "clamp",
-  });
+  // Smooth scroll-driven poster-to-topbar interpolations (run on the UI thread via Reanimated)
+  const collapsedBarStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(scrollY.value, [130, 215], [0, 1], Extrapolation.CLAMP),
+  }));
 
-  const collapsedTitleTranslateY = scrollY.interpolate({
-    inputRange: [145, 220],
-    outputRange: [10, 0],
-    extrapolate: "clamp",
-  });
+  const collapsedTitleStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: interpolate(scrollY.value, [145, 220], [10, 0], Extrapolation.CLAMP) },
+    ],
+  }));
 
-  const heroTranslateY = scrollY.interpolate({
-    inputRange: [-120, 0, HERO_HEIGHT],
-    outputRange: [-60, 0, HERO_HEIGHT * 0.42],
-    extrapolate: "clamp",
-  });
-
-  const heroScale = scrollY.interpolate({
-    inputRange: [-140, 0],
-    outputRange: [1.22, 1],
-    extrapolate: "clamp",
-  });
+  const heroStyle = useAnimatedStyle(() => ({
+    transform: [
+      {
+        translateY: interpolate(
+          scrollY.value,
+          [-120, 0, HERO_HEIGHT],
+          [-60, 0, HERO_HEIGHT * 0.42],
+          Extrapolation.CLAMP,
+        ),
+      },
+      { scale: interpolate(scrollY.value, [-140, 0], [1.22, 1], Extrapolation.CLAMP) },
+    ],
+  }));
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -207,32 +217,22 @@ export default function MobileEventDetailScreen() {
 
   return (
     <View style={styles.root}>
-      <Animated.ScrollView
+      <KeyboardFormScrollView
         style={styles.screen}
         scrollEventThrottle={16}
-        onScroll={Animated.event(
-          [{ nativeEvent: { contentOffset: { y: scrollY } } }],
-          { useNativeDriver: true },
-        )}
+        onScroll={onScroll}
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) + 32 }}
       >
         {/* Full-bleed Parallax Hero Poster */}
         <View style={styles.heroContainer}>
-          <Animated.View
-            style={[
-              styles.heroArtWrap,
-              {
-                transform: [{ translateY: heroTranslateY }, { scale: heroScale }],
-              },
-            ]}
-          >
+          <Reanimated.View style={[styles.heroArtWrap, heroStyle]}>
             <EventPosterArt
               coverUrl={event.coverUrl}
               coverPreset={event.coverPreset}
               height={HERO_HEIGHT}
             />
             <View style={styles.heroScrim} />
-          </Animated.View>
+          </Reanimated.View>
 
           <View style={styles.heroBadgeRow}>
             <Badge label={t(`categories.${event.category}`)} tone="marigold" />
@@ -865,15 +865,12 @@ export default function MobileEventDetailScreen() {
             </View>
           )}
         </View>
-      </Animated.ScrollView>
+      </KeyboardFormScrollView>
 
       {/* Scroll-Triggered Collapsed Poster Top Bar (morphs poster + title into the header) */}
-      <Animated.View
+      <Reanimated.View
         pointerEvents="none"
-        style={[
-          styles.collapsedTopBar,
-          { height: topBarHeight, opacity: collapsedBarOpacity },
-        ]}
+        style={[styles.collapsedTopBar, { height: topBarHeight }, collapsedBarStyle]}
       >
         <View style={StyleSheet.absoluteFill}>
           <EventPosterArt
@@ -884,14 +881,14 @@ export default function MobileEventDetailScreen() {
           <View style={styles.collapsedTint} />
         </View>
 
-        <Animated.View
+        <Reanimated.View
           style={[
             styles.collapsedTitleWrap,
             {
               paddingTop: insets.top,
               paddingRight: event.canManage ? 124 : 18,
-              transform: [{ translateY: collapsedTitleTranslateY }],
             },
+            collapsedTitleStyle,
           ]}
         >
           <Text style={styles.collapsedTitle} numberOfLines={1}>
@@ -900,8 +897,8 @@ export default function MobileEventDetailScreen() {
           <Text style={styles.collapsedMeta} numberOfLines={1}>
             {whenLabel}
           </Text>
-        </Animated.View>
-      </Animated.View>
+        </Reanimated.View>
+      </Reanimated.View>
 
       {/* Clean Floating Back Button + Admin Manage Pill */}
       <View

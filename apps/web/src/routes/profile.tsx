@@ -40,10 +40,19 @@ import { Button } from "@/components/ui/button";
 import { Card, TicketCard } from "@/components/ui/card";
 import { Input, Textarea } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { buildSeoHead } from "@/lib/seo";
 
 const VISIBILITY_KEYS = ["public", "friends", "invite_only"] as const;
 
 export const Route = createFileRoute("/profile")({
+  head: () =>
+    buildSeoHead({
+      title: "Perfil e configurações — Festita",
+      description: "Gerencie seu perfil, interesses, localização e preferências no Festita.",
+      noindex: true,
+      nofollow: true,
+      omitCanonical: true,
+    }),
   component: ProfilePage,
 });
 

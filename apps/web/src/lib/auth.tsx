@@ -24,9 +24,85 @@ interface AuthContextValue {
 
 const AuthContext = React.createContext<AuthContextValue | null>(null);
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = React.useState<AuthUser | null>(null);
-  const [loading, setLoading] = React.useState(true);
+/** Better Auth session cookie names (plain + `__Secure-` prefixed in production). */
+export const SESSION_COOKIE_NAMES = [
+  "better-auth.session_token",
+  "__Secure-better-auth.session_token",
+] as const;
+
+/**
+ * Non-secret first-party hint that this browser holds a bearer session in localStorage.
+ * Lets SSR know a session *may* exist even when the API cookie lives on another host,
+ * so private pages render their loading state instead of an anonymous redirect.
+ */
+export const SESSION_HINT_COOKIE = "festita_session_hint";
+const SESSION_HINT_MAX_AGE = 60 * 60 * 24 * 30;
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function readCookieValue(cookieHeader: string, name: string): string | null {
+  const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${escapeRegExp(name)}=([^;]*)`));
+  return match && match[1] ? match[1] : null;
+}
+
+/** True when the raw `Cookie` header carries a Better Auth session or the bearer hint. */
+export function hasSessionCookieInHeader(cookieHeader: string | null | undefined): boolean {
+  if (!cookieHeader) return false;
+  if (SESSION_COOKIE_NAMES.some((name) => Boolean(readCookieValue(cookieHeader, name)))) {
+    return true;
+  }
+  return readCookieValue(cookieHeader, SESSION_HINT_COOKIE) === "1";
+}
+
+function syncSessionHintCookie(): void {
+  if (typeof document === "undefined") return;
+  try {
+    const hasToken = Boolean(browserTokenStore.getAccessToken());
+    const hasHint = readCookieValue(document.cookie, SESSION_HINT_COOKIE) === "1";
+    if (hasToken && !hasHint) {
+      document.cookie = `${SESSION_HINT_COOKIE}=1; path=/; max-age=${SESSION_HINT_MAX_AGE}; samesite=lax`;
+    } else if (!hasToken && hasHint) {
+      document.cookie = `${SESSION_HINT_COOKIE}=; path=/; max-age=0; samesite=lax`;
+    }
+  } catch {
+    // Ignore cookie/storage failures (private mode, blocked storage)
+  }
+}
+
+function hasBrowserBearerToken(): boolean {
+  try {
+    return Boolean(browserTokenStore.getAccessToken());
+  } catch {
+    return false;
+  }
+}
+
+export interface AuthProviderProps {
+  children: React.ReactNode;
+  /** User resolved during SSR from the forwarded session cookie, if any. */
+  initialUser?: AuthUser | null;
+  /**
+   * True when SSR already knows the auth state (no session cookie → anonymous, or user resolved),
+   * so the first render never blocks on a client `/me` round-trip.
+   */
+  initialAuthResolved?: boolean;
+}
+
+export function AuthProvider({
+  children,
+  initialUser = null,
+  initialAuthResolved = false,
+}: AuthProviderProps) {
+  const [user, setUser] = React.useState<AuthUser | null>(initialUser);
+  const [loading, setLoading] = React.useState(() => {
+    if (!initialAuthResolved) return true;
+    // SSR saw no session, but this browser may still hold a legacy bearer token that
+    // predates the hint cookie: keep private routes from redirecting before `/me` answers.
+    if (!initialUser && typeof window !== "undefined" && hasBrowserBearerToken()) return true;
+    return false;
+  });
   const [toasts, setToasts] = React.useState<ToastItem[]>([]);
 
   const toast = React.useCallback((message: string, tone: ToastItem["tone"] = "default") => {
@@ -45,12 +121,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       setUser(null);
     } finally {
+      syncSessionHintCookie();
       setLoading(false);
     }
   }, []);
 
   React.useEffect(() => {
+    syncSessionHintCookie();
+    // SSR already resolved an anonymous visitor and there is no bearer token: nothing to check.
+    if (initialAuthResolved && !initialUser && !hasBrowserBearerToken()) {
+      setLoading(false);
+      return;
+    }
+    // Otherwise verify silently (SSR user, bearer token) or resolve the pending state.
     void refreshUser();
+    // Runs once on mount; the initial props are only a hydration seed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshUser]);
 
   const login = React.useCallback(async (input: LoginInput) => {
@@ -65,6 +151,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (result.data?.token) {
       browserTokenStore.setTokens(result.data.token);
     }
+    syncSessionHintCookie();
     const me = await getApiClient().me();
     setUser(me.user);
   }, []);
@@ -88,6 +175,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (result.data?.token) {
       browserTokenStore.setTokens(result.data.token);
     }
+    syncSessionHintCookie();
     const me = await getApiClient().me();
     setUser(me.user);
   }, []);
@@ -97,6 +185,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await getAuthClient().signOut();
     } finally {
       browserTokenStore.clearTokens();
+      syncSessionHintCookie();
       setUser(null);
       toast(festitaI18n.t("profile.signedOutToast"));
     }

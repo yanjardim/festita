@@ -15,6 +15,7 @@ import { useTranslation } from "@festita/i18n";
 import { mobileApi, useMobileAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input, TicketCard } from "@/components/ui/card";
+import { KeyboardFormScrollView } from "@/components/ui/keyboard";
 import { EventPosterArt } from "@/components/ui/FestitaMark";
 import { DateTimeCalendarField } from "@/components/ui/DateTimeCalendarPicker";
 import { MobileLocationAddressPicker } from "@/components/ui/LocationAddressPicker";
@@ -174,7 +175,7 @@ export default function CreateEventScreen() {
             </TicketCard>
           </View>
         ) : (
-          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <KeyboardFormScrollView contentContainerStyle={styles.content}>
             {/* Live Poster Preview + Photo Upload Overlay */}
             <View style={styles.posterPreview}>
               <EventPosterArt coverUrl={coverUrl} coverPreset={coverPreset} height={172} />
@@ -365,7 +366,7 @@ export default function CreateEventScreen() {
               disabled={submitting || uploadingCover}
               onPress={() => void handleCreate()}
             />
-          </ScrollView>
+          </KeyboardFormScrollView>
         )}
       </View>
     </SafeAreaView>

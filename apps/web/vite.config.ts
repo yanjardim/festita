@@ -55,6 +55,17 @@ export default defineConfig({
     tanstackStart(),
     nitro({
       preset: "node-server",
+      // Pre-compress built client assets (gzip + brotli) so the node server streams them as-is.
+      compressPublicAssets: { gzip: true, brotli: true },
+      // Hashed `/assets/**` bundles already get `public, max-age=31536000, immutable` from Nitro's
+      // client-assets handling; setting cache-control there would downgrade that, so only
+      // un-hashed public files get an explicit (shorter) cache here.
+      routeRules: {
+        "/favicon.svg": { headers: { "cache-control": "public, max-age=86400" } },
+        "/apple-touch-icon.png": { headers: { "cache-control": "public, max-age=86400" } },
+        "/og-default.png": { headers: { "cache-control": "public, max-age=86400" } },
+        "/maplibre-gl-worker.mjs": { headers: { "cache-control": "public, max-age=86400" } },
+      },
     }),
     viteReact(),
   ],

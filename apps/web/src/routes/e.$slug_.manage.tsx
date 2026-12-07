@@ -49,8 +49,17 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Input, Textarea } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { DateCalendarPicker } from "@/components/ui/date-calendar-picker";
+import { buildSeoHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/e/$slug_/manage")({
+  head: () =>
+    buildSeoHead({
+      title: "Gerenciar evento — Festita",
+      description: "Gerencie os detalhes, convidados e divulgação do seu evento no Festita.",
+      noindex: true,
+      nofollow: true,
+      omitCanonical: true,
+    }),
   component: ManageEventPage,
 });
 

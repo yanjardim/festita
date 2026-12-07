@@ -1,0 +1,153 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { buildBreadcrumbJsonLd, buildSeoHead } from "@/lib/seo";
+
+const TITLE = "Termos de Uso — Festita";
+const DESCRIPTION =
+  "Regras simples para quem organiza e para quem participa: diretrizes da comunidade, informações corretas, cancelamentos e eventos impulsionados no Festita.";
+const UPDATED = "6 de dezembro de 2026";
+
+export const Route = createFileRoute("/termos")({
+  head: () =>
+    buildSeoHead({
+      title: TITLE,
+      description: DESCRIPTION,
+      path: "/termos",
+      jsonLd: buildBreadcrumbJsonLd([
+        { name: "Início", path: "/" },
+        { name: "Termos", path: "/termos" },
+      ]),
+    }),
+  component: TermsPage,
+});
+
+const SECTIONS: Array<{ id: string; title: string; body: string[] }> = [
+  {
+    id: "aceite",
+    title: "Ao usar o Festita, você concorda com isto",
+    body: [
+      "O Festita é uma plataforma para criar, descobrir e confirmar presença em eventos presenciais. Ao acessar ou usar o serviço você aceita estes Termos e a nossa Política de Privacidade. Se não concordar, não use o Festita.",
+      "Para criar uma conta é preciso ter 18 anos ou mais. Pessoas menores de idade só devem participar de eventos com autorização de quem for responsável.",
+    ],
+  },
+  {
+    id: "conta",
+    title: "Sua conta",
+    body: [
+      "Você é responsável por manter seus dados corretos e sua senha em segurança, e pelo que acontece na sua conta. Confirmar presença como convidado não exige conta, mas algumas funções, como criar eventos, exigem.",
+    ],
+  },
+  {
+    id: "anfitrioes",
+    title: "Para quem organiza",
+    body: [
+      "Ao publicar um evento você garante que as informações são verdadeiras e atuais: data, horário, local, capacidade e o que mais for relevante. Mudou algo importante? Atualize a página para avisar quem confirmou.",
+      "Você é responsável pelo seu evento: a segurança do local, as licenças e autorizações necessárias e o cumprimento da lei. O Festita é uma ferramenta de organização e divulgação; não organizamos nem supervisionamos os eventos.",
+      "Se escolher proteger o endereço, use essa opção com bom senso e compartilhe o local exato apenas com quem confirmou presença.",
+    ],
+  },
+  {
+    id: "convidados",
+    title: "Para quem participa",
+    body: [
+      "Confirmar presença é um compromisso com o grupo: se não puder ir, atualize sua resposta para liberar a vaga, principalmente quando houver lista de espera.",
+      "Quem participa é responsável por seu comportamento e por seus pertences. Respeite o espaço, as regras de quem organiza e as outras pessoas.",
+    ],
+  },
+  {
+    id: "comunidade",
+    title: "Diretrizes da comunidade",
+    body: [
+      "Não é permitido publicar conteúdo ou eventos que sejam ilegais, fraudulentos ou enganosos; que promovam violência, discriminação, assédio ou ódio; que exponham dados de terceiros sem permissão; ou que sejam spam.",
+      "Podemos remover conteúdo, ocultar eventos ou suspender contas que violem estas regras, e também atender a ordens legais.",
+    ],
+  },
+  {
+    id: "cancelamentos",
+    title: "Cancelamentos e alterações",
+    body: [
+      "Quem organiza pode alterar ou cancelar um evento. Nesse caso, a página passa a indicar o cancelamento ou a nova informação, e quem confirmou presença é avisado. Eventos gratuitos não geram cobrança; combinados financeiros entre quem organiza e quem participa ficam fora do Festita e sob responsabilidade das partes.",
+    ],
+  },
+  {
+    id: "impulsionamento",
+    title: "Eventos impulsionados",
+    body: [
+      "Quem organiza pode impulsionar um evento para ele ter mais destaque na descoberta. Eventos impulsionados são sempre identificados como tal, seguem as mesmas diretrizes e não têm garantia de resultado, como número de visualizações ou de confirmações. Podemos recusar ou interromper um impulsionamento que descumpra estes Termos.",
+    ],
+  },
+  {
+    id: "propriedade",
+    title: "Conteúdo e propriedade intelectual",
+    body: [
+      "O que você publica continua sendo seu. Ao publicar, você nos dá permissão para exibir esse conteúdo no Festita e em prévias de compartilhamento para divulgar o seu evento. A marca, o design e o software do Festita pertencem a nós.",
+    ],
+  },
+  {
+    id: "responsabilidade",
+    title: "Limites de responsabilidade",
+    body: [
+      "Fazemos o possível para manter o serviço no ar e correto, mas ele é oferecido como está, sem garantia de funcionamento ininterrupto. Na extensão permitida pela lei, não nos responsabilizamos por danos decorrentes de eventos organizados por terceiros ou do comportamento de outras pessoas.",
+    ],
+  },
+  {
+    id: "mudancas",
+    title: "Mudanças e lei aplicável",
+    body: [
+      "Podemos atualizar estes Termos; quando a mudança for relevante, avisamos no aplicativo. Continuar usando o Festita depois disso significa que você aceita a nova versão. Estes Termos seguem as leis do Brasil.",
+    ],
+  },
+];
+
+function TermsPage() {
+  return (
+    <div className="bg-[var(--background)]">
+      <section className="festita-stage">
+        <div className="mx-auto w-full max-w-[860px] px-4 pb-12 pt-8 sm:px-6 lg:pb-16 lg:pt-12">
+          <nav aria-label="Você está em" className="text-sm text-[var(--stage-muted)]">
+            <ol className="flex items-center gap-2">
+              <li>
+                <Link to="/" className="hover:text-white">
+                  Início
+                </Link>
+              </li>
+              <li aria-hidden="true">›</li>
+              <li aria-current="page" className="font-semibold text-white">
+                Termos
+              </li>
+            </ol>
+          </nav>
+          <h1 className="mt-6 text-balance font-display text-[36px] font-extrabold leading-[1.05] tracking-tight text-[var(--stage-foreground)] sm:text-[48px]">
+            Termos de Uso
+          </h1>
+          <p className="mt-4 text-sm text-[var(--stage-muted)]">Atualizados em {UPDATED}</p>
+        </div>
+      </section>
+
+      <article className="mx-auto w-full max-w-[860px] px-4 py-12 sm:px-6 lg:py-16">
+        {SECTIONS.map((section) => (
+          <section key={section.id} id={section.id} className="mb-10 scroll-mt-24">
+            <h2 className="font-display text-2xl font-extrabold tracking-tight text-[var(--foreground)]">
+              {section.title}
+            </h2>
+            <div className="mt-3 space-y-3 text-base leading-relaxed text-[var(--muted-foreground)]">
+              {section.body.map((paragraph) => (
+                <p key={paragraph}>{paragraph}</p>
+              ))}
+            </div>
+          </section>
+        ))}
+        <p className="text-sm text-[var(--muted-foreground)]">
+          Leia também a{" "}
+          <Link to="/privacidade" className="font-semibold text-[var(--primary)] hover:underline">
+            Política de Privacidade
+          </Link>{" "}
+          e a página{" "}
+          <Link to="/sobre" className="font-semibold text-[var(--primary)] hover:underline">
+            Sobre o Festita
+          </Link>
+          .
+        </p>
+      </article>
+    </div>
+  );
+}

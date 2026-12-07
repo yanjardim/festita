@@ -203,9 +203,9 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
         <Card className="border-[var(--accent)]/40 bg-[var(--marigold-tint)]/55 p-4">
           <div className="flex items-center gap-2">
             <Megaphone className="h-4 w-4 text-[var(--primary)]" />
-            <h3 className="font-display text-base font-bold text-[var(--foreground)]">
+            <h2 className="font-display text-base font-bold text-[var(--foreground)]">
               {t("eventDetail.hostUpdates")}
-            </h3>
+            </h2>
           </div>
 
           <div className="mt-3 space-y-2.5">
@@ -284,11 +284,11 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="bring">
+        <TabsContent value="bring" forceMount>
           <Card className="p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="font-display text-base font-bold">{t("eventDetail.bringTitle")}</h3>
+                <h2 className="font-display text-base font-bold">{t("eventDetail.bringTitle")}</h2>
                 <p className="text-xs text-[var(--muted-foreground)]">
                   {t("eventDetail.bringSub")}
                 </p>
@@ -389,11 +389,11 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
           </Card>
         </TabsContent>
 
-        <TabsContent value="polls">
+        <TabsContent value="polls" forceMount>
           <Card className="p-4">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h3 className="font-display text-base font-bold">{t("eventDetail.pollsTitle")}</h3>
+                <h2 className="font-display text-base font-bold">{t("eventDetail.pollsTitle")}</h2>
                 <p className="text-xs text-[var(--muted-foreground)]">
                   {t("eventDetail.pollsSub")}
                 </p>
@@ -441,9 +441,9 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
                   className="rounded-[var(--radius-poster)] border border-[var(--border)] bg-[var(--background)] p-3.5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <h4 className="font-display text-sm font-bold text-[var(--foreground)]">
+                    <h3 className="font-display text-sm font-bold text-[var(--foreground)]">
                       {poll.question}
-                    </h4>
+                    </h3>
                     <div className="flex shrink-0 items-center gap-1.5">
                       <Badge variant="default" className="tabular-nums">
                         {t("eventDetail.votes", { count: poll.totalVotes })}
@@ -503,11 +503,11 @@ export function EventHub({ event, onRefresh }: EventHubProps) {
           </Card>
         </TabsContent>
 
-        <TabsContent value="discussion">
+        <TabsContent value="discussion" forceMount>
           <Card className="p-4">
-            <h3 className="font-display text-base font-bold">
+            <h2 className="font-display text-base font-bold">
               {t("eventDetail.discussionTitle")}
-            </h3>
+            </h2>
             <form onSubmit={postComment} className="mt-3 space-y-2">
               {!user && (
                 <Input

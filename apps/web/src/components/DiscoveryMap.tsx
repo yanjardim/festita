@@ -198,6 +198,7 @@ const EventMarkerPin = React.memo(function EventMarkerPin({
   onHover,
 }: EventMarkerPinProps) {
   const hasFriends = event.friendsGoing.length > 0;
+  const timeLabel = formatTime24(event.startsAt, locale);
   const handleClick = React.useCallback(() => {
     onSelect(event);
   }, [onSelect, event]);
@@ -216,7 +217,7 @@ const EventMarkerPin = React.memo(function EventMarkerPin({
       latitude={event.latitude}
       anchor="center"
       zIndex={zIndex}
-      ariaLabel={event.title}
+      ariaLabel={`${timeLabel} — ${event.title}`}
       onClick={handleClick}
       onMouseEnter={handleEnter}
       onMouseLeave={handleLeave}
@@ -233,7 +234,7 @@ const EventMarkerPin = React.memo(function EventMarkerPin({
                 : "bg-white text-[#0B1F1E] shadow-[0_4px_14px_rgba(11,31,30,0.2)] ring-1 ring-[#0B1F1E]/12 hover:scale-105",
         )}
       >
-        <span className="tabular-nums">{formatTime24(event.startsAt, locale)}</span>
+        <span className="tabular-nums">{timeLabel}</span>
         {hasFriends && (
           <span
             title={friendBadgeTitle}
@@ -534,7 +535,7 @@ export function DiscoveryMap({
                     {t(`categories.${selectedEvent.category}`)}
                   </Badge>
                   {selectedTonight && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#12B886] px-2 py-0.5 text-[11px] font-bold text-white shadow-xs">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--going)] px-2 py-0.5 text-[11px] font-bold text-white shadow-xs">
                       <span className="h-1.5 w-1.5 rounded-full bg-white" />
                       {t("discover.tonight")}
                     </span>

@@ -13,12 +13,14 @@ import { ChevronDown, LocateFixed, MapPin, Navigation, Search, X } from "lucide-
 import type { GeoPlaceDto } from "@festita/shared";
 import { festitaColors, festitaRadii } from "@festita/design-tokens";
 import { useTranslation } from "@festita/i18n";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { mobileApi } from "@/lib/auth";
 import {
   geoPlaceToMobileSavedHome,
   useMobileLocation,
   type MobileSavedHomeLocation,
 } from "@/lib/user-location";
+import { KeyboardSheetAvoider, useKeyboardReveal, type ViewRef } from "./keyboard";
 
 const C = festitaColors.light;
 
@@ -42,10 +44,18 @@ export function MobileHomeLocationPicker({
   const [focused, setFocused] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [results, setResults] = React.useState<GeoPlaceDto[]>([]);
+  const wrapRef = React.useRef<ViewRef>(null);
+  const revealAboveKeyboard = useKeyboardReveal();
+  const showResults = focused && results.length > 0;
 
   React.useEffect(() => {
     setQuery(value);
   }, [value]);
+
+  // Suggestions render below the input; make sure they aren't hidden behind the keyboard.
+  React.useEffect(() => {
+    if (showResults) revealAboveKeyboard(wrapRef.current);
+  }, [showResults, revealAboveKeyboard]);
 
   React.useEffect(() => {
     const trimmed = query.trim();
@@ -76,7 +86,7 @@ export function MobileHomeLocationPicker({
   }, [query, focused]);
 
   return (
-    <View style={styles.pickerWrap}>
+    <View ref={wrapRef} style={styles.pickerWrap}>
       <View style={styles.inputRow}>
         <MapPin size={16} color={C.graphite} />
         <TextInput
@@ -109,7 +119,7 @@ export function MobileHomeLocationPicker({
         ) : null}
       </View>
 
-      {focused && results.length > 0 && (
+      {showResults && (
         <View style={styles.resultsBox}>
           {results.map((place, idx) => (
             <React.Fragment key={place.id}>
@@ -156,6 +166,7 @@ export function MobileLocationHeaderPill() {
     clearHomeLocation,
   } = useMobileLocation();
 
+  const insets = useSafeAreaInsets();
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const [loading, setLoading] = React.useState(false);
@@ -218,8 +229,14 @@ export function MobileLocationHeaderPill() {
         animationType="slide"
         onRequestClose={() => setOpen(false)}
       >
-        <Pressable style={styles.modalBackdrop} onPress={() => setOpen(false)}>
-          <Pressable style={styles.modalSheet} onPress={() => {}}>
+        {/* Backdrop lives on the avoider so the area above the lifted sheet stays dimmed. */}
+        <KeyboardSheetAvoider style={styles.modalBackdrop}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setOpen(false)}
+            accessibilityLabel={t("common.cancel")}
+          />
+          <View style={[styles.modalSheet, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
             <View style={styles.modalHandle} />
             <View style={styles.modalHeader}>
               <View style={{ flex: 1 }}>
@@ -252,7 +269,11 @@ export function MobileLocationHeaderPill() {
               {loading && <ActivityIndicator size="small" color={C.fiesta} />}
             </View>
 
-            <ScrollView style={styles.modalResults} keyboardShouldPersistTaps="handled">
+            <ScrollView
+              style={styles.modalResults}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+            >
               {results.map((place, idx) => (
                 <React.Fragment key={place.id}>
                   {idx > 0 && <View style={styles.resultDivider} />}
@@ -311,8 +332,8 @@ export function MobileLocationHeaderPill() {
                 </Pressable>
               )}
             </View>
-          </Pressable>
-        </Pressable>
+          </View>
+        </KeyboardSheetAvoider>
       </Modal>
     </>
   );
@@ -383,9 +404,8 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 24,
     paddingHorizontal: 18,
     paddingTop: 10,
-    paddingBottom: 28,
     gap: 12,
-    maxHeight: "80%",
+    maxHeight: "88%",
   },
   modalHandle: {
     width: 38,
@@ -421,7 +441,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
-  modalResults: { maxHeight: 240 },
+  // Shrinks (instead of overflowing) when the keyboard leaves little room for the sheet.
+  modalResults: { maxHeight: 240, flexGrow: 0, flexShrink: 1 },
   modalActions: {
     gap: 8,
     borderTopWidth: 1,

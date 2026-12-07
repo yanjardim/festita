@@ -1,5 +1,7 @@
 import * as React from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { createIsomorphicFn } from "@tanstack/react-start";
+import { getRequestHeader } from "@tanstack/react-start/server";
 import { useQuery } from "@tanstack/react-query";
 import {
   CalendarPlus,
@@ -23,14 +25,16 @@ import {
   useTranslation,
 } from "@festita/i18n";
 import { getApiClient } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
+import { hasSessionCookieInHeader, useAuth } from "@/lib/auth";
 import { useUserLocation } from "@/lib/location";
+import { RequireAuth } from "@/components/RequireAuth";
 import { DistancePill } from "@/components/DistancePill";
 import { AvatarStack } from "@/components/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { buildSeoHead } from "@/lib/seo";
 
 type CalendarKind = "hosting" | "going" | "promoted" | "nearby";
 type CalendarFilter = "all" | CalendarKind;
@@ -59,8 +63,25 @@ function isPromotedCandidate(evt: EventCardDto): boolean {
   return Boolean(evt.promotion?.isPromoted);
 }
 
+/** Server: does the request carry a session (cookie or bearer hint)? Client: always try. */
+const mayHaveSession = createIsomorphicFn()
+  .server((): boolean => hasSessionCookieInHeader(getRequestHeader("cookie")))
+  .client((): boolean => true);
+
 export const Route = createFileRoute("/calendar")({
+  head: () =>
+    buildSeoHead({
+      title: "Meu calendário — Festita",
+      description: "Seu calendário de eventos no Festita: o que você organiza, onde vai e o que está rolando perto de você.",
+      noindex: true,
+      nofollow: true,
+      omitCanonical: true,
+    }),
   loader: async () => {
+    // Anonymous SSR (crawlers, signed-out visitors) never needs the 60-event feed.
+    if (!mayHaveSession()) {
+      return { initialEvents: [] as EventCardDto[] };
+    }
     try {
       const res = await getApiClient().discoverEvents({
         time: "all",
@@ -73,7 +94,11 @@ export const Route = createFileRoute("/calendar")({
       return { initialEvents: [] as EventCardDto[] };
     }
   },
-  component: CalendarPage,
+  component: () => (
+    <RequireAuth>
+      <CalendarPage />
+    </RequireAuth>
+  ),
 });
 
 function CalendarPage() {

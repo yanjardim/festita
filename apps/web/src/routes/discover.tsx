@@ -1,5 +1,7 @@
 import * as React from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { createIsomorphicFn } from "@tanstack/react-start";
+import { getCookie } from "@tanstack/react-start/server";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Globe, List, Map as MapIcon, Plus, UserPlus, X } from "lucide-react";
 import {
@@ -31,9 +33,17 @@ import {
   useFestitaLocale,
   useTranslation,
 } from "@festita/i18n";
-import { getApiClient } from "@/lib/api";
+import { ANON_ID_COOKIE_NAME, getApiClient, getServerApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { useUserLocation } from "@/lib/location";
+import {
+  LOCATION_COOKIE_NAME,
+  parseLocationCookie,
+  readClientLocationCookie,
+  useUserLocation,
+  type InitialLocationSnapshot,
+} from "@/lib/location";
+import { buildItemListJsonLd, buildSeoHead } from "@/lib/seo";
+import { findSeoCategoryById } from "@/lib/seo-catalog";
 import {
   trackWebCategoryFilter,
   trackWebEventClick,
@@ -145,18 +155,38 @@ function boundsFromSearch(search?: DiscoverUrlSearch): GeoBounds | null {
   return null;
 }
 
+interface SsrDiscoverContext {
+  location: InitialLocationSnapshot | null;
+  anonId: string | null;
+}
+
+const getSsrDiscoverContext = createIsomorphicFn()
+  .server((): SsrDiscoverContext => ({
+    location: parseLocationCookie(getCookie(LOCATION_COOKIE_NAME)),
+    anonId: getCookie(ANON_ID_COOKIE_NAME) || null,
+  }))
+  .client((): SsrDiscoverContext => ({
+    location: readClientLocationCookie(),
+    anonId: null,
+  }));
+
 export const Route = createFileRoute("/discover")({
   validateSearch: validateDiscoverSearch,
   loaderDeps: ({ search }) => search,
   loader: async ({ deps }) => {
     const initialSearch = deps ?? {};
     const initialBounds = initialSearch.anywhere ? null : boundsFromSearch(initialSearch);
+    const ctx = getSsrDiscoverContext();
+    const shouldUseLocation = !initialSearch.anywhere && !initialBounds && Boolean(ctx.location);
+    const ssrLat = shouldUseLocation ? ctx.location!.latitude : undefined;
+    const ssrLng = shouldUseLocation ? ctx.location!.longitude : undefined;
+    const isoDateBounds = dateKeysToIsoBounds(initialSearch.from, initialSearch.to);
     try {
-      const res = await getApiClient().discoverEvents({
+      const res = await getServerApiClient({ anonId: ctx.anonId }).discoverEvents({
         q: initialSearch.q,
         time: initialSearch.time ?? "all",
-        dateFrom: initialSearch.from,
-        dateTo: initialSearch.to,
+        dateFrom: isoDateBounds.dateFrom,
+        dateTo: isoDateBounds.dateTo,
         category: initialSearch.category,
         sort: initialSearch.sort ?? "recommended",
         surface: "discover",
@@ -164,12 +194,85 @@ export const Route = createFileRoute("/discover")({
         south: initialBounds?.south,
         east: initialBounds?.east,
         west: initialBounds?.west,
+        lat: ssrLat,
+        lng: ssrLng,
         limit: 40,
       });
-      return { initialEvents: res.events, initialSearch };
+      return {
+        initialEvents: res.events,
+        initialSearch,
+        loadedAt: Date.now(),
+        ssrLat,
+        ssrLng,
+      };
     } catch {
-      return { initialEvents: [] as EventCardDto[], initialSearch };
+      return {
+        initialEvents: [] as EventCardDto[],
+        initialSearch,
+        loadedAt: 0,
+        ssrLat,
+        ssrLng,
+      };
     }
+  },
+  head: ({ loaderData }) => {
+    const events = loaderData?.initialEvents ?? [];
+    const search = loaderData?.initialSearch ?? {};
+    const catEntry = search.category ? findSeoCategoryById(search.category) : undefined;
+    const hasBbox =
+      search.n !== undefined ||
+      search.s !== undefined ||
+      search.e !== undefined ||
+      search.w !== undefined;
+    const shouldNoindex = Boolean(
+      hasBbox ||
+        search.q ||
+        search.from ||
+        search.to ||
+        search.anywhere ||
+        (search.sort && search.sort !== "recommended"),
+    );
+
+    const onlyCategory = Boolean(
+      catEntry && !shouldNoindex && !search.place && (!search.time || search.time === "all"),
+    );
+    const canonicalUrl = onlyCategory && catEntry ? `/eventos/${catEntry.slug}` : "/discover";
+
+    const title =
+      catEntry && search.place
+        ? `${catEntry.pluralTitlePt} em ${search.place} — Festita`
+        : catEntry
+          ? `${catEntry.pluralTitlePt} — Festita`
+          : search.place
+            ? `Explorar eventos em ${search.place} — Festita`
+            : "Explorar eventos perto de você — Festita";
+
+    const description =
+      catEntry && search.place
+        ? `${catEntry.descriptionPt} Veja opções em ${search.place}.`
+        : catEntry
+          ? catEntry.descriptionPt
+          : search.place
+            ? `Descubra eventos abertos, shows, jantares, esportes e festas acontecendo em ${search.place} no Festita.`
+            : "Descubra eventos abertos perto de você: shows, jantares, corridas, festas e encontros no mapa em tempo real no Festita.";
+
+    const listName =
+      catEntry && search.place
+        ? `${catEntry.pluralTitlePt} em ${search.place}`
+        : catEntry
+          ? catEntry.pluralTitlePt
+          : search.place
+            ? `Eventos em ${search.place}`
+            : "Eventos perto de você no Festita";
+
+    return buildSeoHead({
+      title,
+      description,
+      canonicalUrl,
+      noindex: shouldNoindex,
+      nofollow: false,
+      jsonLd: !shouldNoindex && events.length > 0 ? buildItemListJsonLd(listName, events) : undefined,
+    });
   },
   component: DiscoverPage,
 });
@@ -178,9 +281,15 @@ function DiscoverPage() {
   const loaderData = Route.useLoaderData() as {
     initialEvents: EventCardDto[];
     initialSearch?: DiscoverUrlSearch;
+    loadedAt?: number;
+    ssrLat?: number;
+    ssrLng?: number;
   };
   const initialEvents = loaderData?.initialEvents ?? [];
   const initialSearch = loaderData?.initialSearch ?? {};
+  const loadedAt = loaderData?.loadedAt ?? 0;
+  const ssrLat = loaderData?.ssrLat;
+  const ssrLng = loaderData?.ssrLng;
   const initialBounds = React.useMemo(
     () => (initialSearch.anywhere ? null : boundsFromSearch(initialSearch)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -192,6 +301,7 @@ function DiscoverPage() {
   const { user, toast } = useAuth();
   const {
     coords: deviceCoords,
+    source: locationSource,
     unit: distanceUnit,
     isApproximate: distanceIsApproximate,
     locationLabel: resolvedLocationLabel,
@@ -238,8 +348,6 @@ function DiscoverPage() {
   const pendingSelectEventIdRef = React.useRef<string | null>(null);
   const pendingFitGlobalResultsRef = React.useRef(false);
   const pendingNearMeRef = React.useRef(false);
-  const locationModeRef = React.useRef(locationMode);
-  locationModeRef.current = locationMode;
 
   const triggerCamera = React.useCallback(
     (target: Omit<DiscoveryMapCameraTarget, "nonce">) => {
@@ -299,12 +407,37 @@ function DiscoverPage() {
     locationMode === "anywhere" ||
     Boolean(userCoords);
 
-  const effectiveLat = userCoords?.latitude ?? deviceCoords?.latitude;
-  const effectiveLng = userCoords?.longitude ?? deviceCoords?.longitude;
+  // On a first-time visit (no SSR location cookie yet), ignore silent IP fallback
+  // coords for list ranking so posters don't reorder after hydration; EventCard still
+  // renders distances via useUserLocation(), and the cookie handles the next load.
+  const queryCoords =
+    userCoords ??
+    (locationMode === "anywhere" || bounds !== null
+      ? null
+      : deviceCoords && (locationSource !== "ip" || ssrLat !== undefined)
+        ? deviceCoords
+        : ssrLat !== undefined && ssrLng !== undefined
+          ? { latitude: ssrLat, longitude: ssrLng }
+          : null);
+  const effectiveLat = queryCoords?.latitude;
+  const effectiveLng = queryCoords?.longitude;
   const isoDateBounds = React.useMemo(
     () => dateKeysToIsoBounds(dateFrom, dateTo),
     [dateFrom, dateTo],
   );
+
+  const matchesSsrQuery =
+    !user &&
+    debouncedQuery === (initialSearch.q ?? "") &&
+    timeFilter === (initialSearch.time ?? "all") &&
+    dateFrom === (initialSearch.from ?? null) &&
+    dateTo === (initialSearch.to ?? null) &&
+    sortMode === (initialSearch.sort ?? "recommended") &&
+    category === initialSearch.category &&
+    bounds === initialBounds &&
+    effectiveLat === ssrLat &&
+    effectiveLng === ssrLng;
+  const useSsrInitialData = matchesSsrQuery;
 
   const { data, isFetching } = useQuery({
     queryKey: [
@@ -340,9 +473,11 @@ function DiscoverPage() {
         },
         { signal },
       ),
-    initialData: !hasCustomFilters && !user ? { events: initialEvents } : undefined,
+    initialData: useSsrInitialData ? { events: initialEvents } : undefined,
+    initialDataUpdatedAt: useSsrInitialData ? loadedAt || Date.now() : undefined,
     placeholderData: keepPreviousData,
-    staleTime: 15_000,
+    staleTime: 60_000,
+    refetchOnMount: false,
   });
 
   const friendsQuery = useQuery({
@@ -529,18 +664,12 @@ function DiscoverPage() {
 
   const handleSearchArea = React.useCallback(
     (nextBounds: MapBoundsPayload, meta?: { isUserAction: boolean }) => {
-      if (meta?.isUserAction) {
-        // Airbnb-style: manual pan/zoom seamlessly switches "Where" to "Map area"
-        setLocationMode("map_area");
-        setPlaceLabel(null);
-        setExpandedGloballyQuery(null);
-        setBounds(nextBounds);
-        return;
-      }
-      // Initial map load: only apply viewport bounds if user didn't open in "anywhere" or explicit "place" mode
-      if (locationModeRef.current === "auto") {
-        setBounds(nextBounds);
-      }
+      if (!meta?.isUserAction) return;
+      // Airbnb-style: manual pan/zoom seamlessly switches "Where" to "Map area"
+      setLocationMode("map_area");
+      setPlaceLabel(null);
+      setExpandedGloballyQuery(null);
+      setBounds(nextBounds);
     },
     [],
   );
@@ -723,7 +852,7 @@ function DiscoverPage() {
               {t("discover.title")}
             </h1>
             <p className="mt-1 text-sm font-medium text-[var(--muted-foreground)]">
-              {isFetching ? t("discover.updating") : stageSummary}
+              {isFetching && events.length === 0 ? t("discover.updating") : stageSummary}
             </p>
           </div>
 

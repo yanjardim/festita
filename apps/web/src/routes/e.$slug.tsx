@@ -1,10 +1,23 @@
 import * as React from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { createIsomorphicFn } from "@tanstack/react-start";
+import { setResponseStatus } from "@tanstack/react-start/server";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Calendar, Clock, Lock, MapPin, ShieldCheck, SlidersHorizontal } from "lucide-react";
-import type { EventDetailDto } from "@festita/shared";
+import {
+  ArrowLeft,
+  Calendar,
+  ChevronRight,
+  Clock,
+  History,
+  Lock,
+  MapPin,
+  ShieldCheck,
+  SlidersHorizontal,
+} from "lucide-react";
+import type { EventCardDto, EventDetailDto } from "@festita/shared";
 import {
   DEFAULT_LOCALE,
+  festitaI18n,
   formatDateRange,
   formatShortDate,
   formatTime24,
@@ -13,6 +26,8 @@ import {
   useTranslation,
 } from "@festita/i18n";
 import { getApiClient } from "@/lib/api";
+import { buildBreadcrumbJsonLd, buildEventJsonLd, buildSeoHead, truncateMeta } from "@/lib/seo";
+import { findSeoCategoryById } from "@/lib/seo-catalog";
 import { trackWebEventSignal } from "@/lib/signals";
 import { EventPosterArt } from "@/components/EventPosterArt";
 import { TicketRsvpDock } from "@/components/TicketRsvpDock";
@@ -22,36 +37,82 @@ import { Map, MapMarker, useMap } from "@/components/ui/map";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
+
+const setNotFoundStatus = createIsomorphicFn()
+  .server(() => {
+    setResponseStatus(404);
+  })
+  .client(() => {});
 
 export const Route = createFileRoute("/e/$slug")({
   loader: async ({ params }) => {
     try {
       const res = await getApiClient().getEvent(params.slug);
-      return { initialEvent: res.event };
+      let relatedEvents: EventCardDto[] = [];
+      if (res.event.visibility === "public") {
+        try {
+          const rel = await getApiClient().discoverEvents({
+            category: res.event.category,
+            time: "all",
+            limit: 6,
+          });
+          relatedEvents = rel.events.filter((e) => e.id !== res.event.id).slice(0, 4);
+        } catch {
+          relatedEvents = [];
+        }
+      }
+      return { initialEvent: res.event, relatedEvents, loadedAt: Date.now() };
     } catch {
-      return { initialEvent: null as EventDetailDto | null };
+      setNotFoundStatus();
+      return {
+        initialEvent: null as EventDetailDto | null,
+        relatedEvents: [] as EventCardDto[],
+        loadedAt: Date.now(),
+      };
     }
   },
   head: ({ loaderData }) => {
     const evt = loaderData?.initialEvent;
     if (!evt) {
-      return {
-        meta: [{ title: `${ptBR.eventDetail.notFoundTitle} — Festita` }],
-      };
+      return buildSeoHead({
+        title: `${ptBR.eventDetail.notFoundTitle} — Festita`,
+        description: ptBR.eventDetail.notFoundSub,
+        noindex: true,
+        nofollow: true,
+        omitCanonical: true,
+      });
     }
+    const isPrivate = evt.visibility !== "public";
+    const catEntry = findSeoCategoryById(evt.category);
     const when = formatDateRange(evt.startsAt, evt.endsAt, DEFAULT_LOCALE);
-    const desc = `${when}, ${evt.neighborhood}, ${evt.goingCount} vão. Participe no Festita.`;
-    return {
-      meta: [
-        { title: `${evt.title} — Festita` },
-        { name: "description", content: desc },
-        { property: "og:title", content: evt.title },
-        { property: "og:description", content: desc },
-        { property: "og:type", content: "website" },
-        ...(evt.coverUrl ? [{ property: "og:image", content: evt.coverUrl }] : []),
-      ],
-    };
+    const title = `${evt.title} em ${evt.neighborhood} — Festita`;
+    const confirmedLabel = festitaI18n.t("calendar.confirmedCount", {
+      count: evt.goingCount,
+      lng: DEFAULT_LOCALE,
+    });
+    const fallbackDesc = `${when} em ${evt.neighborhood} (${confirmedLabel}). Veja detalhes e confirme presença no Festita.`;
+    const description = evt.description?.trim()
+      ? truncateMeta(`${evt.description.trim()} · ${when}, ${evt.neighborhood}.`, 160)
+      : fallbackDesc;
+
+    const breadcrumbItems = [
+      { name: "Explorar", path: "/discover" },
+      ...(catEntry ? [{ name: catEntry.labelPt, path: `/eventos/${catEntry.slug}` }] : []),
+      { name: evt.title, path: `/e/${evt.slug}` },
+    ];
+
+    return buildSeoHead({
+      title,
+      description,
+      canonicalUrl: `/e/${evt.slug}`,
+      image: evt.coverUrl,
+      imageAlt: evt.title,
+      noindex: isPrivate,
+      nofollow: isPrivate,
+      jsonLd: isPrivate
+        ? undefined
+        : [buildEventJsonLd(evt), buildBreadcrumbJsonLd(breadcrumbItems)],
+    });
   },
   component: EventDetailPage,
 });
@@ -64,11 +125,76 @@ function VenueMapCameraSync({ lat, lng, zoom }: { lat: number; lng: number; zoom
   return null;
 }
 
+function LazyVenueMap({
+  latitude,
+  longitude,
+  addressHidden,
+  locationLabel,
+  loadMapLabel,
+}: {
+  latitude: number;
+  longitude: number;
+  addressHidden: boolean;
+  locationLabel: string;
+  loadMapLabel: string;
+}) {
+  const [shouldMountMap, setShouldMountMap] = React.useState(false);
+  const zoom = addressHidden ? 13 : 15;
+
+  return (
+    <div className="relative h-52 w-full overflow-hidden bg-[var(--secondary)]">
+      {shouldMountMap ? (
+        <Map center={[longitude, latitude]} zoom={zoom}>
+          <VenueMapCameraSync lat={latitude} lng={longitude} zoom={zoom} />
+          <MapMarker longitude={longitude} latitude={latitude}>
+            <div className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-[var(--primary)] text-[var(--primary-foreground)] shadow-md">
+              <MapPin className="h-4 w-4" />
+            </div>
+          </MapMarker>
+        </Map>
+      ) : (
+        <div
+          className="relative flex h-full w-full flex-col items-center justify-center gap-2.5 px-4 text-center"
+          style={{
+            backgroundImage: [
+              "radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--primary) 16%, transparent) 0%, transparent 58%)",
+              "linear-gradient(to right, color-mix(in srgb, var(--border-strong) 45%, transparent) 1px, transparent 1px)",
+              "linear-gradient(to bottom, color-mix(in srgb, var(--border-strong) 45%, transparent) 1px, transparent 1px)",
+            ].join(", "),
+            backgroundSize: "100% 100%, 28px 28px, 28px 28px",
+            backgroundPosition: "center, center, center",
+          }}
+        >
+          <div
+            aria-hidden="true"
+            className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-[var(--card)] bg-[var(--primary)] text-[var(--primary-foreground)] shadow-md"
+          >
+            <MapPin className="h-5 w-5" />
+          </div>
+          <p className="max-w-xs truncate text-xs font-semibold text-[var(--foreground)]">
+            {locationLabel}
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="ink"
+            onClick={() => setShouldMountMap(true)}
+            aria-label={`${loadMapLabel} — ${locationLabel}`}
+          >
+            <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+            {loadMapLabel}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function EventDetailPage() {
   const { t, i18n } = useTranslation();
   const locale = normalizeLocale(i18n.language);
   const { slug } = Route.useParams();
-  const { initialEvent } = Route.useLoaderData();
+  const { initialEvent, relatedEvents, loadedAt } = Route.useLoaderData();
   const queryClient = useQueryClient();
   const [guestEmail, setGuestEmail] = React.useState("");
   const [scrolledPastPoster, setScrolledPastPoster] = React.useState(false);
@@ -87,10 +213,15 @@ function EventDetailPage() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  const hasSsrInitialEvent = Boolean(initialEvent && !guestEmail);
+
   const { data, refetch, isLoading } = useQuery({
     queryKey: ["event", slug, guestEmail],
     queryFn: () => getApiClient().getEvent(slug, guestEmail || undefined),
-    initialData: initialEvent && !guestEmail ? { event: initialEvent } : undefined,
+    initialData: hasSsrInitialEvent && initialEvent ? { event: initialEvent } : undefined,
+    initialDataUpdatedAt: hasSsrInitialEvent ? loadedAt : undefined,
+    staleTime: 60_000,
+    refetchOnMount: hasSsrInitialEvent ? false : undefined,
   });
 
   const event = data?.event ?? initialEvent;
@@ -142,73 +273,78 @@ function EventDetailPage() {
 
   const shortDate = formatShortDate(event.startsAt, locale);
   const shortTime = formatTime24(event.startsAt, locale);
+  const catEntry = findSeoCategoryById(event.category);
+  const categoryLabel = t(`categories.${event.category}`);
+  const eventEndMs = event.endsAt
+    ? new Date(event.endsAt).getTime()
+    : new Date(event.startsAt).getTime() + 3 * 60 * 60 * 1000;
+  const isPastEvent = Number.isFinite(eventEndMs) && eventEndMs < Date.now();
+
+  const locationLabel = event.addressHidden
+    ? t("eventDetail.approxArea", { neighborhood: event.neighborhood })
+    : `${event.venueName}, ${event.neighborhood}`;
+  const loadMapLabel = locale === "en" ? "Load interactive map" : "Abrir mapa interativo";
 
   return (
     <div className="bg-[var(--background)] pb-12">
       {/* Scroll-triggered collapsing poster top bar */}
-      <div
-        aria-hidden={!scrolledPastPoster}
-        className={cn(
-          "fixed left-0 right-0 top-14 z-30 overflow-hidden border-b border-white/15 transition-all duration-200 md:top-16",
-          scrolledPastPoster
-            ? "pointer-events-auto translate-y-0 opacity-100"
-            : "pointer-events-none -translate-y-2 opacity-0",
-        )}
-      >
-        <div className="relative">
-          <div className="pointer-events-none absolute inset-0 overflow-hidden">
-            <EventPosterArt
-              coverUrl={event.coverUrl}
-              coverPreset={event.coverPreset}
-              title={event.title}
-              className="scale-105 opacity-75 blur-[2px]"
-            />
-            <div className="absolute inset-0 bg-[#0B1F1E]/78" />
-          </div>
-
-          <div className="relative mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-            <div className="flex min-w-0 items-center gap-3">
-              <Link
-                to="/discover"
-                aria-label={t("common.backToDiscover")}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white transition-colors hover:bg-white/20"
-              >
-                <ArrowLeft className="h-4 w-4" />
-              </Link>
-              <div className="min-w-0">
-                <p className="truncate font-display text-sm font-extrabold text-white sm:text-base">
-                  {event.title}
-                </p>
-                <p className="tabular-nums truncate text-[11px] font-medium text-white/75">
-                  {t("common.atTime", { date: shortDate, time: shortTime })}, {event.neighborhood}
-                </p>
-              </div>
+      {scrolledPastPoster && (
+        <div className="fixed left-0 right-0 top-14 z-30 overflow-hidden border-b border-white/15 md:top-16">
+          <div className="relative">
+            <div className="pointer-events-none absolute inset-0 overflow-hidden">
+              <EventPosterArt
+                coverUrl={event.coverUrl}
+                coverPreset={event.coverPreset}
+                title={event.title}
+                className="scale-105 opacity-75 blur-[2px]"
+              />
+              <div className="absolute inset-0 bg-[#0B1F1E]/78" />
             </div>
 
-            <div className="flex shrink-0 items-center gap-2">
-              {event.canManage && (
+            <div className="relative mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+              <div className="flex min-w-0 items-center gap-3">
                 <Link
-                  to="/e/$slug/manage"
-                  params={{ slug: event.slug }}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/12 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-white/22"
+                  to="/discover"
+                  aria-label={t("common.backToDiscover")}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white transition-colors hover:bg-white/20"
                 >
-                  <SlidersHorizontal className="h-3.5 w-3.5" />
-                  {t("manage.button")}
+                  <ArrowLeft className="h-4 w-4" />
                 </Link>
-              )}
-              <div className="hidden items-center gap-2 sm:flex">
-                {event.myRsvpStatus === "going" ? (
-                  <Badge variant="going">{t("attendance.goingBadge")}</Badge>
-                ) : (
-                  <span className="tabular-nums text-xs font-bold text-white/85">
-                    {t("common.goingCount", { count: event.goingCount })}
-                  </span>
+                <div className="min-w-0">
+                  <p className="truncate font-display text-sm font-extrabold text-white sm:text-base">
+                    {event.title}
+                  </p>
+                  <p className="tabular-nums truncate text-[11px] font-medium text-white/75">
+                    {t("common.atTime", { date: shortDate, time: shortTime })}, {event.neighborhood}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-2">
+                {event.canManage && (
+                  <Link
+                    to="/e/$slug/manage"
+                    params={{ slug: event.slug }}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/12 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-white/22"
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    {t("manage.button")}
+                  </Link>
                 )}
+                <div className="hidden items-center gap-2 sm:flex">
+                  {event.myRsvpStatus === "going" ? (
+                    <Badge variant="going">{t("attendance.goingBadge")}</Badge>
+                  ) : (
+                    <span className="tabular-nums text-xs font-bold text-white/85">
+                      {t("common.goingCount", { count: event.goingCount })}
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Mobile-web full-bleed hero poster with floating back & manage buttons */}
       <div className="relative h-64 w-full overflow-hidden bg-[var(--stage)] md:hidden">
@@ -216,6 +352,7 @@ function EventDetailPage() {
           coverUrl={event.coverUrl}
           coverPreset={event.coverPreset}
           title={event.title}
+          priority
         />
         <div className="pointer-events-none absolute inset-0 bg-[#0B1F1E]/25" />
         <Link
@@ -245,17 +382,37 @@ function EventDetailPage() {
 
       {/* Event Content (mobile rounded sheet over hero poster, clean full-bleed canvas on desktop) */}
       <div className="relative z-10 mx-auto -mt-6 max-w-6xl rounded-t-[24px] bg-[var(--background)] px-4 py-5 sm:px-6 md:mt-0 md:rounded-none md:py-7">
-          <div className="mb-5 hidden items-center justify-between gap-3 md:flex">
-            <Link
-              to="/discover"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 md:mb-5">
+            <nav
+              aria-label="Breadcrumb"
+              className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-medium text-[var(--muted-foreground)] sm:text-sm"
             >
-              <ArrowLeft className="h-4 w-4" />
-              {t("common.backToDiscover")}
-            </Link>
+              <Link
+                to="/discover"
+                className="inline-flex items-center gap-1 font-semibold hover:text-[var(--foreground)]"
+              >
+                <ArrowLeft className="hidden h-3.5 w-3.5 md:inline" />
+                {t("common.discover")}
+              </Link>
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-60" aria-hidden="true" />
+              {catEntry ? (
+                <a
+                  href={`/eventos/${catEntry.slug}`}
+                  className="hover:text-[var(--foreground)] hover:underline"
+                >
+                  {categoryLabel}
+                </a>
+              ) : (
+                <span>{categoryLabel}</span>
+              )}
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-60" aria-hidden="true" />
+              <span className="truncate font-semibold text-[var(--foreground)]">
+                {event.neighborhood}
+              </span>
+            </nav>
 
             {event.canManage && (
-              <Button asChild size="sm" variant="outline">
+              <Button asChild size="sm" variant="outline" className="hidden md:inline-flex">
                 <Link to="/e/$slug/manage" params={{ slug: event.slug }}>
                   <SlidersHorizontal className="h-3.5 w-3.5" />
                   {t("manage.manageEvent")}
@@ -272,6 +429,7 @@ function EventDetailPage() {
                   coverUrl={event.coverUrl}
                   coverPreset={event.coverPreset}
                   title={event.title}
+                  priority
                 />
                 <div className="absolute left-4 top-4 flex flex-wrap gap-2">
                   <Badge variant="marigold">{t(`categories.${event.category}`)}</Badge>
@@ -285,6 +443,32 @@ function EventDetailPage() {
                   )}
                 </div>
               </div>
+
+              {isPastEvent && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-poster)] border border-[var(--border)] bg-[var(--secondary)]/75 px-4 py-3 text-sm">
+                  <div className="flex items-center gap-2 text-[var(--foreground)]">
+                    <History className="h-4 w-4 shrink-0 text-[var(--muted-foreground)]" />
+                    <span className="font-semibold">Este evento já aconteceu.</span>
+                  </div>
+                  {catEntry ? (
+                    <a
+                      href={`/eventos/${catEntry.slug}`}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-[var(--primary)] hover:underline"
+                    >
+                      Ver próximos eventos de {catEntry.labelPt.toLowerCase()}
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </a>
+                  ) : (
+                    <Link
+                      to="/discover"
+                      className="inline-flex items-center gap-1 text-xs font-bold text-[var(--primary)] hover:underline"
+                    >
+                      Explorar próximos eventos
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </Link>
+                  )}
+                </div>
+              )}
 
               {/* Title, Host & Description immediately below the poster */}
               <div className="space-y-3">
@@ -363,28 +547,17 @@ function EventDetailPage() {
                 </div>
               </Card>
 
-              {/* Embedded Mini Venue Map */}
+              {/* Embedded Mini Venue Map (click-to-load to avoid upfront MapLibre payload) */}
               <div className="overflow-hidden rounded-[var(--radius-poster)] border border-[var(--border)]">
-                <div className="h-52 w-full">
-                  <Map center={[event.longitude, event.latitude]} zoom={event.addressHidden ? 13 : 15}>
-                    <VenueMapCameraSync
-                      lat={event.latitude}
-                      lng={event.longitude}
-                      zoom={event.addressHidden ? 13 : 15}
-                    />
-                    <MapMarker longitude={event.longitude} latitude={event.latitude}>
-                      <div className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-[var(--primary)] text-[var(--primary-foreground)] shadow-md">
-                        <MapPin className="h-4 w-4" />
-                      </div>
-                    </MapMarker>
-                  </Map>
-                </div>
+                <LazyVenueMap
+                  latitude={event.latitude}
+                  longitude={event.longitude}
+                  addressHidden={event.addressHidden}
+                  locationLabel={locationLabel}
+                  loadMapLabel={loadMapLabel}
+                />
                 <div className="flex items-center justify-between bg-[var(--card)] px-3.5 py-2 text-xs text-[var(--muted-foreground)]">
-                  <span>
-                    {event.addressHidden
-                      ? t("eventDetail.approxArea", { neighborhood: event.neighborhood })
-                      : `${event.venueName}, ${event.neighborhood}`}
-                  </span>
+                  <span>{locationLabel}</span>
                   {!event.addressHidden && (
                     <a
                       href={`https://www.openstreetmap.org/?mlat=${event.latitude}&mlon=${event.longitude}#map=16/${event.latitude}/${event.longitude}`}
@@ -400,6 +573,63 @@ function EventDetailPage() {
 
               {/* Live Event Hub (Broadcasts, Bring List, Polls, Discussion) */}
               <EventHub event={event} onRefresh={handleRefresh} />
+
+              {/* Related Events for internal linking & discovery */}
+              {relatedEvents.length > 0 && (
+                <section aria-labelledby="related-events-heading" className="pt-2">
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <h2
+                      id="related-events-heading"
+                      className="font-display text-lg font-extrabold text-[var(--foreground)] sm:text-xl"
+                    >
+                      Mais eventos de {catEntry ? catEntry.labelPt : categoryLabel}
+                    </h2>
+                    {catEntry && (
+                      <a
+                        href={`/eventos/${catEntry.slug}`}
+                        className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[var(--primary)] hover:underline"
+                      >
+                        Ver todos
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </a>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {relatedEvents.map((rel) => (
+                      <Link
+                        key={rel.id}
+                        to="/e/$slug"
+                        params={{ slug: rel.slug }}
+                        className="group flex overflow-hidden rounded-[var(--radius-poster)] border border-[var(--border)] bg-[var(--card)] transition-colors hover:border-[var(--border-strong)]"
+                      >
+                        <div className="h-24 w-24 shrink-0 overflow-hidden bg-[var(--secondary)]">
+                          <EventPosterArt
+                            coverUrl={rel.coverUrl}
+                            coverPreset={rel.coverPreset}
+                            title={rel.title}
+                            width={192}
+                            height={192}
+                          />
+                        </div>
+                        <div className="flex min-w-0 flex-1 flex-col justify-center p-3">
+                          <p className="tabular-nums text-[11px] font-bold text-[var(--primary)]">
+                            {t("common.atTime", {
+                              date: formatShortDate(rel.startsAt, locale),
+                              time: formatTime24(rel.startsAt, locale),
+                            })}
+                          </p>
+                          <h3 className="mt-0.5 line-clamp-1 font-display text-sm font-bold text-[var(--foreground)] group-hover:text-[var(--primary)]">
+                            {rel.title}
+                          </h3>
+                          <p className="mt-0.5 truncate text-xs text-[var(--muted-foreground)]">
+                            {rel.venueName}, {rel.neighborhood}
+                          </p>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                </section>
+              )}
             </div>
 
             {/* Right Sticky Ticket Response Dock */}

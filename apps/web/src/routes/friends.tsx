@@ -12,6 +12,7 @@ import {
 } from "@festita/i18n";
 import { getApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { RequireAuth } from "@/components/RequireAuth";
 import { useUserLocation } from "@/lib/location";
 import { DistancePill } from "@/components/DistancePill";
 import { AvatarStack, UserAvatar } from "@/components/UserAvatar";
@@ -19,9 +20,22 @@ import { EventPosterArt } from "@/components/EventPosterArt";
 import { Button } from "@/components/ui/button";
 import { Card, TicketCard } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { buildSeoHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/friends")({
-  component: FriendsPage,
+  head: () =>
+    buildSeoHead({
+      title: "Amigos — Festita",
+      description: "Veja seus amigos no Festita e descubra os eventos que eles vão.",
+      noindex: true,
+      nofollow: true,
+      omitCanonical: true,
+    }),
+  component: () => (
+    <RequireAuth>
+      <FriendsPage />
+    </RequireAuth>
+  ),
 });
 
 function FriendsPage() {

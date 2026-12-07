@@ -1,5 +1,6 @@
+import * as React from "react";
 import { getCoverPreset } from "@festita/design-tokens";
-import { resolveMediaUrl } from "@/lib/api";
+import { useResolveMediaUrl } from "@/lib/media";
 import { cn } from "@/lib/utils";
 
 export function EventPosterArt({
@@ -7,26 +8,38 @@ export function EventPosterArt({
   coverPreset,
   title,
   className,
+  priority = false,
+  width,
+  height,
 }: {
   coverUrl?: string | null;
   coverPreset?: string | null;
   title: string;
   className?: string;
+  priority?: boolean;
+  width?: number;
+  height?: number;
 }) {
-  const resolvedCover = resolveMediaUrl(coverUrl);
+  const uid = React.useId().replace(/:/g, "");
+  const resolvedCover = useResolveMediaUrl(coverUrl);
   if (resolvedCover) {
     return (
       <img
         src={resolvedCover}
         alt={title}
+        width={width ?? 800}
+        height={height ?? 450}
+        loading={priority ? "eager" : "lazy"}
+        decoding={priority ? "sync" : "async"}
+        fetchPriority={priority ? "high" : "auto"}
         className={cn("h-full w-full object-cover", className)}
       />
     );
   }
 
   const preset = getCoverPreset(coverPreset);
-  const gradId = `festita-grad-${preset.id}`;
-  const glowId = `festita-glow-${preset.id}`;
+  const gradId = `festita-grad-${preset.id}-${uid}`;
+  const glowId = `festita-glow-${preset.id}-${uid}`;
 
   return (
     <div
@@ -34,6 +47,7 @@ export function EventPosterArt({
       style={{
         background: `linear-gradient(135deg, ${preset.bg} 0%, ${preset.bgEnd} 100%)`,
       }}
+      role="img"
       aria-label={title}
     >
       <svg

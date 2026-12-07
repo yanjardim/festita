@@ -11,6 +11,7 @@ import { festitaCoverPresets } from "@festita/design-tokens";
 import { useTranslation } from "@festita/i18n";
 import { getApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { RequireAuth } from "@/components/RequireAuth";
 import { EventAccessFields } from "@/components/EventAccessFields";
 import { EventPosterArt } from "@/components/EventPosterArt";
 import { LocationAddressPicker } from "@/components/LocationAddressPicker";
@@ -19,9 +20,22 @@ import { Card, TicketCard } from "@/components/ui/card";
 import { Input, Textarea } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { DateCalendarPicker } from "@/components/ui/date-calendar-picker";
+import { buildSeoHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/create")({
-  component: CreateEventPage,
+  head: () =>
+    buildSeoHead({
+      title: "Criar evento — Festita",
+      description: "Crie um evento no Festita em menos de um minuto e compartilhe um único link com seus convidados.",
+      noindex: true,
+      nofollow: true,
+      omitCanonical: true,
+    }),
+  component: () => (
+    <RequireAuth returnTo="/create">
+      <CreateEventPage />
+    </RequireAuth>
+  ),
 });
 
 function CreateEventPage() {

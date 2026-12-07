@@ -45,6 +45,71 @@ describe("@festita/i18n", () => {
     expect(i18n.t("common.goingCount", { count: 12 })).toBe("12 going");
   });
 
+  it("pluralizes going counts and event numbers properly in pt-BR and en for 0, 1, and 2+", async () => {
+    const i18n = createFestitaI18n("pt-BR");
+
+    // Going count (pt-BR distinguishes 1 "vai" from 0 and 2+ "vão")
+    expect(i18n.t("common.goingCount", { count: 0 })).toBe("0 vão");
+    expect(i18n.t("common.goingCount", { count: 1 })).toBe("1 vai");
+    expect(i18n.t("common.goingCount", { count: 2 })).toBe("2 vão");
+    expect(i18n.t("common.goingCount", { count: 12 })).toBe("12 vão");
+
+    // Going & maybe (nested pluralization)
+    expect(i18n.t("common.goingAndMaybe", { going: 0, maybe: 0 })).toBe("0 vão, 0 talvez");
+    expect(i18n.t("common.goingAndMaybe", { going: 1, maybe: 2 })).toBe("1 vai, 2 talvez");
+    expect(i18n.t("common.goingAndMaybe", { going: 3, maybe: 1 })).toBe("3 vão, 1 talvez");
+
+    // Other pt-BR event counts (including 0 overriding CLDR pt-BR "one")
+    expect(i18n.t("common.friendCount", { count: 0 })).toBe("0 amigos");
+    expect(i18n.t("common.friendCount", { count: 1 })).toBe("1 amigo");
+    expect(i18n.t("common.friendCount", { count: 2 })).toBe("2 amigos");
+    expect(i18n.t("discover.summaryNearby", { city: "São Paulo", total: 1 })).toBe(
+      "São Paulo, 1 próximo",
+    );
+    expect(i18n.t("discover.summaryNearby", { city: "São Paulo", total: 0 })).toBe(
+      "São Paulo, 0 próximos",
+    );
+    expect(i18n.t("discover.summaryFriends", { friends: 1, plans: 1 })).toBe(
+      "1 amigo, 1 rolê ativo",
+    );
+    expect(i18n.t("discover.summaryFriends", { friends: 0, plans: 2 })).toBe(
+      "0 amigos, 2 rolês ativos",
+    );
+    expect(i18n.t("calendar.summary", { going: 1, promoted: 2, nearby: 3 })).toBe(
+      "1 confirmado, 2 em destaque, 3 por perto",
+    );
+    expect(i18n.t("calendar.summary", { going: 0, promoted: 0, nearby: 0 })).toBe(
+      "0 confirmados, 0 em destaque, 0 por perto",
+    );
+    expect(i18n.t("discover.eventsInArea", { count: 0 })).toBe("0 eventos nesta área");
+    expect(i18n.t("discover.eventsInArea", { count: 1 })).toBe("1 evento nesta área");
+    expect(i18n.t("eventDetail.votes", { count: 0 })).toBe("0 votos");
+    expect(i18n.t("eventDetail.votes", { count: 1 })).toBe("1 voto");
+    expect(i18n.t("eventDetail.invitedCountToast", { count: 1 })).toBe("1 pessoa convidada");
+    expect(i18n.t("eventDetail.invitedCountToast", { count: 3 })).toBe("3 pessoas convidadas");
+    expect(i18n.t("promote.daysLabel", { count: 1 })).toBe("1 dia");
+    expect(i18n.t("promote.daysLabel", { count: 7 })).toBe("7 dias");
+
+    // English parity
+    await i18n.changeLanguage("en");
+    expect(i18n.t("common.goingCount", { count: 0 })).toBe("0 going");
+    expect(i18n.t("common.goingCount", { count: 1 })).toBe("1 going");
+    expect(i18n.t("common.goingCount", { count: 2 })).toBe("2 going");
+    expect(i18n.t("common.goingAndMaybe", { going: 1, maybe: 2 })).toBe("1 going, 2 maybe");
+    expect(i18n.t("discover.summaryFriends", { friends: 1, plans: 1 })).toBe(
+      "1 friend, 1 active plan",
+    );
+    expect(i18n.t("discover.summaryFriends", { friends: 2, plans: 3 })).toBe(
+      "2 friends, 3 active plans",
+    );
+    expect(i18n.t("eventDetail.invitedCountToast", { count: 1 })).toBe("Invited 1 person");
+    expect(i18n.t("eventDetail.invitedCountToast", { count: 3 })).toBe("Invited 3 people");
+    expect(i18n.t("manage.plusOnesBadge", { count: 1 })).toBe("+1 guest");
+    expect(i18n.t("manage.plusOnesBadge", { count: 2 })).toBe("+2 guests");
+    expect(i18n.t("promote.daysLabel", { count: 1 })).toBe("1 day");
+    expect(i18n.t("promote.daysLabel", { count: 7 })).toBe("7 days");
+  });
+
   it("formats dates, months, and weekday headers per locale", () => {
     expect(getWeekdayHeaders("pt-BR")).toEqual(["Do", "Se", "Te", "Qa", "Qi", "Sx", "Sá"]);
     expect(getWeekdayHeaders("en")).toEqual(["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]);

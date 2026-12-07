@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, like, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, like, lte, or, sql, type SQL } from "drizzle-orm";
 import {
   boundingBoxFromCenter,
   buildEventSearchText,
@@ -45,7 +45,12 @@ import {
 } from "../db/schema.js";
 import { rankAndBlendDiscoveryEvents } from "./recommendations.js";
 
-export function toUserSummary(row: typeof users.$inferSelect): UserSummary {
+type UserSummaryRow = Pick<
+  typeof users.$inferSelect,
+  "id" | "handle" | "displayName" | "avatarUrl" | "bio" | "homeCity" | "homeLatitude" | "homeLongitude"
+>;
+
+export function toUserSummary(row: UserSummaryRow): UserSummary {
   return {
     id: row.id,
     handle: row.handle,
@@ -242,27 +247,102 @@ export async function buildEventCards(
   const eventIds = eventRows.map((e) => e.id);
   const hostIds = [...new Set(eventRows.map((e) => e.hostId))];
 
-  const [rsvpRows, cohostRows] = await Promise.all([
-    db.select().from(rsvps).where(inArray(rsvps.eventId, eventIds)),
+  const eventIdSet = new Set(eventIds);
+  const friendIdList = [...friendIds];
+  const goingWithUser = and(
+    inArray(rsvps.eventId, eventIds),
+    eq(rsvps.status, "going"),
+    isNotNull(rsvps.userId),
+  );
+
+  // Earliest 4 going members per event, ranked in SQL so we never load every RSVP row.
+  const rankedGoing = db
+    .select({
+      eventId: rsvps.eventId,
+      userId: rsvps.userId,
+      rank: sql<number>`row_number() over (partition by ${rsvps.eventId} order by ${rsvps.createdAt} asc, ${rsvps.id} asc)`.as(
+        "preview_rank",
+      ),
+    })
+    .from(rsvps)
+    .where(goingWithUser)
+    .as("ranked_going");
+
+  const [countRows, viewerRows, friendGoingRows, previewRows, cohostRows] = await Promise.all([
+    db
+      .select({
+        eventId: rsvps.eventId,
+        goingCount: sql<number>`coalesce(sum(case when ${rsvps.status} = 'going' then 1 + ${rsvps.plusOnes} else 0 end), 0)`.mapWith(
+          Number,
+        ),
+        maybeCount: sql<number>`coalesce(sum(case when ${rsvps.status} = 'maybe' then 1 else 0 end), 0)`.mapWith(
+          Number,
+        ),
+        waitlistCount: sql<number>`coalesce(sum(case when ${rsvps.status} = 'waitlisted' then 1 else 0 end), 0)`.mapWith(
+          Number,
+        ),
+      })
+      .from(rsvps)
+      .where(inArray(rsvps.eventId, eventIds))
+      .groupBy(rsvps.eventId),
+    viewerUserId !== null
+      ? db
+          .select({ eventId: rsvps.eventId, status: rsvps.status })
+          .from(rsvps)
+          .where(and(inArray(rsvps.eventId, eventIds), eq(rsvps.userId, viewerUserId)))
+      : Promise.resolve([] as { eventId: string; status: string }[]),
+    friendIdList.length > 0
+      ? db
+          .select({ eventId: rsvps.eventId, userId: rsvps.userId })
+          .from(rsvps)
+          .where(and(goingWithUser, inArray(rsvps.userId, friendIdList)))
+          .orderBy(asc(rsvps.createdAt), asc(rsvps.id))
+      : Promise.resolve([] as { eventId: string; userId: string | null }[]),
+    db
+      .select({ eventId: rankedGoing.eventId, userId: rankedGoing.userId, rank: rankedGoing.rank })
+      .from(rankedGoing)
+      .where(lte(rankedGoing.rank, 4))
+      .orderBy(asc(rankedGoing.eventId), asc(rankedGoing.rank)),
     db.select().from(eventCohosts).where(inArray(eventCohosts.eventId, eventIds)),
   ]);
 
   const userIdsNeeded = new Set<string>(hostIds);
-  for (const r of rsvpRows) {
-    if (r.userId) userIdsNeeded.add(r.userId);
-  }
+  for (const r of friendGoingRows) if (r.userId) userIdsNeeded.add(r.userId);
+  for (const r of previewRows) if (r.userId) userIdsNeeded.add(r.userId);
   const userRows =
     userIdsNeeded.size > 0
-      ? await db.select().from(users).where(inArray(users.id, [...userIdsNeeded]))
+      ? await db
+          .select({
+            id: users.id,
+            handle: users.handle,
+            displayName: users.displayName,
+            avatarUrl: users.avatarUrl,
+            bio: users.bio,
+            homeCity: users.homeCity,
+            homeLatitude: users.homeLatitude,
+            homeLongitude: users.homeLongitude,
+          })
+          .from(users)
+          .where(inArray(users.id, [...userIdsNeeded]))
       : [];
   const userMap = new Map(userRows.map((u) => [u.id, toUserSummary(u)]));
 
-  const rsvpsByEvent = new Map<string, (typeof rsvps.$inferSelect)[]>();
-  for (const r of rsvpRows) {
-    const list = rsvpsByEvent.get(r.eventId) ?? [];
-    list.push(r);
-    rsvpsByEvent.set(r.eventId, list);
-  }
+  const countsByEvent = new Map(countRows.map((r) => [r.eventId, r]));
+  const myStatusByEvent = new Map<string, RsvpStatus>();
+  for (const r of viewerRows) myStatusByEvent.set(r.eventId, r.status as RsvpStatus);
+
+  const groupUserIds = (rows: { eventId: string; userId: string | null }[]) => {
+    const grouped = new Map<string, string[]>();
+    for (const r of rows) {
+      if (!r.userId || !eventIdSet.has(r.eventId)) continue;
+      const list = grouped.get(r.eventId) ?? [];
+      list.push(r.userId);
+      grouped.set(r.eventId, list);
+    }
+    return grouped;
+  };
+  const friendIdsByEvent = groupUserIds(friendGoingRows);
+  const previewIdsByEvent = groupUserIds(previewRows);
 
   const cohostsByEvent = new Map<string, Set<string>>();
   for (const c of cohostRows) {
@@ -272,35 +352,22 @@ export async function buildEventCards(
   }
 
   return eventRows.map((evt) => {
-    const evtRsvps = rsvpsByEvent.get(evt.id) ?? [];
-    let goingCount = 0;
-    let maybeCount = 0;
-    let waitlistCount = 0;
-    let myRsvpStatus: RsvpStatus | null = null;
-    const friendsGoing: UserSummary[] = [];
-    const otherGoing: UserSummary[] = [];
+    const counts = countsByEvent.get(evt.id);
+    const goingCount = counts?.goingCount ?? 0;
+    const maybeCount = counts?.maybeCount ?? 0;
+    const waitlistCount = counts?.waitlistCount ?? 0;
+    const myRsvpStatus: RsvpStatus | null = myStatusByEvent.get(evt.id) ?? null;
 
-    for (const r of evtRsvps) {
-      if (r.status === "going") {
-        goingCount += 1 + r.plusOnes;
-        if (r.userId) {
-          const u = userMap.get(r.userId);
-          if (u) {
-            if (friendIds.has(r.userId)) {
-              friendsGoing.push(u);
-            } else {
-              otherGoing.push(u);
-            }
-          }
-        }
-      } else if (r.status === "maybe") {
-        maybeCount += 1;
-      } else if (r.status === "waitlisted") {
-        waitlistCount += 1;
-      }
-      if (viewerUserId && r.userId === viewerUserId) {
-        myRsvpStatus = r.status as RsvpStatus;
-      }
+    const friendsGoing: UserSummary[] = [];
+    for (const userId of friendIdsByEvent.get(evt.id) ?? []) {
+      const u = userMap.get(userId);
+      if (u) friendsGoing.push(u);
+    }
+    const otherGoing: UserSummary[] = [];
+    for (const userId of previewIdsByEvent.get(evt.id) ?? []) {
+      if (friendIds.has(userId)) continue;
+      const u = userMap.get(userId);
+      if (u) otherGoing.push(u);
     }
 
     const seenPreview = new Set<string>();

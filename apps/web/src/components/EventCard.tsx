@@ -101,6 +101,7 @@ export function EventCard({
               coverUrl={event.coverUrl}
               coverPreset={event.coverPreset}
               title={event.title}
+              priority={featured}
             />
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B1F1E]/92 via-[#0B1F1E]/38 to-[#0B1F1E]/15" />
           </div>
@@ -108,8 +109,8 @@ export function EventCard({
           {/* Top Live & Promoted Indicator */}
           <div className="relative z-10 flex flex-wrap items-center gap-2 p-3.5">
             {tonight && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#12B886] px-2.5 py-1 text-xs font-bold text-white shadow-xs">
-                <span className="h-1.5 w-1.5 rounded-full bg-white" />
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--going)] px-2.5 py-1 text-xs font-bold text-[var(--going-foreground)] shadow-xs">
+                <span className="h-1.5 w-1.5 rounded-full bg-current" />
                 {t("discover.liveTonight")}
               </span>
             )}
@@ -132,21 +133,24 @@ export function EventCard({
                 {event.promotion?.tagline || event.description}
               </p>
             )}
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-white/85">
+            {/* Reserved single line (pill height): the client-only DistancePill never wraps or grows the card. */}
+            <div className="mt-2.5 flex min-h-[26px] flex-nowrap items-center justify-between gap-x-2.5 text-xs text-white/85">
               <span className="inline-flex min-w-0 items-center gap-1">
                 <MapPin className="h-3.5 w-3.5 shrink-0 text-[#FFB800]" />
-                <span className="truncate">
+                <span className="min-w-0 truncate">
                   {event.venueName}, {event.neighborhood}
                 </span>
               </span>
-              {distanceLabel && <DistancePill label={distanceLabel} tone="poster" />}
-              {event.isApproximateLocation && (
-                <span className="inline-flex items-center gap-1 text-white/80">
-                  <Lock className="h-3 w-3" />
-                  {t("discover.addressUnlocksShort")}
-                </span>
+              {distanceLabel && (
+                <DistancePill label={distanceLabel} tone="poster" className="shrink-0" />
               )}
             </div>
+            {event.isApproximateLocation && (
+              <p className="mt-1 inline-flex items-center gap-1 text-xs text-white/80">
+                <Lock className="h-3 w-3 shrink-0" />
+                {t("discover.addressUnlocksShort")}
+              </p>
+            )}
           </div>
         </div>
 
@@ -204,8 +208,8 @@ export function EventCard({
             className={cn(
               "inline-flex h-9 shrink-0 items-center justify-center rounded-full px-5 text-xs font-bold shadow-xs transition-colors sm:w-full sm:px-4",
               event.myRsvpStatus === "going"
-                ? "bg-[#12B886] text-white"
-                : "bg-[#F22E5B] text-white group-hover:bg-[#D9214D]",
+                ? "bg-[var(--going)] text-[var(--going-foreground)]"
+                : "bg-[var(--primary)] text-[var(--primary-foreground)] group-hover:bg-[var(--fiesta-deep)]",
             )}
           >
             {event.myRsvpStatus === "going" ? t("attendance.going") : t("attendance.join")}
@@ -227,7 +231,7 @@ export function EventCard({
         isHighlighted
           ? "border-[var(--primary)] ring-2 ring-[var(--primary)]/20"
           : isPromoted
-            ? "border-[#FFB800]/70 bg-gradient-to-r from-[#FFFDF7] to-[var(--card)] hover:border-[#FFB800]"
+            ? "border-[#FFB800]/70 bg-gradient-to-r from-[var(--marigold-tint)]/60 to-[var(--card)] hover:border-[#FFB800]"
             : "border-[var(--border)] hover:border-[var(--border-strong)]",
       )}
     >
@@ -236,10 +240,11 @@ export function EventCard({
           coverUrl={event.coverUrl}
           coverPreset={event.coverPreset}
           title={event.title}
+          priority={featured}
         />
         {tonight && (
-          <span className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-[#12B886] px-2.5 py-0.5 text-[11px] font-bold text-white shadow-xs">
-            <span className="h-1.5 w-1.5 rounded-full bg-white" />
+          <span className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-[var(--going)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--going-foreground)] shadow-xs">
+            <span className="h-1.5 w-1.5 rounded-full bg-current" />
             {t("discover.tonight")}
           </span>
         )}
@@ -296,14 +301,15 @@ export function EventCard({
             </p>
           )}
 
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5">
+          {/* Reserved single line (pill height): the client-only DistancePill never wraps or grows the card. */}
+          <div className="mt-2 flex min-h-[26px] flex-nowrap items-center justify-between gap-x-2.5">
             <p className="flex min-w-0 items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
               <MapPin className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">
+              <span className="min-w-0 truncate">
                 {event.venueName}, {event.neighborhood}
               </span>
             </p>
-            {distanceLabel && <DistancePill label={distanceLabel} />}
+            {distanceLabel && <DistancePill label={distanceLabel} className="shrink-0" />}
           </div>
         </div>
 
@@ -336,7 +342,7 @@ export function EventCard({
                 "inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold transition-colors",
                 event.myRsvpStatus === "going"
                   ? "border-[var(--going)]/30 bg-[var(--going-tint)] text-[var(--going)]"
-                  : "border-[var(--border)] bg-[var(--secondary)] text-[var(--foreground)] group-hover:border-[var(--primary)] group-hover:bg-[var(--primary)] group-hover:text-white",
+                  : "border-[var(--border)] bg-[var(--secondary)] text-[var(--foreground)] group-hover:border-[var(--primary)] group-hover:bg-[var(--primary)] group-hover:text-[var(--primary-foreground)]",
               )}
             >
               {event.myRsvpStatus === "going" ? t("attendance.going") : t("attendance.join")}

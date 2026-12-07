@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Hono, type Context } from "hono";
+import { compress } from "hono/compress";
 import { cors } from "hono/cors";
 import { streamSSE } from "hono/streaming";
 import { and, asc, desc, eq, ilike, inArray, ne, or } from "drizzle-orm";
@@ -61,7 +62,8 @@ import { generateOpaqueToken, newId } from "./lib/auth.js";
 import { createBetterAuth } from "./lib/better-auth.js";
 import { lookupIpLocation, reverseGeocodePoint, searchAddresses } from "./lib/geocoding.js";
 import { EventRealtimeHub } from "./lib/sse.js";
-import { createLocalStorage } from "./lib/storage.js";
+import { notifyIndexNow } from "./lib/indexnow.js";
+import { clampResponsiveWidth, createLocalStorage } from "./lib/storage.js";
 import { SelfServeDemoBillingAdapter, type PaymentGatewayAdapter } from "./services/billing.js";
 import {
   attributeRsvpToActiveCampaign,
@@ -98,6 +100,42 @@ export interface AppConfig {
   billingAdapter?: PaymentGatewayAdapter;
 }
 
+const PUBLIC_SHORT_CACHE = "public, max-age=15, stale-while-revalidate=60";
+const PUBLIC_LONG_CACHE = "public, max-age=300, stale-while-revalidate=600";
+const IMMUTABLE_CACHE = "public, max-age=31536000, immutable";
+
+function originOf(url: string): string | null {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+}
+
+/** Origins a browser may use during local development (web dev servers, LAN devices, Expo). */
+function isDevelopmentOrigin(origin: string): boolean {
+  if (/^(exp|exps|festita):\/\//i.test(origin)) return true;
+  let parsed: URL;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+  const host = parsed.hostname.toLowerCase();
+  return (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host === "127.0.0.1" ||
+    host === "[::1]" ||
+    host.endsWith(".local") ||
+    host.endsWith(".exp.direct") ||
+    /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host) ||
+    /^192\.168\.\d{1,3}\.\d{1,3}$/.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}$/.test(host)
+  );
+}
+
 function toAuthUser(u: typeof users.$inferSelect): AuthUser {
   return {
     id: u.id,
@@ -127,10 +165,58 @@ export function createApp(config: AppConfig) {
   });
   const app = new Hono();
 
+  const allowedOrigins = new Set<string>(
+    [
+      publicWebUrl,
+      publicApiUrl,
+      ...(process.env.CORS_ALLOWED_ORIGINS ?? "").split(","),
+    ]
+      .map((o) => o.trim())
+      .filter(Boolean)
+      .map((o) => originOf(o) ?? o.replace(/\/+$/, "")),
+  );
+  const allowDevOrigins = process.env.NODE_ENV !== "production";
+  const defaultOrigin = originOf(publicWebUrl) ?? publicWebUrl;
+
+  // Lightweight security headers on every response.
+  app.use("*", async (c, next) => {
+    await next();
+    const apply = (headers: Headers) => {
+      headers.set("X-Content-Type-Options", "nosniff");
+      headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+      headers.set("X-Frame-Options", "DENY");
+    };
+    try {
+      apply(c.res.headers);
+    } catch {
+      // Immutable headers (e.g. a proxied fetch Response): clone and retry.
+      c.res = new Response(c.res.body, c.res);
+      apply(c.res.headers);
+    }
+  });
+
+  // gzip/deflate for everything except long-lived SSE streams (must never be buffered).
+  const compressMiddleware = compress();
+  app.use("*", async (c, next) => {
+    if (
+      /\/stream\/?$/.test(c.req.path) ||
+      (c.req.header("accept") ?? "").includes("text/event-stream")
+    ) {
+      return next();
+    }
+    return compressMiddleware(c, next);
+  });
+
   app.use(
     "*",
     cors({
-      origin: (origin) => origin || publicWebUrl,
+      origin: (origin) => {
+        // Non-browser clients (native mobile, curl, server-to-server) send no Origin.
+        if (!origin) return defaultOrigin;
+        if (allowedOrigins.has(origin)) return origin;
+        if (allowDevOrigins && isDevelopmentOrigin(origin)) return origin;
+        return null;
+      },
       credentials: true,
       allowHeaders: [
         "Content-Type",
@@ -166,6 +252,21 @@ export function createApp(config: AppConfig) {
     const session = await resolveSession(c);
     if (!session) return null;
     return session;
+  }
+
+  function isAnonymousRequest(c: Context, session: unknown): boolean {
+    return (
+      !session &&
+      !c.req.header("authorization") &&
+      !c.req.header("cookie") &&
+      !resolveAnonId(c)
+    );
+  }
+
+  /** Short-lived shared caching for anonymous reads; personalized responses stay private. */
+  function applyPersonalizedCacheHeaders(c: Context, cacheable: boolean) {
+    c.header("Vary", "Cookie, Authorization, Accept-Encoding, X-Festita-Anon-Id");
+    c.header("Cache-Control", cacheable ? PUBLIC_SHORT_CACHE : "private, no-cache");
   }
 
   // --- Health ---
@@ -237,6 +338,8 @@ export function createApp(config: AppConfig) {
       return c.json({ places: [] });
     }
     const places = await searchAddresses(parsed.data);
+    c.header("Cache-Control", PUBLIC_LONG_CACHE);
+    c.header("Vary", "Accept-Language, Accept-Encoding");
     return c.json({ places });
   });
 
@@ -249,6 +352,7 @@ export function createApp(config: AppConfig) {
       return c.json({ error: "Invalid coordinates." }, 400);
     }
     const place = await reverseGeocodePoint(parsed.data.lat, parsed.data.lng);
+    c.header("Cache-Control", PUBLIC_LONG_CACHE);
     return c.json({ place });
   });
 
@@ -271,6 +375,7 @@ export function createApp(config: AppConfig) {
       return c.json({ error: "Invalid discovery query parameters.", details: parsed.error.flatten() }, 400);
     }
     const result = await discoverEventsList(db, parsed.data, session?.userId ?? null, anonId);
+    applyPersonalizedCacheHeaders(c, isAnonymousRequest(c, session));
     return c.json({ events: result.events, meta: result.meta });
   });
 
@@ -333,6 +438,7 @@ export function createApp(config: AppConfig) {
 
   // --- Self-Serve Promotion Campaigns (Payment-Ready) ---
   app.get("/api/v1/campaigns/tiers", (c) => {
+    c.header("Cache-Control", PUBLIC_LONG_CACHE);
     return c.json({ tiers: Object.values(CAMPAIGN_TIER_CONFIGS) });
   });
 
@@ -578,9 +684,43 @@ export function createApp(config: AppConfig) {
       );
     }
 
+    if (d.visibility === "public") {
+      void notifyIndexNow([eventPublicUrl(slug)], publicWebUrl);
+    }
+
     const detail = await getEventDetailBySlug(db, slug, session.userId);
     return c.json({ event: detail }, 201);
   });
+
+  // --- Technical SEO: lightweight feed for the web sitemap ---
+  app.get("/api/v1/sitemap/events", async (c) => {
+    const rows = await db
+      .select({
+        slug: events.slug,
+        updatedAt: events.updatedAt,
+        startsAt: events.startsAt,
+        category: events.category,
+        neighborhood: events.neighborhood,
+      })
+      .from(events)
+      .where(and(eq(events.status, "published"), eq(events.visibility, "public")))
+      .orderBy(desc(events.updatedAt))
+      .limit(5000);
+    c.header("Cache-Control", PUBLIC_LONG_CACHE);
+    return c.json({
+      events: rows.map((r) => ({
+        slug: r.slug,
+        updatedAt: r.updatedAt.toISOString(),
+        startsAt: r.startsAt.toISOString(),
+        category: r.category,
+        neighborhood: r.neighborhood,
+      })),
+    });
+  });
+
+  function eventPublicUrl(slug: string): string {
+    return `${publicWebUrl.replace(/\/+$/, "")}/e/${slug}`;
+  }
 
   app.get("/api/v1/events/:slug", async (c) => {
     const session = await resolveSession(c);
@@ -588,6 +728,8 @@ export function createApp(config: AppConfig) {
     const guestEmail = c.req.query("guestEmail");
     const detail = await getEventDetailBySlug(db, slug, session?.userId ?? null, guestEmail);
     if (!detail) return c.json({ error: "Event not found." }, 404);
+    // Guest-email lookups may reveal RSVP-gated details, so they are never shared-cached.
+    applyPersonalizedCacheHeaders(c, !guestEmail && isAnonymousRequest(c, session));
     return c.json({ event: detail });
   });
 
@@ -664,6 +806,9 @@ export function createApp(config: AppConfig) {
     }
 
     sseHub.publish(slug, "event_updated");
+    if ((d.visibility ?? evt.visibility) === "public") {
+      void notifyIndexNow([eventPublicUrl(slug)], publicWebUrl);
+    }
     const detail = await getEventDetailBySlug(db, slug, session.userId);
     return c.json({ event: detail });
   });
@@ -758,6 +903,10 @@ export function createApp(config: AppConfig) {
       if (inviteRows.length > 0) {
         await db.insert(eventInvites).values(inviteRows);
       }
+    }
+
+    if (evt.visibility === "public") {
+      void notifyIndexNow([eventPublicUrl(newSlug)], publicWebUrl);
     }
 
     const detail = await getEventDetailBySlug(db, newSlug, session.userId);
@@ -1763,7 +1912,7 @@ export function createApp(config: AppConfig) {
       return c.json({ error: "Select a JPEG, PNG, or WebP image file." }, 400);
     }
     try {
-      const { filename } = await storage.saveBuffer(payload.buffer, payload.mimeType);
+      const { filename } = await storage.saveBuffer(payload.buffer, payload.mimeType, { kind: "cover" });
       return c.json({ url: `/uploads/${filename}` }, 201);
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : "Upload failed." }, 400);
@@ -1779,7 +1928,7 @@ export function createApp(config: AppConfig) {
       return c.json({ error: "Select a JPEG, PNG, or WebP photo." }, 400);
     }
     try {
-      const { filename } = await storage.saveBuffer(payload.buffer, payload.mimeType);
+      const { filename } = await storage.saveBuffer(payload.buffer, payload.mimeType, { kind: "avatar" });
       const avatarPath = `/uploads/${filename}`;
       const [updated] = await db
         .update(users)
@@ -1813,7 +1962,7 @@ export function createApp(config: AppConfig) {
         status: 200,
         headers: {
           "Content-Type": contentType,
-          "Cache-Control": "public, max-age=31536000, immutable",
+          "Cache-Control": IMMUTABLE_CACHE,
         },
       });
     } catch {
@@ -1822,13 +1971,18 @@ export function createApp(config: AppConfig) {
   });
 
   app.get("/uploads/:filename", async (c) => {
-    const result = await storage.readCover(c.req.param("filename"));
+    const filename = c.req.param("filename");
+    const width = clampResponsiveWidth(c.req.query("w"));
+    const result =
+      width !== null
+        ? await storage.readCoverVariant(filename, width)
+        : await storage.readCover(filename);
     if (!result) return c.json({ error: "File not found." }, 404);
     return new Response(new Uint8Array(result.buffer), {
       status: 200,
       headers: {
         "Content-Type": result.contentType,
-        "Cache-Control": "public, max-age=31536000, immutable",
+        "Cache-Control": IMMUTABLE_CACHE,
       },
     });
   });

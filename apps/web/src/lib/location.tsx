@@ -25,6 +25,115 @@ const IP_CACHE_KEY = "festita_ip_location";
 const GPS_CACHE_TTL_MS = 15 * 60 * 1000;
 const IP_CACHE_TTL_MS = 30 * 60 * 1000;
 
+/** Snapshot of the resolved location, mirrored to a cookie so SSR renders exactly what the client will. */
+export interface InitialLocationSnapshot {
+  label: string;
+  latitude: number;
+  longitude: number;
+  source: Exclude<LocationSource, null>;
+  isApproximate: boolean;
+}
+
+export const LOCATION_COOKIE_NAME = "festita_loc";
+const LOCATION_COOKIE_MAX_AGE = 60 * 60 * 24 * 30;
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+/** Safely decodes + parses a `festita_loc` cookie value; returns null for anything malformed. */
+export function parseLocationCookie(value: string | null | undefined): InitialLocationSnapshot | null {
+  if (!value) return null;
+  try {
+    const parsed = JSON.parse(decodeURIComponent(value)) as {
+      label?: unknown;
+      latitude?: unknown;
+      longitude?: unknown;
+      source?: unknown;
+      isApproximate?: unknown;
+    };
+    if (!parsed || typeof parsed !== "object") return null;
+    const { label, latitude, longitude, source, isApproximate } = parsed;
+    if (typeof label !== "string" || label.trim().length === 0) return null;
+    if (!isFiniteNumber(latitude) || !isFiniteNumber(longitude)) return null;
+    if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+    if (source !== "gps" && source !== "home" && source !== "ip") return null;
+    return {
+      label: label.trim(),
+      latitude,
+      longitude,
+      source,
+      isApproximate: source === "ip" ? true : isApproximate === true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function readClientLocationCookie(): InitialLocationSnapshot | null {
+  if (typeof document === "undefined") return null;
+  try {
+    const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${LOCATION_COOKIE_NAME}=([^;]*)`));
+    return parseLocationCookie(match?.[1]);
+  } catch {
+    return null;
+  }
+}
+
+function serializeLocationSnapshot(snapshot: InitialLocationSnapshot): string {
+  return encodeURIComponent(
+    JSON.stringify({
+      label: snapshot.label,
+      latitude: snapshot.latitude,
+      longitude: snapshot.longitude,
+      source: snapshot.source,
+      isApproximate: snapshot.isApproximate,
+    }),
+  );
+}
+
+/** Writes (or deletes, when `null`) the 30-day `festita_loc` cookie read by the next SSR render. */
+export function writeLocationCookie(snapshot: InitialLocationSnapshot | null): void {
+  if (typeof document === "undefined") return;
+  try {
+    if (!snapshot) {
+      if (document.cookie.includes(`${LOCATION_COOKIE_NAME}=`)) {
+        document.cookie = `${LOCATION_COOKIE_NAME}=; path=/; max-age=0; samesite=lax`;
+      }
+      return;
+    }
+    document.cookie = `${LOCATION_COOKIE_NAME}=${serializeLocationSnapshot(snapshot)}; path=/; max-age=${LOCATION_COOKIE_MAX_AGE}; samesite=lax`;
+  } catch {
+    // Ignore cookie write failures
+  }
+}
+
+function sameSavedLocation(a: SavedHomeLocation | null, b: SavedHomeLocation | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.label === b.label &&
+    a.latitude === b.latitude &&
+    a.longitude === b.longitude &&
+    a.isApproximate === b.isApproximate
+  );
+}
+
+function sameCoords(a: GeoCoordinates | null, b: GeoCoordinates | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.latitude === b.latitude && a.longitude === b.longitude;
+}
+
+function snapshotToSaved(snapshot: InitialLocationSnapshot): SavedHomeLocation {
+  return {
+    label: snapshot.label,
+    latitude: snapshot.latitude,
+    longitude: snapshot.longitude,
+    isApproximate: snapshot.source === "ip" ? true : snapshot.isApproximate,
+  };
+}
+
 export interface UserLocationContextValue {
   coords: GeoCoordinates | null;
   source: LocationSource;
@@ -227,19 +336,51 @@ function readSavedUnit(): DistanceUnit | null {
   return null;
 }
 
-export function UserLocationProvider({ children }: { children: React.ReactNode }) {
+export function UserLocationProvider({
+  children,
+  initialLocation = null,
+}: {
+  children: React.ReactNode;
+  /** Location snapshot from the `festita_loc` cookie, identical on server and client. */
+  initialLocation?: InitialLocationSnapshot | null;
+}) {
   const { user, updateProfile } = useAuth();
 
-  // Deterministic initial values prevent SSR hydration mismatches
-  const [gpsCoords, setGpsCoords] = React.useState<GeoCoordinates | null>(null);
-  const [gpsLabel, setGpsLabel] = React.useState<string | null>(null);
-  const [homeLocation, setHomeLocationState] = React.useState<SavedHomeLocation | null>(null);
-  const [ipLocation, setIpLocation] = React.useState<SavedHomeLocation | null>(null);
-  const [status, setStatus] = React.useState<LocationStatus>("idle");
+  // Seeded synchronously from the cookie snapshot so SSR and the hydration render agree exactly.
+  const [initialSnapshot] = React.useState(initialLocation);
+  const [gpsCoords, setGpsCoords] = React.useState<GeoCoordinates | null>(() =>
+    initialSnapshot?.source === "gps"
+      ? { latitude: initialSnapshot.latitude, longitude: initialSnapshot.longitude }
+      : null,
+  );
+  const [gpsLabel, setGpsLabel] = React.useState<string | null>(() =>
+    initialSnapshot?.source === "gps" ? initialSnapshot.label : null,
+  );
+  const [homeLocation, setHomeLocationState] = React.useState<SavedHomeLocation | null>(() =>
+    initialSnapshot?.source === "home" ? snapshotToSaved(initialSnapshot) : null,
+  );
+  const [ipLocation, setIpLocation] = React.useState<SavedHomeLocation | null>(() =>
+    initialSnapshot?.source === "ip" ? snapshotToSaved(initialSnapshot) : null,
+  );
+  const [status, setStatus] = React.useState<LocationStatus>(() =>
+    initialSnapshot?.source === "gps" ? "ready" : "idle",
+  );
   const [unit, setUnitState] = React.useState<DistanceUnit>("km");
 
+  // Functional setters that skip no-op updates, so mount-time cache hydration
+  // never re-renders (or shifts) values that already came from the cookie.
+  const updateGpsCoords = React.useCallback((next: GeoCoordinates | null) => {
+    setGpsCoords((prev) => (sameCoords(prev, next) ? prev : next));
+  }, []);
+  const updateHomeLocation = React.useCallback((next: SavedHomeLocation | null) => {
+    setHomeLocationState((prev) => (sameSavedLocation(prev, next) ? prev : next));
+  }, []);
+  const updateIpLocation = React.useCallback((next: SavedHomeLocation | null) => {
+    setIpLocation((prev) => (sameSavedLocation(prev, next) ? prev : next));
+  }, []);
+
   const mountedRef = React.useRef(true);
-  const hasGpsRef = React.useRef(false);
+  const hasGpsRef = React.useRef(initialSnapshot?.source === "gps");
   const ipFetchedRef = React.useRef(false);
   const geocodedLegacyCityRef = React.useRef<string | null>(null);
 
@@ -264,7 +405,7 @@ export function UserLocationProvider({ children }: { children: React.ReactNode }
     ipFetchedRef.current = true;
     const cachedIp = readCachedIp();
     if (cachedIp) {
-      setIpLocation(cachedIp);
+      updateIpLocation(cachedIp);
       return;
     }
     getApiClient()
@@ -277,13 +418,13 @@ export function UserLocationProvider({ children }: { children: React.ReactNode }
           longitude: location.longitude,
           isApproximate: true,
         };
-        setIpLocation(resolved);
+        updateIpLocation(resolved);
         writeCachedIp(resolved);
       })
       .catch(() => {
         // Ignore IP lookup errors
       });
-  }, []);
+  }, [updateIpLocation]);
 
   const setCoords = React.useCallback(
     (next: GeoCoordinates) => {
@@ -405,20 +546,23 @@ export function UserLocationProvider({ children }: { children: React.ReactNode }
 
     const localHome = readLocalHomeLocation();
     if (localHome) {
-      setHomeLocationState(localHome);
+      updateHomeLocation(localHome);
     }
 
     const cachedGps = readCachedGps();
     if (cachedGps) {
       hasGpsRef.current = true;
-      setGpsCoords(cachedGps.coords);
-      setGpsLabel(cachedGps.label);
+      updateGpsCoords(cachedGps.coords);
+      // Keep the cookie-seeded label when the session cache hasn't resolved one yet.
+      if (cachedGps.label) setGpsLabel(cachedGps.label);
       setStatus("ready");
     }
+    // GPS seeded from the cookie counts as "have a fix": refresh it silently, don't flash "locating".
+    const hasSeededGps = Boolean(cachedGps) || hasGpsRef.current;
 
     const cachedIp = readCachedIp();
     if (cachedIp) {
-      setIpLocation(cachedIp);
+      updateIpLocation(cachedIp);
     }
 
     if (typeof window === "undefined" || typeof navigator === "undefined") {
@@ -428,7 +572,7 @@ export function UserLocationProvider({ children }: { children: React.ReactNode }
     }
 
     if (!window.isSecureContext) {
-      if (!cachedGps) setStatus("insecure");
+      if (!hasSeededGps) setStatus("insecure");
       fetchIpFallback();
       return () => {
         mountedRef.current = false;
@@ -436,41 +580,45 @@ export function UserLocationProvider({ children }: { children: React.ReactNode }
     }
 
     if (!navigator.geolocation) {
-      if (!cachedGps) setStatus("unavailable");
+      if (!hasSeededGps) setStatus("unavailable");
       fetchIpFallback();
       return () => {
         mountedRef.current = false;
       };
     }
 
-    const startLookup = () => {
-      if (!mountedRef.current) return;
-      fetchBrowserLocation(Boolean(cachedGps));
-    };
-
     if (navigator.permissions && typeof navigator.permissions.query === "function") {
       navigator.permissions
         .query({ name: "geolocation" as PermissionName })
         .then((perm) => {
           if (!mountedRef.current) return;
-          if (perm.state === "denied") {
-            setStatus("denied");
-            fetchIpFallback();
+          if (perm.state === "granted") {
+            fetchBrowserLocation(hasSeededGps);
             return;
           }
-          startLookup();
+          if (perm.state === "denied") {
+            // A GPS fix remembered in the cookie is no longer allowed: fall back to home/IP.
+            if (hasGpsRef.current && !cachedGps) {
+              hasGpsRef.current = false;
+              updateGpsCoords(null);
+              setGpsLabel(null);
+            }
+            setStatus("denied");
+          }
+          fetchIpFallback();
         })
         .catch(() => {
-          startLookup();
+          if (!mountedRef.current) return;
+          fetchIpFallback();
         });
     } else {
-      startLookup();
+      fetchIpFallback();
     }
 
     return () => {
       mountedRef.current = false;
     };
-  }, [fetchBrowserLocation, fetchIpFallback]);
+  }, [fetchBrowserLocation, fetchIpFallback, updateGpsCoords, updateHomeLocation, updateIpLocation]);
 
   // Sync user's DB home location into provider (and auto-geocode legacy homeCity strings without coords)
   React.useEffect(() => {
@@ -487,7 +635,7 @@ export function UserLocationProvider({ children }: { children: React.ReactNode }
         longitude: user.homeLongitude,
         isApproximate: !user.homeCity.includes(","),
       };
-      setHomeLocationState(next);
+      updateHomeLocation(next);
       writeLocalHomeLocation(next);
       return;
     }
@@ -508,13 +656,13 @@ export function UserLocationProvider({ children }: { children: React.ReactNode }
           longitude: match.longitude,
           isApproximate: true,
         };
-        setHomeLocationState(resolved);
+        updateHomeLocation(resolved);
         writeLocalHomeLocation(resolved);
       })
       .catch(() => {
         // Ignore geocoding errors
       });
-  }, [user?.id, user?.homeCity, user?.homeLatitude, user?.homeLongitude]);
+  }, [user?.id, user?.homeCity, user?.homeLatitude, user?.homeLongitude, updateHomeLocation]);
 
   // Layered fallback: Live GPS > Saved Home Location > IP City Fallback
   const resolved = React.useMemo(() => {
@@ -549,6 +697,33 @@ export function UserLocationProvider({ children }: { children: React.ReactNode }
       locationLabel: user?.homeCity ?? null,
     };
   }, [gpsCoords, gpsLabel, homeLocation, ipLocation, user?.homeCity]);
+
+  // Mirror the resolved location to the `festita_loc` cookie so the next SSR render matches the client.
+  // `undefined` = not written yet this page load, so the first run also refreshes the 30-day expiry.
+  const lastCookieRef = React.useRef<string | null | undefined>(undefined);
+  React.useEffect(() => {
+    if (!resolved.coords || !resolved.source) {
+      if (lastCookieRef.current !== null) {
+        lastCookieRef.current = null;
+        writeLocationCookie(null);
+      }
+      return;
+    }
+    const label = resolved.locationLabel?.trim();
+    // A fresh GPS fix has no label until reverse geocoding lands; keep the previous cookie until then.
+    if (!label) return;
+    const snapshot: InitialLocationSnapshot = {
+      label,
+      latitude: resolved.coords.latitude,
+      longitude: resolved.coords.longitude,
+      source: resolved.source,
+      isApproximate: resolved.isApproximate,
+    };
+    const serialized = serializeLocationSnapshot(snapshot);
+    if (serialized === lastCookieRef.current) return;
+    lastCookieRef.current = serialized;
+    writeLocationCookie(snapshot);
+  }, [resolved]);
 
   const value = React.useMemo<UserLocationContextValue>(
     () => ({

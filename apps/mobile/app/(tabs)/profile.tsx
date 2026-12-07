@@ -3,7 +3,6 @@ import {
   Alert,
   Linking,
   Pressable,
-  ScrollView,
   StyleSheet,
   Switch,
   Text,
@@ -54,6 +53,7 @@ import {
   type MobileSavedHomeLocation,
 } from "@/lib/user-location";
 import { Badge, Input, TicketCard, TicketDivider } from "@/components/ui/card";
+import { KeyboardFormScrollView } from "@/components/ui/keyboard";
 import { EventPosterArt, FestitaWordmark } from "@/components/ui/FestitaMark";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 
@@ -368,7 +368,7 @@ export default function ProfileScreen() {
       {/* Floating Porcelain Canvas (rounded top & bottom over Pine-Teal stage) */}
       <View style={styles.body}>
         {!user ? (
-          <ScrollView contentContainerStyle={styles.content}>
+          <KeyboardFormScrollView contentContainerStyle={styles.content}>
             <TicketCard style={{ gap: 10 }}>
               <Text style={styles.heading}>
                 {mode === "signin" ? t("auth.signInTab") : t("auth.registerTab")}
@@ -418,9 +418,9 @@ export default function ProfileScreen() {
               <View style={styles.divider} />
               {distanceUnitSwitchRow}
             </View>
-          </ScrollView>
+          </KeyboardFormScrollView>
         ) : (
-          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <KeyboardFormScrollView contentContainerStyle={styles.content}>
             {/* Bio + Activity Metrics */}
             <View style={styles.identityCard}>
               {editing ? (
@@ -796,7 +796,7 @@ export default function ProfileScreen() {
                 </Pressable>
               </View>
             </View>
-          </ScrollView>
+          </KeyboardFormScrollView>
         )}
       </View>
     </SafeAreaView>

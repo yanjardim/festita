@@ -49,6 +49,7 @@ import {
 import { DistancePill } from "@/components/ui/DistancePill";
 import { MobileLocationHeaderPill } from "@/components/ui/HomeLocationPicker";
 import { Badge, Input, TicketCard } from "@/components/ui/card";
+import { KeyboardFormScrollView } from "@/components/ui/keyboard";
 import { Button } from "@/components/ui/button";
 import { EventPosterArt, FestitaWordmark } from "@/components/ui/FestitaMark";
 import { AvatarStack, UserAvatar } from "@/components/ui/UserAvatar";
@@ -576,7 +577,7 @@ export default function ExploreScreen() {
             </TicketCard>
           </View>
         ) : (
-          <ScrollView
+          <KeyboardFormScrollView
             contentContainerStyle={styles.friendsContent}
             refreshControl={
               <RefreshControl
@@ -791,7 +792,7 @@ export default function ExploreScreen() {
                 </View>
               )}
             </View>
-          </ScrollView>
+          </KeyboardFormScrollView>
         )}
       </View>
       <DiscoverySearchModal

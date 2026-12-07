@@ -15,6 +15,7 @@ import { useTranslation } from "@festita/i18n";
 import { mobileApi } from "@/lib/auth";
 import { requestUserCoords } from "@/lib/location";
 import { Input } from "./card";
+import { useKeyboardReveal, type ViewRef } from "./keyboard";
 
 const C = festitaColors.light;
 
@@ -58,6 +59,14 @@ export function MobileLocationAddressPicker({
   const [reversing, setReversing] = React.useState(false);
   const skipNextSearchRef = React.useRef(Boolean(initialQuery));
   const lastCoordsRef = React.useRef(`${latitude.toFixed(5)},${longitude.toFixed(5)}`);
+  const autocompleteRef = React.useRef<ViewRef>(null);
+  const revealAboveKeyboard = useKeyboardReveal();
+  const hasVisibleResults = showList && results.length > 0;
+
+  // The dropdown renders below the input; keep it out from behind the keyboard.
+  React.useEffect(() => {
+    if (hasVisibleResults) revealAboveKeyboard(autocompleteRef.current);
+  }, [hasVisibleResults, revealAboveKeyboard]);
 
   // Animate map whenever coordinates change externally (e.g. selecting a place)
   React.useEffect(() => {
@@ -177,64 +186,66 @@ export function MobileLocationAddressPicker({
         </Pressable>
       </View>
 
-      {/* Autocomplete Input */}
-      <View style={styles.searchWrap}>
-        <Search size={16} color={C.graphite} style={styles.searchIcon} />
-        <Input
-          placeholder={t("create.searchSpotPlaceholder")}
-          value={query}
-          onChangeText={setQuery}
-          style={styles.searchInput}
-        />
-        {loading ? (
-          <ActivityIndicator size="small" color={C.fiesta} style={styles.rightIcon} />
-        ) : query.length > 0 ? (
-          <Pressable
-            onPress={() => {
-              setQuery("");
-              setResults([]);
-              setShowList(false);
-            }}
-            style={styles.rightIcon}
-            accessibilityLabel={t("common.reset")}
-          >
-            <X size={15} color={C.graphite} />
-          </Pressable>
-        ) : null}
-      </View>
-
-      {/* Autocomplete Results Dropdown */}
-      {showList && (
-        <View style={styles.resultsCard}>
-          {loading && results.length === 0 ? (
-            <Text style={styles.emptyText}>{t("create.searchingPlaces")}</Text>
-          ) : results.length === 0 ? (
-            <Text style={styles.emptyText}>{t("create.noPlacesFound")}</Text>
-          ) : (
-            results.map((place, idx) => (
-              <React.Fragment key={place.id}>
-                {idx > 0 && <View style={styles.divider} />}
-                <Pressable
-                  onPress={() => handleSelectPlace(place)}
-                  style={styles.resultRow}
-                >
-                  <MapPin size={15} color={C.fiesta} style={{ marginTop: 2 }} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.resultTitle} numberOfLines={1}>
-                      {place.title}
-                    </Text>
-                    {place.subtitle ? (
-                      <Text style={styles.resultSub} numberOfLines={1}>
-                        {place.subtitle}
-                      </Text>
-                    ) : null}
-                  </View>
-                </Pressable>
-              </React.Fragment>
-            ))
-          )}
+      {/* Autocomplete Input + results, revealed together above the keyboard */}
+      <View ref={autocompleteRef} style={styles.autocomplete}>
+        <View style={styles.searchWrap}>
+          <Search size={16} color={C.graphite} style={styles.searchIcon} />
+          <Input
+            placeholder={t("create.searchSpotPlaceholder")}
+            value={query}
+            onChangeText={setQuery}
+            style={styles.searchInput}
+          />
+          {loading ? (
+            <ActivityIndicator size="small" color={C.fiesta} style={styles.rightIcon} />
+          ) : query.length > 0 ? (
+            <Pressable
+              onPress={() => {
+                setQuery("");
+                setResults([]);
+                setShowList(false);
+              }}
+              style={styles.rightIcon}
+              accessibilityLabel={t("common.reset")}
+            >
+              <X size={15} color={C.graphite} />
+            </Pressable>
+          ) : null}
         </View>
-      )}
+
+        {/* Autocomplete Results Dropdown */}
+        {showList && (
+          <View style={styles.resultsCard}>
+            {loading && results.length === 0 ? (
+              <Text style={styles.emptyText}>{t("create.searchingPlaces")}</Text>
+            ) : results.length === 0 ? (
+              <Text style={styles.emptyText}>{t("create.noPlacesFound")}</Text>
+            ) : (
+              results.map((place, idx) => (
+                <React.Fragment key={place.id}>
+                  {idx > 0 && <View style={styles.divider} />}
+                  <Pressable
+                    onPress={() => handleSelectPlace(place)}
+                    style={styles.resultRow}
+                  >
+                    <MapPin size={15} color={C.fiesta} style={{ marginTop: 2 }} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.resultTitle} numberOfLines={1}>
+                        {place.title}
+                      </Text>
+                      {place.subtitle ? (
+                        <Text style={styles.resultSub} numberOfLines={1}>
+                          {place.subtitle}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </Pressable>
+                </React.Fragment>
+              ))
+            )}
+          </View>
+        )}
+      </View>
 
       {/* Interactive Pin Map */}
       {MapView && Marker ? (
@@ -348,6 +359,7 @@ export function MobileVenueMiniMap({
 
 const styles = StyleSheet.create({
   wrap: { gap: 8 },
+  autocomplete: { gap: 8 },
   headerRow: {
     flexDirection: "row",
     alignItems: "center",

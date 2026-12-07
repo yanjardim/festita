@@ -1,5 +1,5 @@
 import * as React from "react";
-import { resolveMediaUrl } from "@/lib/api";
+import { useResolveMediaUrl } from "@/lib/media";
 import { cn, getInitials } from "@/lib/utils";
 
 const SIZE_CLASSES = {
@@ -8,6 +8,14 @@ const SIZE_CLASSES = {
   md: "h-7 w-7 text-xs",
   lg: "h-9 w-9 text-xs",
   xl: "h-12 w-12 text-sm",
+} as const;
+
+const SIZE_PX = {
+  xs: 20,
+  sm: 24,
+  md: 28,
+  lg: 36,
+  xl: 48,
 } as const;
 
 const TONE_CLASSES = {
@@ -31,7 +39,7 @@ export function UserAvatar({
   tone = "marigold",
   className,
 }: UserAvatarProps) {
-  const resolved = resolveMediaUrl(avatarUrl);
+  const resolved = useResolveMediaUrl(avatarUrl);
   const [failed, setFailed] = React.useState(false);
 
   React.useEffect(() => {
@@ -39,14 +47,17 @@ export function UserAvatar({
   }, [resolved]);
 
   if (resolved && !failed) {
+    const px = SIZE_PX[size];
     return (
       <img
         src={resolved}
         alt={name}
-        loading="lazy"
+        width={px}
+        height={px}
+        decoding="async"
         onError={() => setFailed(true)}
         className={cn(
-          "shrink-0 rounded-full object-cover",
+          "shrink-0 rounded-full bg-[var(--secondary)] object-cover",
           SIZE_CLASSES[size],
           className,
         )}

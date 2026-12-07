@@ -57,6 +57,7 @@ import {
 import { mobileApi } from "@/lib/auth";
 import { useDiscoverySearch } from "@/lib/discovery-search";
 import { useMobileLocation } from "@/lib/user-location";
+import { KeyboardSheetAvoider } from "./keyboard";
 
 const C = festitaColors.light;
 
@@ -520,271 +521,314 @@ export function DiscoverySearchModal({
       onRequestClose={onClose}
     >
       <SafeAreaView style={styles.modalScreen} edges={["top", "bottom"]}>
-        {/* Header */}
-        <View style={styles.modalHeader}>
-          <Text style={styles.modalTitle}>{t("discover.searchModalTitle")}</Text>
-          <Pressable
-            onPress={onClose}
-            style={styles.modalCloseBtn}
-            accessibilityLabel={t("common.cancel")}
-          >
-            <X size={18} color={C.ink} />
-          </Pressable>
-        </View>
+        {/* Lifts the results + footer above the keyboard; the results list shrinks to fit. */}
+        <KeyboardSheetAvoider>
+          {/* Header */}
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>{t("discover.searchModalTitle")}</Text>
+            <Pressable
+              onPress={onClose}
+              style={styles.modalCloseBtn}
+              accessibilityLabel={t("common.cancel")}
+            >
+              <X size={18} color={C.ink} />
+            </Pressable>
+          </View>
 
-        {/* 3-Segment What / Where / When Field Cards */}
-        <View style={styles.inputStack}>
-          <Pressable
-            onPress={() => setActiveTab("what")}
-            style={[styles.fieldCard, activeTab === "what" && styles.fieldCardActive]}
-          >
-            <Search size={17} color={C.fiesta} />
-            <View style={styles.fieldInner}>
-              <Text style={styles.fieldLabel}>{t("discover.searchWhatLabel")}</Text>
-              <TextInput
-                value={whatDraft}
-                onFocus={() => setActiveTab("what")}
-                onChangeText={setWhatDraft}
-                onSubmitEditing={handleApplyAndClose}
-                placeholder={t("discover.searchWhatPlaceholder")}
-                placeholderTextColor={C.graphite}
-                returnKeyType="search"
-                style={styles.fieldInput}
-              />
-            </View>
-            {whatDraft.length > 0 && (
-              <Pressable onPress={() => setWhatDraft("")} hitSlop={8}>
-                <X size={15} color={C.graphite} />
-              </Pressable>
-            )}
-          </Pressable>
-
-          <Pressable
-            onPress={() => setActiveTab("where")}
-            style={[styles.fieldCard, activeTab === "where" && styles.fieldCardActive]}
-          >
-            <MapPin size={17} color={locationMode === "place" ? C.fiesta : C.graphite} />
-            <View style={styles.fieldInner}>
-              <Text style={styles.fieldLabel}>{t("discover.searchWhereLabel")}</Text>
-              <TextInput
-                value={whereDraft}
-                onFocus={() => setActiveTab("where")}
-                onChangeText={(txt) => {
-                  setWhereDraft(txt);
-                  if (activeTab !== "where") setActiveTab("where");
-                }}
-                placeholder={
-                  locationMode === "map_area"
-                    ? t("discover.mapArea")
-                    : t("discover.searchWherePlaceholder")
-                }
-                placeholderTextColor={C.graphite}
-                returnKeyType="search"
-                style={styles.fieldInput}
-              />
-            </View>
-            {whereDraft.length > 0 && (
-              <Pressable onPress={() => setWhereDraft("")} hitSlop={8}>
-                <X size={15} color={C.graphite} />
-              </Pressable>
-            )}
-          </Pressable>
-
-          <Pressable
-            onPress={() => setActiveTab("when")}
-            style={[styles.fieldCard, activeTab === "when" && styles.fieldCardActive]}
-          >
-            <CalendarDays size={17} color={whenSummary.isActive ? C.fiesta : C.graphite} />
-            <View style={styles.fieldInner}>
-              <Text style={styles.fieldLabel}>{t("discover.searchWhenLabel")}</Text>
-              <Text
-                style={[styles.fieldValueText, !whenSummary.isActive && styles.fieldValueMuted]}
-                numberOfLines={1}
-              >
-                {whenSummary.label}
-              </Text>
-            </View>
-            {whenSummary.isActive && (
-              <Pressable
-                onPress={(e) => {
-                  e.stopPropagation();
-                  selectTimePreset("all");
-                }}
-                hitSlop={8}
-              >
-                <X size={15} color={C.graphite} />
-              </Pressable>
-            )}
-          </Pressable>
-        </View>
-
-        {/* Active Panel Content */}
-        <ScrollView
-          style={styles.resultsScroll}
-          contentContainerStyle={styles.resultsContent}
-          keyboardShouldPersistTaps="handled"
-        >
-          {activeTab === "when" ? (
-            <View style={styles.sectionGroup}>
-              <Text style={styles.sectionHeading}>{t("discover.whenQuickRanges")}</Text>
-              <View style={styles.presetGrid}>
-                {TIME_FILTERS.map((preset) => {
-                  const selected = !dateFrom && timeFilter === preset;
-                  return (
-                    <Pressable
-                      key={preset}
-                      onPress={() => selectTimePreset(preset)}
-                      style={[styles.presetCard, selected && styles.presetCardActive]}
-                    >
-                      <Text
-                        style={[styles.presetTitle, selected && styles.presetTitleActive]}
-                        numberOfLines={1}
-                      >
-                        {preset === "all"
-                          ? t("discover.searchWhenPlaceholder")
-                          : t(`timeFilters.${preset}`)}
-                      </Text>
-                      <Text
-                        style={[styles.presetSub, selected && styles.presetSubActive]}
-                        numberOfLines={1}
-                      >
-                        {getPresetSub(preset)}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
+          {/* 3-Segment What / Where / When Field Cards */}
+          <View style={styles.inputStack}>
+            <Pressable
+              onPress={() => setActiveTab("what")}
+              style={[styles.fieldCard, activeTab === "what" && styles.fieldCardActive]}
+            >
+              <Search size={17} color={C.fiesta} />
+              <View style={styles.fieldInner}>
+                <Text style={styles.fieldLabel}>{t("discover.searchWhatLabel")}</Text>
+                <TextInput
+                  value={whatDraft}
+                  onFocus={() => setActiveTab("what")}
+                  onChangeText={setWhatDraft}
+                  onSubmitEditing={handleApplyAndClose}
+                  placeholder={t("discover.searchWhatPlaceholder")}
+                  placeholderTextColor={C.graphite}
+                  returnKeyType="search"
+                  style={styles.fieldInput}
+                />
               </View>
+              {whatDraft.length > 0 && (
+                <Pressable onPress={() => setWhatDraft("")} hitSlop={8}>
+                  <X size={15} color={C.graphite} />
+                </Pressable>
+              )}
+            </Pressable>
 
-              <Text style={[styles.sectionHeading, { marginTop: 12 }]}>
-                {t("discover.whenCustomDates")}
-              </Text>
+            <Pressable
+              onPress={() => setActiveTab("where")}
+              style={[styles.fieldCard, activeTab === "where" && styles.fieldCardActive]}
+            >
+              <MapPin size={17} color={locationMode === "place" ? C.fiesta : C.graphite} />
+              <View style={styles.fieldInner}>
+                <Text style={styles.fieldLabel}>{t("discover.searchWhereLabel")}</Text>
+                <TextInput
+                  value={whereDraft}
+                  onFocus={() => setActiveTab("where")}
+                  onChangeText={(txt) => {
+                    setWhereDraft(txt);
+                    if (activeTab !== "where") setActiveTab("where");
+                  }}
+                  placeholder={
+                    locationMode === "map_area"
+                      ? t("discover.mapArea")
+                      : t("discover.searchWherePlaceholder")
+                  }
+                  placeholderTextColor={C.graphite}
+                  returnKeyType="search"
+                  style={styles.fieldInput}
+                />
+              </View>
+              {whereDraft.length > 0 && (
+                <Pressable onPress={() => setWhereDraft("")} hitSlop={8}>
+                  <X size={15} color={C.graphite} />
+                </Pressable>
+              )}
+            </Pressable>
 
-              <View style={styles.calendarCard}>
-                <View style={styles.calendarNav}>
-                  <Pressable
-                    disabled={!canGoPrev}
-                    onPress={() => shiftMonth(-1)}
-                    style={[styles.calNavBtn, !canGoPrev && { opacity: 0.35 }]}
-                  >
-                    <ChevronLeft size={16} color={C.ink} />
-                  </Pressable>
-                  <Text style={styles.calMonthTitle}>{monthLabel}</Text>
-                  <Pressable onPress={() => shiftMonth(1)} style={styles.calNavBtn}>
-                    <ChevronRight size={16} color={C.ink} />
-                  </Pressable>
-                </View>
+            <Pressable
+              onPress={() => setActiveTab("when")}
+              style={[styles.fieldCard, activeTab === "when" && styles.fieldCardActive]}
+            >
+              <CalendarDays size={17} color={whenSummary.isActive ? C.fiesta : C.graphite} />
+              <View style={styles.fieldInner}>
+                <Text style={styles.fieldLabel}>{t("discover.searchWhenLabel")}</Text>
+                <Text
+                  style={[styles.fieldValueText, !whenSummary.isActive && styles.fieldValueMuted]}
+                  numberOfLines={1}
+                >
+                  {whenSummary.label}
+                </Text>
+              </View>
+              {whenSummary.isActive && (
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    selectTimePreset("all");
+                  }}
+                  hitSlop={8}
+                >
+                  <X size={15} color={C.graphite} />
+                </Pressable>
+              )}
+            </Pressable>
+          </View>
 
-                <View style={styles.calWeekRow}>
-                  {weekdays.map((w, idx) => (
-                    <Text key={`wk-${idx}`} style={styles.calWeekText}>
-                      {w}
-                    </Text>
-                  ))}
-                </View>
-
-                <View style={styles.calDaysGrid}>
-                  {monthCells.map((day, idx) => {
-                    if (!day) return <View key={`e-${idx}`} style={styles.calCell} />;
-                    const key = toLocalDateKey(day);
-                    const isPast = key < todayKey;
-                    const isToday = key === todayKey;
-                    const isStart = dateFrom === key;
-                    const isEnd = dateTo === key;
-                    const isEndpoint = isStart || isEnd;
-                    const isInRange = Boolean(
-                      dateFrom && dateTo && key > dateFrom && key < dateTo,
-                    );
-                    const isInPreset = Boolean(
-                      !dateFrom &&
-                        presetPreview &&
-                        key >= presetPreview.from &&
-                        key <= presetPreview.to,
-                    );
+          {/* Active Panel Content */}
+          <ScrollView
+            style={styles.resultsScroll}
+            contentContainerStyle={styles.resultsContent}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+          >
+            {activeTab === "when" ? (
+              <View style={styles.sectionGroup}>
+                <Text style={styles.sectionHeading}>{t("discover.whenQuickRanges")}</Text>
+                <View style={styles.presetGrid}>
+                  {TIME_FILTERS.map((preset) => {
+                    const selected = !dateFrom && timeFilter === preset;
                     return (
-                      <View
-                        key={key}
-                        style={[
-                          styles.calCell,
-                          isInRange && styles.calCellInRange,
-                          isInPreset && styles.calCellPreset,
-                        ]}
+                      <Pressable
+                        key={preset}
+                        onPress={() => selectTimePreset(preset)}
+                        style={[styles.presetCard, selected && styles.presetCardActive]}
                       >
-                        <Pressable
-                          disabled={isPast}
-                          onPress={() => handleDayPress(key)}
-                          style={[
-                            styles.calDayBtn,
-                            isEndpoint && styles.calDayEndpoint,
-                            isToday && !isEndpoint && styles.calDayToday,
-                            isPast && { opacity: 0.3 },
-                          ]}
+                        <Text
+                          style={[styles.presetTitle, selected && styles.presetTitleActive]}
+                          numberOfLines={1}
                         >
-                          <Text
-                            style={[
-                              styles.calDayText,
-                              isEndpoint && styles.calDayTextSelected,
-                            ]}
-                          >
-                            {day.getDate()}
-                          </Text>
-                        </Pressable>
-                      </View>
+                          {preset === "all"
+                            ? t("discover.searchWhenPlaceholder")
+                            : t(`timeFilters.${preset}`)}
+                        </Text>
+                        <Text
+                          style={[styles.presetSub, selected && styles.presetSubActive]}
+                          numberOfLines={1}
+                        >
+                          {getPresetSub(preset)}
+                        </Text>
+                      </Pressable>
                     );
                   })}
                 </View>
 
-                {dateFrom && (
-                  <View style={styles.calSummaryBar}>
-                    <Text style={styles.calSummaryText}>
-                      {dateTo && dateTo !== dateFrom
-                        ? `${whenSummary.label} · ${t("discover.whenDaysCount", {
-                            count: countInclusiveDays(dateFrom, dateTo),
-                          })}`
-                        : `${whenSummary.label} · ${t("discover.whenSelectEndHint")}`}
-                    </Text>
-                  </View>
-                )}
-              </View>
-            </View>
-          ) : activeTab === "where" ? (
-            whereDraft.trim().length < 2 ? (
-              <View style={styles.sectionGroup}>
-                <Pressable onPress={() => void handleChooseNearMe()} style={styles.rowItem}>
-                  <View style={[styles.rowIcon, styles.rowIconAccent]}>
-                    <LocateFixed size={16} color={C.fiesta} />
-                  </View>
-                  <View style={styles.rowText}>
-                    <Text style={styles.rowTitle}>{t("discover.nearMe")}</Text>
-                    <Text style={styles.rowSub}>{t("discover.nearMeSub")}</Text>
-                  </View>
-                </Pressable>
+                <Text style={[styles.sectionHeading, { marginTop: 12 }]}>
+                  {t("discover.whenCustomDates")}
+                </Text>
 
-                <Pressable onPress={handleChooseAnywhere} style={styles.rowItem}>
-                  <View style={styles.rowIcon}>
-                    <Globe size={16} color={C.ink} />
+                <View style={styles.calendarCard}>
+                  <View style={styles.calendarNav}>
+                    <Pressable
+                      disabled={!canGoPrev}
+                      onPress={() => shiftMonth(-1)}
+                      style={[styles.calNavBtn, !canGoPrev && { opacity: 0.35 }]}
+                    >
+                      <ChevronLeft size={16} color={C.ink} />
+                    </Pressable>
+                    <Text style={styles.calMonthTitle}>{monthLabel}</Text>
+                    <Pressable onPress={() => shiftMonth(1)} style={styles.calNavBtn}>
+                      <ChevronRight size={16} color={C.ink} />
+                    </Pressable>
                   </View>
-                  <View style={styles.rowText}>
-                    <Text style={styles.rowTitle}>{t("discover.anywhere")}</Text>
-                    <Text style={styles.rowSub}>{t("discover.anywhereSub")}</Text>
-                  </View>
-                </Pressable>
 
-                {recentPlaces.length > 0 && (
-                  <View style={styles.subSection}>
-                    <View style={styles.sectionHeaderRow}>
-                      <Text style={styles.sectionHeading}>{t("discover.recentPlaces")}</Text>
-                      <Pressable onPress={clearRecentPlaces}>
-                        <Text style={styles.clearLink}>{t("discover.clearRecent")}</Text>
-                      </Pressable>
+                  <View style={styles.calWeekRow}>
+                    {weekdays.map((w, idx) => (
+                      <Text key={`wk-${idx}`} style={styles.calWeekText}>
+                        {w}
+                      </Text>
+                    ))}
+                  </View>
+
+                  <View style={styles.calDaysGrid}>
+                    {monthCells.map((day, idx) => {
+                      if (!day) return <View key={`e-${idx}`} style={styles.calCell} />;
+                      const key = toLocalDateKey(day);
+                      const isPast = key < todayKey;
+                      const isToday = key === todayKey;
+                      const isStart = dateFrom === key;
+                      const isEnd = dateTo === key;
+                      const isEndpoint = isStart || isEnd;
+                      const isInRange = Boolean(
+                        dateFrom && dateTo && key > dateFrom && key < dateTo,
+                      );
+                      const isInPreset = Boolean(
+                        !dateFrom &&
+                          presetPreview &&
+                          key >= presetPreview.from &&
+                          key <= presetPreview.to,
+                      );
+                      return (
+                        <View
+                          key={key}
+                          style={[
+                            styles.calCell,
+                            isInRange && styles.calCellInRange,
+                            isInPreset && styles.calCellPreset,
+                          ]}
+                        >
+                          <Pressable
+                            disabled={isPast}
+                            onPress={() => handleDayPress(key)}
+                            style={[
+                              styles.calDayBtn,
+                              isEndpoint && styles.calDayEndpoint,
+                              isToday && !isEndpoint && styles.calDayToday,
+                              isPast && { opacity: 0.3 },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.calDayText,
+                                isEndpoint && styles.calDayTextSelected,
+                              ]}
+                            >
+                              {day.getDate()}
+                            </Text>
+                          </Pressable>
+                        </View>
+                      );
+                    })}
+                  </View>
+
+                  {dateFrom && (
+                    <View style={styles.calSummaryBar}>
+                      <Text style={styles.calSummaryText}>
+                        {dateTo && dateTo !== dateFrom
+                          ? `${whenSummary.label} · ${t("discover.whenDaysCount", {
+                              count: countInclusiveDays(dateFrom, dateTo),
+                            })}`
+                          : `${whenSummary.label} · ${t("discover.whenSelectEndHint")}`}
+                      </Text>
                     </View>
-                    {recentPlaces.map((place) => (
+                  )}
+                </View>
+              </View>
+            ) : activeTab === "where" ? (
+              whereDraft.trim().length < 2 ? (
+                <View style={styles.sectionGroup}>
+                  <Pressable onPress={() => void handleChooseNearMe()} style={styles.rowItem}>
+                    <View style={[styles.rowIcon, styles.rowIconAccent]}>
+                      <LocateFixed size={16} color={C.fiesta} />
+                    </View>
+                    <View style={styles.rowText}>
+                      <Text style={styles.rowTitle}>{t("discover.nearMe")}</Text>
+                      <Text style={styles.rowSub}>{t("discover.nearMeSub")}</Text>
+                    </View>
+                  </Pressable>
+
+                  <Pressable onPress={handleChooseAnywhere} style={styles.rowItem}>
+                    <View style={styles.rowIcon}>
+                      <Globe size={16} color={C.ink} />
+                    </View>
+                    <View style={styles.rowText}>
+                      <Text style={styles.rowTitle}>{t("discover.anywhere")}</Text>
+                      <Text style={styles.rowSub}>{t("discover.anywhereSub")}</Text>
+                    </View>
+                  </Pressable>
+
+                  {recentPlaces.length > 0 && (
+                    <View style={styles.subSection}>
+                      <View style={styles.sectionHeaderRow}>
+                        <Text style={styles.sectionHeading}>{t("discover.recentPlaces")}</Text>
+                        <Pressable onPress={clearRecentPlaces}>
+                          <Text style={styles.clearLink}>{t("discover.clearRecent")}</Text>
+                        </Pressable>
+                      </View>
+                      {recentPlaces.map((place) => (
+                        <Pressable
+                          key={place.id}
+                          onPress={() => handleChoosePlace(place)}
+                          style={styles.rowItem}
+                        >
+                          <View style={styles.rowIcon}>
+                            <Clock size={15} color={C.graphite} />
+                          </View>
+                          <View style={styles.rowText}>
+                            <Text style={styles.rowTitle} numberOfLines={1}>
+                              {place.title}
+                            </Text>
+                            {place.subtitle ? (
+                              <Text style={styles.rowSub} numberOfLines={1}>
+                                {place.subtitle}
+                              </Text>
+                            ) : null}
+                          </View>
+                          <View style={styles.typeChip}>
+                            <Text style={styles.typeChipText}>
+                              {t(PLACE_TYPE_KEYS[place.placeType] as never)}
+                            </Text>
+                          </View>
+                        </Pressable>
+                      ))}
+                    </View>
+                  )}
+                </View>
+              ) : (
+                <View style={styles.sectionGroup}>
+                  <Text style={styles.sectionHeading}>{t("discover.placesHeading")}</Text>
+                  {whereQuery.isFetching && placeResults.length === 0 ? (
+                    <View style={styles.loadingRow}>
+                      <ActivityIndicator size="small" color={C.fiesta} />
+                      <Text style={styles.rowSub}>{t("discover.searchingPlaces")}</Text>
+                    </View>
+                  ) : placeResults.length === 0 ? (
+                    <Text style={styles.emptyHint}>{t("discover.noPlacesFound")}</Text>
+                  ) : (
+                    placeResults.map((place) => (
                       <Pressable
                         key={place.id}
                         onPress={() => handleChoosePlace(place)}
                         style={styles.rowItem}
                       >
                         <View style={styles.rowIcon}>
-                          <Clock size={15} color={C.graphite} />
+                          <PlaceIcon type={place.placeType} color={C.fiesta} />
                         </View>
                         <View style={styles.rowText}>
                           <Text style={styles.rowTitle} numberOfLines={1}>
@@ -802,218 +846,179 @@ export function DiscoverySearchModal({
                           </Text>
                         </View>
                       </Pressable>
-                    ))}
-                  </View>
-                )}
+                    ))
+                  )}
+                </View>
+              )
+            ) : whatDraft.trim().length === 0 ? (
+              <View style={styles.sectionGroup}>
+                <Text style={styles.sectionHeading}>{t("discover.categoriesHeading")}</Text>
+                <View style={styles.catWrap}>
+                  {(
+                    [
+                      "music",
+                      "food_drink",
+                      "outdoors",
+                      "sports",
+                      "culture",
+                      "house_party",
+                      "tech",
+                      "community",
+                    ] as EventCategory[]
+                  ).map((cat) => (
+                    <Pressable
+                      key={cat}
+                      onPress={() => handleChooseCategory(cat)}
+                      style={styles.catPill}
+                    >
+                      <Tag size={12} color={C.fiesta} />
+                      <Text style={styles.catPillText}>{t(`categories.${cat}`)}</Text>
+                    </Pressable>
+                  ))}
+                </View>
               </View>
             ) : (
               <View style={styles.sectionGroup}>
-                <Text style={styles.sectionHeading}>{t("discover.placesHeading")}</Text>
-                {whereQuery.isFetching && placeResults.length === 0 ? (
-                  <View style={styles.loadingRow}>
-                    <ActivityIndicator size="small" color={C.fiesta} />
-                    <Text style={styles.rowSub}>{t("discover.searchingPlaces")}</Text>
+                {effectiveSuggest.categories.length > 0 && (
+                  <View style={styles.subSection}>
+                    <Text style={styles.sectionHeading}>{t("discover.categoriesHeading")}</Text>
+                    <View style={styles.catWrap}>
+                      {effectiveSuggest.categories.map((cat) => (
+                        <Pressable
+                          key={cat}
+                          onPress={() => handleChooseCategory(cat)}
+                          style={styles.catPill}
+                        >
+                          <Tag size={12} color={C.fiesta} />
+                          <Text style={styles.catPillText}>{t(`categories.${cat}`)}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
                   </View>
-                ) : placeResults.length === 0 ? (
-                  <Text style={styles.emptyHint}>{t("discover.noPlacesFound")}</Text>
-                ) : (
-                  placeResults.map((place) => (
-                    <Pressable
-                      key={place.id}
-                      onPress={() => handleChoosePlace(place)}
-                      style={styles.rowItem}
-                    >
-                      <View style={styles.rowIcon}>
-                        <PlaceIcon type={place.placeType} color={C.fiesta} />
-                      </View>
-                      <View style={styles.rowText}>
-                        <Text style={styles.rowTitle} numberOfLines={1}>
-                          {place.title}
-                        </Text>
-                        {place.subtitle ? (
-                          <Text style={styles.rowSub} numberOfLines={1}>
-                            {place.subtitle}
-                          </Text>
-                        ) : null}
-                      </View>
-                      <View style={styles.typeChip}>
-                        <Text style={styles.typeChipText}>
-                          {t(PLACE_TYPE_KEYS[place.placeType] as never)}
-                        </Text>
-                      </View>
-                    </Pressable>
-                  ))
                 )}
-              </View>
-            )
-          ) : whatDraft.trim().length === 0 ? (
-            <View style={styles.sectionGroup}>
-              <Text style={styles.sectionHeading}>{t("discover.categoriesHeading")}</Text>
-              <View style={styles.catWrap}>
-                {(
-                  [
-                    "music",
-                    "food_drink",
-                    "outdoors",
-                    "sports",
-                    "culture",
-                    "house_party",
-                    "tech",
-                    "community",
-                  ] as EventCategory[]
-                ).map((cat) => (
-                  <Pressable
-                    key={cat}
-                    onPress={() => handleChooseCategory(cat)}
-                    style={styles.catPill}
-                  >
-                    <Tag size={12} color={C.fiesta} />
-                    <Text style={styles.catPillText}>{t(`categories.${cat}`)}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-          ) : (
-            <View style={styles.sectionGroup}>
-              {effectiveSuggest.categories.length > 0 && (
-                <View style={styles.subSection}>
-                  <Text style={styles.sectionHeading}>{t("discover.categoriesHeading")}</Text>
-                  <View style={styles.catWrap}>
-                    {effectiveSuggest.categories.map((cat) => (
+
+                {effectiveSuggest.inArea.length > 0 && (
+                  <View style={styles.subSection}>
+                    <Text style={styles.sectionHeading}>{t("discover.eventsInAreaHeading")}</Text>
+                    {effectiveSuggest.inArea.map((evt) => (
                       <Pressable
-                        key={cat}
-                        onPress={() => handleChooseCategory(cat)}
-                        style={styles.catPill}
+                        key={evt.id}
+                        onPress={() => handleChooseEvent(evt)}
+                        style={styles.rowItem}
                       >
-                        <Tag size={12} color={C.fiesta} />
-                        <Text style={styles.catPillText}>{t(`categories.${cat}`)}</Text>
+                        <View style={[styles.rowIcon, styles.rowIconAccent]}>
+                          <Sparkles size={15} color={C.fiesta} />
+                        </View>
+                        <View style={styles.rowText}>
+                          <Text style={styles.rowTitle} numberOfLines={1}>
+                            {evt.title}
+                          </Text>
+                          <Text style={styles.rowSub} numberOfLines={1}>
+                            {t("common.atTime", {
+                              date: formatShortDate(evt.startsAt, locale),
+                              time: formatTime24(evt.startsAt, locale),
+                            })}
+                            {" · "}
+                            {evt.venueName}, {evt.neighborhood}
+                          </Text>
+                        </View>
                       </Pressable>
                     ))}
                   </View>
-                </View>
-              )}
+                )}
 
-              {effectiveSuggest.inArea.length > 0 && (
-                <View style={styles.subSection}>
-                  <Text style={styles.sectionHeading}>{t("discover.eventsInAreaHeading")}</Text>
-                  {effectiveSuggest.inArea.map((evt) => (
-                    <Pressable
-                      key={evt.id}
-                      onPress={() => handleChooseEvent(evt)}
-                      style={styles.rowItem}
-                    >
-                      <View style={[styles.rowIcon, styles.rowIconAccent]}>
-                        <Sparkles size={15} color={C.fiesta} />
-                      </View>
-                      <View style={styles.rowText}>
-                        <Text style={styles.rowTitle} numberOfLines={1}>
-                          {evt.title}
-                        </Text>
-                        <Text style={styles.rowSub} numberOfLines={1}>
-                          {t("common.atTime", {
-                            date: formatShortDate(evt.startsAt, locale),
-                            time: formatTime24(evt.startsAt, locale),
-                          })}
-                          {" · "}
-                          {evt.venueName}, {evt.neighborhood}
-                        </Text>
-                      </View>
-                    </Pressable>
-                  ))}
-                </View>
-              )}
-
-              {effectiveSuggest.otherPlaces.length > 0 && (
-                <View style={styles.subSection}>
-                  <Text style={styles.sectionHeading}>{t("discover.eventsElsewhereHeading")}</Text>
-                  {effectiveSuggest.otherPlaces.map((evt) => (
-                    <Pressable
-                      key={evt.id}
-                      onPress={() => handleChooseEvent(evt)}
-                      style={styles.rowItem}
-                    >
-                      <View style={styles.rowIcon}>
-                        <MapPin size={15} color={C.fiesta} />
-                      </View>
-                      <View style={styles.rowText}>
-                        <Text style={styles.rowTitle} numberOfLines={1}>
-                          {evt.title}
-                        </Text>
-                        <Text style={styles.rowSub} numberOfLines={1}>
-                          {t("common.atTime", {
-                            date: formatShortDate(evt.startsAt, locale),
-                            time: formatTime24(evt.startsAt, locale),
-                          })}
-                          {" · "}
-                          {evt.neighborhood}
-                        </Text>
-                      </View>
-                    </Pressable>
-                  ))}
-                </View>
-              )}
-
-              {effectiveSuggest.venues.length > 0 && (
-                <View style={styles.subSection}>
-                  <Text style={styles.sectionHeading}>{t("discover.venuesHeading")}</Text>
-                  {effectiveSuggest.venues.map((venue) => (
-                    <Pressable
-                      key={`${venue.label}-${venue.neighborhood}`}
-                      onPress={() => handleChooseVenue(venue)}
-                      style={styles.rowItem}
-                    >
-                      <View style={styles.rowIcon}>
-                        <Building2 size={15} color={C.ink} />
-                      </View>
-                      <View style={styles.rowText}>
-                        <Text style={styles.rowTitle} numberOfLines={1}>
-                          {venue.label}
-                        </Text>
-                        <Text style={styles.rowSub} numberOfLines={1}>
-                          {venue.neighborhood}
-                        </Text>
-                      </View>
-                    </Pressable>
-                  ))}
-                </View>
-              )}
-
-              {effectiveSuggest.inArea.length === 0 &&
-                effectiveSuggest.otherPlaces.length === 0 &&
-                effectiveSuggest.venues.length === 0 &&
-                effectiveSuggest.categories.length === 0 && (
-                  <View style={styles.loadingRow}>
-                    {suggestQuery.isFetching ? (
-                      <>
-                        <ActivityIndicator size="small" color={C.fiesta} />
-                        <Text style={styles.rowSub}>{t("discover.searchingEvents")}</Text>
-                      </>
-                    ) : (
-                      <Text style={styles.emptyHint}>{t("discover.noSuggestionsFound")}</Text>
-                    )}
+                {effectiveSuggest.otherPlaces.length > 0 && (
+                  <View style={styles.subSection}>
+                    <Text style={styles.sectionHeading}>{t("discover.eventsElsewhereHeading")}</Text>
+                    {effectiveSuggest.otherPlaces.map((evt) => (
+                      <Pressable
+                        key={evt.id}
+                        onPress={() => handleChooseEvent(evt)}
+                        style={styles.rowItem}
+                      >
+                        <View style={styles.rowIcon}>
+                          <MapPin size={15} color={C.fiesta} />
+                        </View>
+                        <View style={styles.rowText}>
+                          <Text style={styles.rowTitle} numberOfLines={1}>
+                            {evt.title}
+                          </Text>
+                          <Text style={styles.rowSub} numberOfLines={1}>
+                            {t("common.atTime", {
+                              date: formatShortDate(evt.startsAt, locale),
+                              time: formatTime24(evt.startsAt, locale),
+                            })}
+                            {" · "}
+                            {evt.neighborhood}
+                          </Text>
+                        </View>
+                      </Pressable>
+                    ))}
                   </View>
                 )}
-            </View>
-          )}
-        </ScrollView>
 
-        {/* Bottom Footer */}
-        <View style={styles.modalFooter}>
-          <Pressable
-            onPress={() => {
-              resetAll();
-              setWhatDraft("");
-              setWhereDraft("");
-            }}
-            style={styles.resetBtn}
-          >
-            <Text style={styles.resetBtnText}>{t("common.clearFilters")}</Text>
-          </Pressable>
-          <Pressable onPress={handleApplyAndClose} style={styles.applyBtn}>
-            <Search size={15} color="#FFFFFF" />
-            <Text style={styles.applyBtnText}>{t("discover.searchDone")}</Text>
-          </Pressable>
-        </View>
+                {effectiveSuggest.venues.length > 0 && (
+                  <View style={styles.subSection}>
+                    <Text style={styles.sectionHeading}>{t("discover.venuesHeading")}</Text>
+                    {effectiveSuggest.venues.map((venue) => (
+                      <Pressable
+                        key={`${venue.label}-${venue.neighborhood}`}
+                        onPress={() => handleChooseVenue(venue)}
+                        style={styles.rowItem}
+                      >
+                        <View style={styles.rowIcon}>
+                          <Building2 size={15} color={C.ink} />
+                        </View>
+                        <View style={styles.rowText}>
+                          <Text style={styles.rowTitle} numberOfLines={1}>
+                            {venue.label}
+                          </Text>
+                          <Text style={styles.rowSub} numberOfLines={1}>
+                            {venue.neighborhood}
+                          </Text>
+                        </View>
+                      </Pressable>
+                    ))}
+                  </View>
+                )}
+
+                {effectiveSuggest.inArea.length === 0 &&
+                  effectiveSuggest.otherPlaces.length === 0 &&
+                  effectiveSuggest.venues.length === 0 &&
+                  effectiveSuggest.categories.length === 0 && (
+                    <View style={styles.loadingRow}>
+                      {suggestQuery.isFetching ? (
+                        <>
+                          <ActivityIndicator size="small" color={C.fiesta} />
+                          <Text style={styles.rowSub}>{t("discover.searchingEvents")}</Text>
+                        </>
+                      ) : (
+                        <Text style={styles.emptyHint}>{t("discover.noSuggestionsFound")}</Text>
+                      )}
+                    </View>
+                  )}
+              </View>
+            )}
+          </ScrollView>
+
+          {/* Bottom Footer */}
+          <View style={styles.modalFooter}>
+            <Pressable
+              onPress={() => {
+                resetAll();
+                setWhatDraft("");
+                setWhereDraft("");
+              }}
+              style={styles.resetBtn}
+            >
+              <Text style={styles.resetBtnText}>{t("common.clearFilters")}</Text>
+            </Pressable>
+            <Pressable onPress={handleApplyAndClose} style={styles.applyBtn}>
+              <Search size={15} color="#FFFFFF" />
+              <Text style={styles.applyBtnText}>{t("discover.searchDone")}</Text>
+            </Pressable>
+          </View>
+        </KeyboardSheetAvoider>
       </SafeAreaView>
     </Modal>
   );

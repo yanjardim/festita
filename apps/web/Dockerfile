@@ -13,12 +13,14 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages/design-tokens/package.json ./packages/design-tokens/
 COPY packages/shared/package.json ./packages/shared/
 COPY packages/api-client/package.json ./packages/api-client/
+COPY packages/i18n/package.json ./packages/i18n/
 COPY apps/web/package.json ./apps/web/
 RUN pnpm install --filter @festita/web... --frozen-lockfile
 
 COPY packages/design-tokens ./packages/design-tokens
 COPY packages/shared ./packages/shared
 COPY packages/api-client ./packages/api-client
+COPY packages/i18n ./packages/i18n
 COPY apps/web ./apps/web
 
 RUN pnpm --filter @festita/web build

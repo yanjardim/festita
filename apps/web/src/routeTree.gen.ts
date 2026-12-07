@@ -15,9 +15,18 @@ import { Route as CalendarRouteImport } from './routes/calendar'
 import { Route as CreateRouteImport } from './routes/create'
 import { Route as DiscoverRouteImport } from './routes/discover'
 import { Route as FriendsRouteImport } from './routes/friends'
+import { Route as IndexnowKeyDottxtRouteImport } from './routes/indexnow-key[.]txt'
+import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as SobreRouteImport } from './routes/sobre'
+import { Route as TermosRouteImport } from './routes/termos'
 import { Route as ESlugRouteImport } from './routes/e.$slug'
+import { Route as EventosIndexRouteImport } from './routes/eventos.index'
+import { Route as EventosSegmentRouteImport } from './routes/eventos.$segment'
 import { Route as ESlugManageRouteImport } from './routes/e.$slug_.manage'
+import { Route as EventosCityFilterRouteImport } from './routes/eventos.$city.$filter'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -49,9 +58,39 @@ const FriendsRoute = FriendsRouteImport.update({
   path: '/friends',
   getParentRoute: () => rootRouteImport,
 } as any)
+const IndexnowKeyDottxtRoute = IndexnowKeyDottxtRouteImport.update({
+  id: '/indexnow-key.txt',
+  path: '/indexnow-key.txt',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacidadeRoute = PrivacidadeRouteImport.update({
+  id: '/privacidade',
+  path: '/privacidade',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProfileRoute = ProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
+  id: '/robots.txt',
+  path: '/robots.txt',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SobreRoute = SobreRouteImport.update({
+  id: '/sobre',
+  path: '/sobre',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermosRoute = TermosRouteImport.update({
+  id: '/termos',
+  path: '/termos',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ESlugRoute = ESlugRouteImport.update({
@@ -59,9 +98,24 @@ const ESlugRoute = ESlugRouteImport.update({
   path: '/e/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const EventosIndexRoute = EventosIndexRouteImport.update({
+  id: '/eventos/',
+  path: '/eventos/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EventosSegmentRoute = EventosSegmentRouteImport.update({
+  id: '/eventos/$segment',
+  path: '/eventos/$segment',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ESlugManageRoute = ESlugManageRouteImport.update({
   id: '/e/$slug_/manage',
   path: '/e/$slug/manage',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EventosCityFilterRoute = EventosCityFilterRouteImport.update({
+  id: '/eventos/$city/$filter',
+  path: '/eventos/$city/$filter',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -72,9 +126,18 @@ export interface FileRoutesByFullPath {
   '/create': typeof CreateRoute
   '/discover': typeof DiscoverRoute
   '/friends': typeof FriendsRoute
+  '/indexnow-key.txt': typeof IndexnowKeyDottxtRoute
+  '/privacidade': typeof PrivacidadeRoute
   '/profile': typeof ProfileRoute
+  '/robots.txt': typeof RobotsDottxtRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/sobre': typeof SobreRoute
+  '/termos': typeof TermosRoute
   '/e/$slug': typeof ESlugRoute
+  '/eventos/$segment': typeof EventosSegmentRoute
+  '/eventos/': typeof EventosIndexRoute
   '/e/$slug/manage': typeof ESlugManageRoute
+  '/eventos/$city/$filter': typeof EventosCityFilterRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -83,9 +146,18 @@ export interface FileRoutesByTo {
   '/create': typeof CreateRoute
   '/discover': typeof DiscoverRoute
   '/friends': typeof FriendsRoute
+  '/indexnow-key.txt': typeof IndexnowKeyDottxtRoute
+  '/privacidade': typeof PrivacidadeRoute
   '/profile': typeof ProfileRoute
+  '/robots.txt': typeof RobotsDottxtRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/sobre': typeof SobreRoute
+  '/termos': typeof TermosRoute
   '/e/$slug': typeof ESlugRoute
+  '/eventos/$segment': typeof EventosSegmentRoute
+  '/eventos': typeof EventosIndexRoute
   '/e/$slug/manage': typeof ESlugManageRoute
+  '/eventos/$city/$filter': typeof EventosCityFilterRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -95,9 +167,18 @@ export interface FileRoutesById {
   '/create': typeof CreateRoute
   '/discover': typeof DiscoverRoute
   '/friends': typeof FriendsRoute
+  '/indexnow-key.txt': typeof IndexnowKeyDottxtRoute
+  '/privacidade': typeof PrivacidadeRoute
   '/profile': typeof ProfileRoute
+  '/robots.txt': typeof RobotsDottxtRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/sobre': typeof SobreRoute
+  '/termos': typeof TermosRoute
   '/e/$slug': typeof ESlugRoute
+  '/eventos/$segment': typeof EventosSegmentRoute
+  '/eventos/': typeof EventosIndexRoute
   '/e/$slug_/manage': typeof ESlugManageRoute
+  '/eventos/$city/$filter': typeof EventosCityFilterRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -108,9 +189,18 @@ export interface FileRouteTypes {
     | '/create'
     | '/discover'
     | '/friends'
+    | '/indexnow-key.txt'
+    | '/privacidade'
     | '/profile'
+    | '/robots.txt'
+    | '/sitemap.xml'
+    | '/sobre'
+    | '/termos'
     | '/e/$slug'
+    | '/eventos/$segment'
+    | '/eventos/'
     | '/e/$slug/manage'
+    | '/eventos/$city/$filter'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -119,9 +209,18 @@ export interface FileRouteTypes {
     | '/create'
     | '/discover'
     | '/friends'
+    | '/indexnow-key.txt'
+    | '/privacidade'
     | '/profile'
+    | '/robots.txt'
+    | '/sitemap.xml'
+    | '/sobre'
+    | '/termos'
     | '/e/$slug'
+    | '/eventos/$segment'
+    | '/eventos'
     | '/e/$slug/manage'
+    | '/eventos/$city/$filter'
   id:
     | '__root__'
     | '/'
@@ -130,9 +229,18 @@ export interface FileRouteTypes {
     | '/create'
     | '/discover'
     | '/friends'
+    | '/indexnow-key.txt'
+    | '/privacidade'
     | '/profile'
+    | '/robots.txt'
+    | '/sitemap.xml'
+    | '/sobre'
+    | '/termos'
     | '/e/$slug'
+    | '/eventos/$segment'
+    | '/eventos/'
     | '/e/$slug_/manage'
+    | '/eventos/$city/$filter'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -142,9 +250,18 @@ export interface RootRouteChildren {
   CreateRoute: typeof CreateRoute
   DiscoverRoute: typeof DiscoverRoute
   FriendsRoute: typeof FriendsRoute
+  IndexnowKeyDottxtRoute: typeof IndexnowKeyDottxtRoute
+  PrivacidadeRoute: typeof PrivacidadeRoute
   ProfileRoute: typeof ProfileRoute
+  RobotsDottxtRoute: typeof RobotsDottxtRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  SobreRoute: typeof SobreRoute
+  TermosRoute: typeof TermosRoute
   ESlugRoute: typeof ESlugRoute
+  EventosSegmentRoute: typeof EventosSegmentRoute
+  EventosIndexRoute: typeof EventosIndexRoute
   ESlugManageRoute: typeof ESlugManageRoute
+  EventosCityFilterRoute: typeof EventosCityFilterRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -191,11 +308,53 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FriendsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/indexnow-key.txt': {
+      id: '/indexnow-key.txt'
+      path: '/indexnow-key.txt'
+      fullPath: '/indexnow-key.txt'
+      preLoaderRoute: typeof IndexnowKeyDottxtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacidade': {
+      id: '/privacidade'
+      path: '/privacidade'
+      fullPath: '/privacidade'
+      preLoaderRoute: typeof PrivacidadeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/profile': {
       id: '/profile'
       path: '/profile'
       fullPath: '/profile'
       preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/robots.txt': {
+      id: '/robots.txt'
+      path: '/robots.txt'
+      fullPath: '/robots.txt'
+      preLoaderRoute: typeof RobotsDottxtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sobre': {
+      id: '/sobre'
+      path: '/sobre'
+      fullPath: '/sobre'
+      preLoaderRoute: typeof SobreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/termos': {
+      id: '/termos'
+      path: '/termos'
+      fullPath: '/termos'
+      preLoaderRoute: typeof TermosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/e/$slug': {
@@ -205,11 +364,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ESlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/eventos/': {
+      id: '/eventos/'
+      path: '/eventos'
+      fullPath: '/eventos/'
+      preLoaderRoute: typeof EventosIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/eventos/$segment': {
+      id: '/eventos/$segment'
+      path: '/eventos/$segment'
+      fullPath: '/eventos/$segment'
+      preLoaderRoute: typeof EventosSegmentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/e/$slug_/manage': {
       id: '/e/$slug_/manage'
       path: '/e/$slug/manage'
       fullPath: '/e/$slug/manage'
       preLoaderRoute: typeof ESlugManageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/eventos/$city/$filter': {
+      id: '/eventos/$city/$filter'
+      path: '/eventos/$city/$filter'
+      fullPath: '/eventos/$city/$filter'
+      preLoaderRoute: typeof EventosCityFilterRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -222,9 +402,18 @@ const rootRouteChildren: RootRouteChildren = {
   CreateRoute: CreateRoute,
   DiscoverRoute: DiscoverRoute,
   FriendsRoute: FriendsRoute,
+  IndexnowKeyDottxtRoute: IndexnowKeyDottxtRoute,
+  PrivacidadeRoute: PrivacidadeRoute,
   ProfileRoute: ProfileRoute,
+  RobotsDottxtRoute: RobotsDottxtRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
+  SobreRoute: SobreRoute,
+  TermosRoute: TermosRoute,
   ESlugRoute: ESlugRoute,
+  EventosSegmentRoute: EventosSegmentRoute,
+  EventosIndexRoute: EventosIndexRoute,
   ESlugManageRoute: ESlugManageRoute,
+  EventosCityFilterRoute: EventosCityFilterRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

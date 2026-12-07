@@ -250,14 +250,15 @@ export function LocationHeaderPill({
         aria-haspopup="dialog"
         onClick={() => setOpen((prev) => !prev)}
         className={cn(
-          "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer",
+          // Fixed height + single line: resolving the IP/GPS city after mount never reflows the header.
+          "inline-flex h-9 max-w-full shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-xs font-bold transition-colors cursor-pointer",
           locationLabel
             ? "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--border-strong)] hover:bg-[var(--secondary)]"
             : "border-[var(--primary)]/35 bg-[var(--fiesta-tint)] text-[var(--fiesta-deep)] hover:border-[var(--primary)]",
         )}
       >
         <Navigation className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
-        <span className="max-w-[140px] truncate">
+        <span className="min-w-0 max-w-[180px] truncate">
           {locationLabel ?? t("common.setYourCity")}
         </span>
         <ChevronDown
@@ -351,11 +352,6 @@ export function LocationHeaderPill({
               </span>
             </button>
 
-            {status === "insecure" && (
-              <p className="text-[11px] leading-relaxed text-[var(--muted-foreground)]">
-                {t("common.locationInsecureHint")}
-              </p>
-            )}
             {status === "denied" && (
               <p className="text-[11px] leading-relaxed text-[var(--muted-foreground)]">
                 {t("common.locationDeniedHint")}

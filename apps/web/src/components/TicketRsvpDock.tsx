@@ -10,7 +10,6 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import QRCode from "qrcode";
 import {
   buildGoogleCalendarUrl,
   buildOutlookCalendarUrl,
@@ -86,11 +85,24 @@ export function TicketRsvpDock({
 
   React.useEffect(() => {
     if (!shareOpen) return;
-    void QRCode.toDataURL(shareUrl, {
-      width: 240,
-      margin: 2,
-      color: { dark: "#0B1F1E", light: "#FFFFFF" },
-    }).then(setQrDataUrl);
+    let cancelled = false;
+    void (async () => {
+      const mod = await import("qrcode");
+      const QRCode = (mod as unknown as { default?: typeof mod }).default ?? mod;
+      const url = await QRCode.toDataURL(shareUrl, {
+        width: 240,
+        margin: 2,
+        color: { dark: "#0B1F1E", light: "#FFFFFF" },
+      });
+      if (!cancelled) {
+        setQrDataUrl(url);
+      }
+    })().catch(() => {
+      // Ignore QR generation errors
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [shareOpen, shareUrl]);
 
   React.useEffect(() => {
@@ -406,10 +418,10 @@ export function TicketRsvpDock({
       {/* Guest List Summary */}
       <div className="rounded-[var(--radius-poster)] border border-[var(--border)] bg-[var(--card)] p-4">
         <div className="flex items-center justify-between">
-          <h3 className="flex items-center gap-2 font-display text-base font-bold text-[var(--foreground)]">
+          <h2 className="flex items-center gap-2 font-display text-base font-bold text-[var(--foreground)]">
             <Users className="h-4 w-4 text-[var(--going)]" />
             {t("eventDetail.whosGoing")}
-          </h3>
+          </h2>
           <span className="tabular-nums text-xs font-semibold text-[var(--muted-foreground)]">
             {t("common.goingAndMaybe", { going: event.goingCount, maybe: event.maybeCount })}
           </span>

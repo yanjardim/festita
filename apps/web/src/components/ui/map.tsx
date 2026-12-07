@@ -87,6 +87,7 @@ export function Map({
     let resizeObserver: ResizeObserver | null = null;
     let triedFallbackStyle = false;
     let emittedInitialBounds = false;
+    let mapBootStarted = false;
 
     const emitCurrentBounds = (meta: MapBoundsChangeMeta) => {
       if (!instance || !containerRef.current || !onBoundsRef.current) return;
@@ -107,101 +108,126 @@ export function Map({
       onBoundsRef.current(normalized, meta);
     };
 
-    void import("maplibre-gl")
-      .then((ml) => {
-        if (!active || !containerRef.current) return;
+    // Defer downloading ~1.6 MB of MapLibre GL JS + CSS + Web Worker + CARTO tiles
+    // while the map container is hidden (e.g., mobile /discover in List mode).
+    const bootMap = () => {
+      if (mapBootStarted || !active || !containerRef.current) return;
+      mapBootStarted = true;
 
-        // Point MapLibre GL v6 to the untouched static worker script synced into `public/`
-        const resolvedWorkerUrl =
-          typeof window !== "undefined"
-            ? new URL("/maplibre-gl-worker.mjs", window.location.origin).href
-            : "/maplibre-gl-worker.mjs";
-        if (typeof ml.setWorkerUrl === "function") {
-          ml.setWorkerUrl(resolvedWorkerUrl);
-        }
+      void Promise.all([
+        import("maplibre-gl"),
+        import("maplibre-gl/dist/maplibre-gl.css"),
+      ])
+        .then(([ml]) => {
+          if (!active || !containerRef.current) return;
 
-        setMapLib(ml);
+          // Point MapLibre GL v6 to the untouched static worker script synced into `public/`
+          const resolvedWorkerUrl =
+            typeof window !== "undefined"
+              ? new URL("/maplibre-gl-worker.mjs", window.location.origin).href
+              : "/maplibre-gl-worker.mjs";
+          if (typeof ml.setWorkerUrl === "function") {
+            ml.setWorkerUrl(resolvedWorkerUrl);
+          }
 
-        const initialStyleUrl = styleUrlRef.current;
-        appliedStyleRef.current = initialStyleUrl;
+          setMapLib(ml);
 
-        instance = new ml.Map({
-          container: containerRef.current,
-          style: initialStyleUrl,
-          center,
-          zoom,
-          attributionControl: false,
-        });
+          const initialStyleUrl = styleUrlRef.current;
+          appliedStyleRef.current = initialStyleUrl;
 
-        if (typeof ResizeObserver !== "undefined" && containerRef.current) {
-          resizeObserver = new ResizeObserver(() => {
-            if (!instance || !containerRef.current) return;
-            const visible =
-              containerRef.current.clientWidth > 0 && containerRef.current.clientHeight > 0;
-            instance.resize();
-            if (visible && !emittedInitialBounds) {
+          instance = new ml.Map({
+            container: containerRef.current,
+            style: initialStyleUrl,
+            center,
+            zoom,
+            attributionControl: false,
+          });
+
+          instance.on("load", () => {
+            if (!active) return;
+            setMapError(null);
+            setIsLoaded(true);
+            if (!emittedInitialBounds) {
               emitCurrentBounds({ isInitial: true, isUserAction: false });
             }
           });
-          resizeObserver.observe(containerRef.current);
-        }
 
-        instance.on("load", () => {
-          if (!active) return;
-          setMapError(null);
-          setIsLoaded(true);
-          if (!emittedInitialBounds) {
-            emitCurrentBounds({ isInitial: true, isUserAction: false });
-          }
-        });
-
-        instance.on("style.load", () => {
-          if (active) {
-            setMapError(null);
-            setIsLoaded(true);
-          }
-        });
-
-        instance.on("error", (ev) => {
-          if (!active) return;
-          if (!triedFallbackStyle && instance) {
-            triedFallbackStyle = true;
-            appliedStyleRef.current = festitaMapStyles.openFreeMapPositron;
-            instance.setStyle(festitaMapStyles.openFreeMapPositron);
-            return;
-          }
-          if (ev?.error?.message) {
-            setMapError(ev.error.message);
-          }
-        });
-
-        instance.on("moveend", (ev) => {
-          if (!active || !instance) return;
-          const isProgrammatic = Boolean(
-            (ev as { festitaProgrammatic?: boolean } | undefined)?.festitaProgrammatic,
-          );
-          emitCurrentBounds({
-            isInitial: !emittedInitialBounds,
-            isUserAction: !isProgrammatic,
+          instance.on("style.load", () => {
+            if (active) {
+              setMapError(null);
+              setIsLoaded(true);
+            }
           });
-        });
 
-        instance.on("click", (e: maplibregl.MapMouseEvent) => {
-          if (!onClickRef.current) return;
-          const target = e.originalEvent?.target as HTMLElement | null;
-          if (target?.closest?.(".maplibregl-marker, .maplibregl-popup, [data-map-overlay]")) {
-            return;
+          instance.on("error", (ev) => {
+            if (!active) return;
+            if (!triedFallbackStyle && instance) {
+              triedFallbackStyle = true;
+              appliedStyleRef.current = festitaMapStyles.openFreeMapPositron;
+              instance.setStyle(festitaMapStyles.openFreeMapPositron);
+              return;
+            }
+            if (ev?.error?.message) {
+              setMapError(ev.error.message);
+            }
+          });
+
+          instance.on("moveend", (ev) => {
+            if (!active || !instance) return;
+            const isProgrammatic = Boolean(
+              (ev as { festitaProgrammatic?: boolean } | undefined)?.festitaProgrammatic,
+            );
+            emitCurrentBounds({
+              isInitial: !emittedInitialBounds,
+              isUserAction: !isProgrammatic,
+            });
+          });
+
+          instance.on("click", (e: maplibregl.MapMouseEvent) => {
+            if (!onClickRef.current) return;
+            const target = e.originalEvent?.target as HTMLElement | null;
+            if (target?.closest?.(".maplibregl-marker, .maplibregl-popup, [data-map-overlay]")) {
+              return;
+            }
+            onClickRef.current({ latitude: e.lngLat.lat, longitude: e.lngLat.lng });
+          });
+
+          setMapInstance(instance);
+        })
+        .catch((err) => {
+          if (active) {
+            setMapError(err instanceof Error ? err.message : "Map failed to initialize");
           }
-          onClickRef.current({ latitude: e.lngLat.lat, longitude: e.lngLat.lng });
         });
+    };
 
-        setMapInstance(instance);
-      })
-      .catch((err) => {
-        if (active) {
-          setMapError(err instanceof Error ? err.message : "Map failed to initialize");
+    const isContainerVisible = () =>
+      Boolean(
+        containerRef.current &&
+          containerRef.current.clientWidth > 0 &&
+          containerRef.current.clientHeight > 0,
+      );
+
+    if (typeof ResizeObserver !== "undefined" && containerRef.current) {
+      resizeObserver = new ResizeObserver(() => {
+        if (!active || !containerRef.current) return;
+        const visible = isContainerVisible();
+        if (visible && !mapBootStarted) {
+          bootMap();
+          return;
+        }
+        if (!instance) return;
+        instance.resize();
+        if (visible && !emittedInitialBounds) {
+          emitCurrentBounds({ isInitial: true, isUserAction: false });
         }
       });
+      resizeObserver.observe(containerRef.current);
+    }
+
+    if (isContainerVisible() || typeof ResizeObserver === "undefined") {
+      bootMap();
+    }
 
     return () => {
       active = false;

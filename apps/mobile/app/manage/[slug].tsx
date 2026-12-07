@@ -47,6 +47,7 @@ import {
 import { mobileApi, useMobileAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Badge, Input, TicketCard } from "@/components/ui/card";
+import { KeyboardFormScrollView } from "@/components/ui/keyboard";
 import { EventPosterArt } from "@/components/ui/FestitaMark";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { DateTimeCalendarField } from "@/components/ui/DateTimeCalendarPicker";
@@ -546,7 +547,7 @@ export default function MobileManageEventScreen() {
 
       {/* Floating Porcelain Linen Sheet */}
       <View style={styles.body}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <KeyboardFormScrollView contentContainerStyle={styles.content}>
           {/* TAB 1: DETAILS & POSTER */}
           {tab === "details" && (
             <>
@@ -1172,7 +1173,7 @@ export default function MobileManageEventScreen() {
               </View>
             </>
           )}
-        </ScrollView>
+        </KeyboardFormScrollView>
       </View>
     </SafeAreaView>
   );

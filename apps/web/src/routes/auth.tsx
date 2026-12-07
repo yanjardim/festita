@@ -10,8 +10,23 @@ import { Button } from "@/components/ui/button";
 import { TicketCard, TicketDivider } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { buildSeoHead } from "@/lib/seo";
+
+export interface AuthSearch {
+  redirect?: "/create";
+}
 
 export const Route = createFileRoute("/auth")({
+  head: () =>
+    buildSeoHead({
+      title: "Entrar ou criar conta — Festita",
+      description: "Entre na sua conta Festita ou crie uma grátis para descobrir eventos perto de você, confirmar presença e organizar encontros.",
+      noindex: true,
+      nofollow: true,
+      omitCanonical: true,
+    }),
+  validateSearch: (raw: Record<string, unknown>): AuthSearch =>
+    raw.redirect === "/create" ? { redirect: "/create" } : {},
   component: AuthPage,
 });
 
@@ -19,6 +34,8 @@ function AuthPage() {
   const { t } = useTranslation();
   const { login, register, toast } = useAuth();
   const navigate = useNavigate();
+  const { redirect } = Route.useSearch();
+  const afterAuth = redirect === "/create" ? ("/create" as const) : ("/discover" as const);
 
   const [loginEmail, setLoginEmail] = React.useState("");
   const [loginPassword, setLoginPassword] = React.useState("");
@@ -36,7 +53,7 @@ function AuthPage() {
     try {
       await login({ email: loginEmail.trim(), password: loginPassword });
       toast(t("auth.welcomeBackToast"), "success");
-      await navigate({ to: "/discover" });
+      await navigate({ to: afterAuth });
     } catch (err) {
       toast(err instanceof Error ? err.message : t("auth.signInFailedTitle"), "error");
     } finally {
@@ -49,7 +66,7 @@ function AuthPage() {
     try {
       await login({ email: "marina@festita.com", password: "festita1234" });
       toast(t("auth.demoSignedInToast"), "success");
-      await navigate({ to: "/discover" });
+      await navigate({ to: afterAuth });
     } catch (err) {
       toast(err instanceof Error ? err.message : t("auth.signInFailedTitle"), "error");
     } finally {
@@ -71,7 +88,7 @@ function AuthPage() {
           : {}),
       });
       toast(t("auth.accountCreatedToast"), "success");
-      await navigate({ to: "/discover" });
+      await navigate({ to: afterAuth });
     } catch (err) {
       toast(err instanceof Error ? err.message : t("auth.signInFailedTitle"), "error");
     } finally {
@@ -83,6 +100,9 @@ function AuthPage() {
     <div className="bg-[var(--background)] px-4 py-12 sm:px-6 sm:py-16">
       <div className="mx-auto max-w-md">
             <div className="mb-6 flex flex-col items-center text-center">
+              <h1 className="sr-only">
+                {t("auth.signInTab")} · {t("auth.registerTab")} — Festita
+              </h1>
               <FestitaLogo />
               <p className="mt-2 text-sm text-[var(--muted-foreground)]">
                 {t("auth.subtitle")}
