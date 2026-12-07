@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { CalendarDays, Camera, Compass, LogOut, Plus, Settings, Users } from "lucide-react";
+import { CalendarDays, Camera, Compass, LogOut, Plus, Settings, Ticket, Users } from "lucide-react";
 import { useTranslation } from "@festita/i18n";
 import { FestitaLogo } from "./FestitaLogo";
 import { UserAvatar } from "./UserAvatar";
@@ -134,6 +134,12 @@ export function Header() {
                   >
                     <Camera className="h-4 w-4" />
                     {uploadingPhoto ? t("common.uploadingPhoto") : t("common.changeProfilePhoto")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link to="/tickets" className="w-full">
+                      <Ticket className="h-4 w-4" />
+                      {t("tickets.myTickets")}
+                    </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link to="/calendar" className="w-full">

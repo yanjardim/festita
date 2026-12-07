@@ -48,6 +48,7 @@ import { KeyboardFormScrollView } from "@/components/ui/keyboard";
 import { EventPosterArt } from "@/components/ui/FestitaMark";
 import { MobileVenueMiniMap } from "@/components/ui/LocationAddressPicker";
 import { UserAvatar } from "@/components/ui/UserAvatar";
+import { MobilePaidAdmission } from "@/components/payments/MobilePaidAdmission";
 
 const C = festitaColors.light;
 const HERO_HEIGHT = 286;
@@ -309,99 +310,105 @@ export default function MobileEventDetailScreen() {
               </View>
             </View>
 
-            {!user && (
-              <View style={{ gap: 8 }}>
-                <Input
-                  placeholder={t("attendance.yourNameGuestPlaceholder")}
-                  value={guestName}
-                  onChangeText={setGuestName}
-                />
-                <Input
-                  autoCapitalize="none"
-                  keyboardType="email-address"
-                  placeholder={t("attendance.yourEmailPlaceholder")}
-                  value={guestEmail}
-                  onChangeText={setGuestEmail}
-                />
-              </View>
+            {event.ticketingDetail ? (
+              <MobilePaidAdmission event={event} onRefresh={refetch} />
+            ) : (
+              <>
+                {!user && (
+                  <View style={{ gap: 8 }}>
+                    <Input
+                      placeholder={t("attendance.yourNameGuestPlaceholder")}
+                      value={guestName}
+                      onChangeText={setGuestName}
+                    />
+                    <Input
+                      autoCapitalize="none"
+                      keyboardType="email-address"
+                      placeholder={t("attendance.yourEmailPlaceholder")}
+                      value={guestEmail}
+                      onChangeText={setGuestEmail}
+                    />
+                  </View>
+                )}
+
+                <View style={styles.responseRow}>
+                  <Pressable
+                    disabled={busy}
+                    onPress={() => void handleRsvp("going")}
+                    style={[
+                      styles.responseBtn,
+                      { flex: 1 },
+                      event.myRsvpStatus === "going"
+                        ? styles.responseGoing
+                        : styles.responsePrimary,
+                      busy && { opacity: 0.55 },
+                    ]}
+                  >
+                    {event.myRsvpStatus === "going" && <Check size={13} color="#FFFFFF" />}
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.85}
+                      style={styles.responseTextLight}
+                    >
+                      {t("attendance.going")}
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    disabled={busy}
+                    onPress={() => void handleRsvp("maybe")}
+                    style={[
+                      styles.responseBtn,
+                      { flex: 0.95 },
+                      event.myRsvpStatus === "maybe"
+                        ? styles.responseInk
+                        : styles.responseOutline,
+                      busy && { opacity: 0.55 },
+                    ]}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.85}
+                      style={
+                        event.myRsvpStatus === "maybe"
+                          ? styles.responseTextLight
+                          : styles.responseTextDark
+                      }
+                    >
+                      {t("attendance.maybe")}
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    disabled={busy}
+                    onPress={() => void handleRsvp("cant_go")}
+                    style={[
+                      styles.responseBtn,
+                      { flex: 1.15 },
+                      event.myRsvpStatus === "cant_go"
+                        ? styles.responseDanger
+                        : styles.responseMuted,
+                      busy && { opacity: 0.55 },
+                    ]}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.82}
+                      style={
+                        event.myRsvpStatus === "cant_go"
+                          ? styles.responseTextLight
+                          : styles.responseTextDark
+                      }
+                    >
+                      {t("attendance.cantMakeIt")}
+                    </Text>
+                  </Pressable>
+                </View>
+              </>
             )}
-
-            <View style={styles.responseRow}>
-              <Pressable
-                disabled={busy}
-                onPress={() => void handleRsvp("going")}
-                style={[
-                  styles.responseBtn,
-                  { flex: 1 },
-                  event.myRsvpStatus === "going"
-                    ? styles.responseGoing
-                    : styles.responsePrimary,
-                  busy && { opacity: 0.55 },
-                ]}
-              >
-                {event.myRsvpStatus === "going" && <Check size={13} color="#FFFFFF" />}
-                <Text
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.85}
-                  style={styles.responseTextLight}
-                >
-                  {t("attendance.going")}
-                </Text>
-              </Pressable>
-
-              <Pressable
-                disabled={busy}
-                onPress={() => void handleRsvp("maybe")}
-                style={[
-                  styles.responseBtn,
-                  { flex: 0.95 },
-                  event.myRsvpStatus === "maybe"
-                    ? styles.responseInk
-                    : styles.responseOutline,
-                  busy && { opacity: 0.55 },
-                ]}
-              >
-                <Text
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.85}
-                  style={
-                    event.myRsvpStatus === "maybe"
-                      ? styles.responseTextLight
-                      : styles.responseTextDark
-                  }
-                >
-                  {t("attendance.maybe")}
-                </Text>
-              </Pressable>
-
-              <Pressable
-                disabled={busy}
-                onPress={() => void handleRsvp("cant_go")}
-                style={[
-                  styles.responseBtn,
-                  { flex: 1.15 },
-                  event.myRsvpStatus === "cant_go"
-                    ? styles.responseDanger
-                    : styles.responseMuted,
-                  busy && { opacity: 0.55 },
-                ]}
-              >
-                <Text
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.82}
-                  style={
-                    event.myRsvpStatus === "cant_go"
-                      ? styles.responseTextLight
-                      : styles.responseTextDark
-                  }
-                >
-                  {t("attendance.cantMakeIt")}
-                </Text>
-              </Pressable>
-            </View>
 
             <TicketDivider />
 

@@ -18,6 +18,7 @@ import {
   type EventCommentDto,
   type EventDetailDto,
   type EventStatus,
+  type EventTicketingSummaryDto,
   type EventSuggestQuery,
   type EventSuggestResponseDto,
   type EventSuggestionDto,
@@ -33,6 +34,7 @@ import {
   eventBringItems,
   eventBroadcasts,
   eventCohosts,
+  eventTicketTypes,
   eventComments,
   eventInvites,
   eventPollOptions,
@@ -306,6 +308,21 @@ export async function buildEventCards(
     db.select().from(eventCohosts).where(inArray(eventCohosts.eventId, eventIds)),
   ]);
 
+  const paidEventIds = eventRows.filter((e) => e.ticketingMode === "paid").map((e) => e.id);
+  const ticketTypeRows =
+    paidEventIds.length > 0
+      ? await db
+          .select()
+          .from(eventTicketTypes)
+          .where(and(inArray(eventTicketTypes.eventId, paidEventIds), eq(eventTicketTypes.isActive, true)))
+          .orderBy(asc(eventTicketTypes.sortOrder), asc(eventTicketTypes.priceCents))
+      : [];
+  const cheapestTicketByEvent = new Map<string, typeof eventTicketTypes.$inferSelect>();
+  for (const t of ticketTypeRows) {
+    const prev = cheapestTicketByEvent.get(t.eventId);
+    if (!prev || t.priceCents < prev.priceCents) cheapestTicketByEvent.set(t.eventId, t);
+  }
+
   const userIdsNeeded = new Set<string>(hostIds);
   for (const r of friendGoingRows) if (r.userId) userIdsNeeded.add(r.userId);
   for (const r of previewRows) if (r.userId) userIdsNeeded.add(r.userId);
@@ -428,8 +445,23 @@ export async function buildEventCards(
       goingPreview,
       myRsvpStatus,
       distanceKm,
+      ticketing: toTicketingSummary(evt, cheapestTicketByEvent.get(evt.id), goingCount),
     };
   });
+}
+
+export function toTicketingSummary(
+  evt: typeof events.$inferSelect,
+  ticketType: typeof eventTicketTypes.$inferSelect | undefined,
+  goingCount: number,
+): EventTicketingSummaryDto | null {
+  if (evt.ticketingMode !== "paid") return null;
+  return {
+    mode: "paid",
+    priceCents: ticketType?.priceCents ?? null,
+    currency: ticketType?.currency ?? null,
+    soldOut: evt.capacity !== null && goingCount >= evt.capacity,
+  };
 }
 
 export async function discoverEventsList(
@@ -933,6 +965,16 @@ export async function getEventDetailBySlug(
       .orderBy(desc(eventComments.createdAt)),
   ]);
 
+  const [cheapestTicket] =
+    evt.ticketingMode === "paid"
+      ? await db
+          .select()
+          .from(eventTicketTypes)
+          .where(and(eq(eventTicketTypes.eventId, evt.id), eq(eventTicketTypes.isActive, true)))
+          .orderBy(asc(eventTicketTypes.priceCents))
+          .limit(1)
+      : [];
+
   const pollIds = pollRows.map((p) => p.id);
   const [pollOptionRows, pollVoteRows] =
     pollIds.length > 0
@@ -1138,6 +1180,9 @@ export async function getEventDetailBySlug(
     polls,
     bringItems,
     comments,
+    ticketing: toTicketingSummary(evt, cheapestTicket, goingCount),
+    // Filled in by the ticketing service (needs the payment provider for checkout state).
+    ticketingDetail: null,
   };
 }
 

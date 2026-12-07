@@ -37,6 +37,7 @@ import {
 import { getApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { UserAvatar } from "./UserAvatar";
+import { PaidAdmission } from "./payments/PaidAdmission";
 
 export interface TicketRsvpDockProps {
   event: EventDetailDto;
@@ -252,6 +253,10 @@ export function TicketRsvpDock({
   return (
     <div className="space-y-4">
       <TicketCard className="p-4 sm:p-5">
+        {event.ticketingDetail ? (
+          <PaidAdmission event={event} onEventUpdated={onEventUpdated} />
+        ) : (
+        <>
         <div className="flex items-start justify-between gap-2">
           <div>
             <h2 className="font-display text-lg font-extrabold text-[var(--foreground)]">
@@ -357,6 +362,8 @@ export function TicketRsvpDock({
               />
             </div>
           </div>
+        )}
+        </>
         )}
 
         <TicketDivider />

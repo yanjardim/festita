@@ -23,6 +23,16 @@ import type {
   IpLocationDto,
   LoginInput,
   MyScheduleDto,
+  MyTicketDto,
+  PayTicketOrderRequest,
+  PaymentsConfigDto,
+  PayoutAccountDto,
+  PayoutEstimateDto,
+  SandboxTokenizeCardInput,
+  SavedPaymentMethodDto,
+  TicketOrderDto,
+  TicketSalesSummaryDto,
+  UpdateTicketingRequest,
   PollDto,
   PromotionCampaignDto,
   RegisterInput,
@@ -44,6 +54,8 @@ export class ApiError extends Error {
     public readonly status: number,
     message: string,
     public readonly details?: unknown,
+    /** Machine-readable reason (e.g. "sold_out", "payout_account_required"). */
+    public readonly code?: string,
   ) {
     super(message);
     this.name = "ApiError";
@@ -130,19 +142,22 @@ export class FestitaClient {
     if (!response.ok) {
       let message = `Request failed (${response.status})`;
       let details: unknown;
+      let code: string | undefined;
       try {
         const errBody = (await response.json()) as {
           error?: string;
           message?: string;
           details?: unknown;
+          code?: string;
         };
         if (errBody.error) message = errBody.error;
         else if (errBody.message) message = errBody.message;
         details = errBody.details;
+        code = errBody.code;
       } catch {
         // non-JSON error body
       }
-      throw new ApiError(response.status, message, details);
+      throw new ApiError(response.status, message, details, code);
     }
 
     if (response.status === 204) {
@@ -411,6 +426,105 @@ export class FestitaClient {
     await this.request<void>(`/api/v1/events/${encodeURIComponent(slug)}`, {
       method: "DELETE",
     });
+  }
+
+  // --- Payments, tickets & payouts ---
+  async getPaymentsConfig(): Promise<PaymentsConfigDto> {
+    return this.request<PaymentsConfigDto>("/api/v1/payments/config");
+  }
+
+  /**
+   * Sends card details straight to the sandbox provider's collector and returns a single-use
+   * token. Real providers ship their own collectors (SDK fields or hosted pages) instead.
+   */
+  async tokenizeSandboxCard(
+    tokenizeUrl: string,
+    input: SandboxTokenizeCardInput,
+  ): Promise<{ token: string; card: { brand: string; last4: string; expMonth: number; expYear: number } }> {
+    const response = await this.fetchImpl(tokenizeUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    const body = (await response.json().catch(() => ({}))) as { error?: string; field?: string; token?: string };
+    if (!response.ok) {
+      throw new ApiError(response.status, body.error ?? "Check the card details.", undefined, body.field ?? "invalid_card");
+    }
+    return body as { token: string; card: { brand: string; last4: string; expMonth: number; expYear: number } };
+  }
+
+  async simulateSandboxPayment(simulateUrl: string, outcome: "succeed" | "fail" = "succeed"): Promise<void> {
+    await this.fetchImpl(simulateUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ outcome }),
+    });
+  }
+
+  async listSavedCards(): Promise<{ methods: SavedPaymentMethodDto[] }> {
+    return this.request("/api/v1/payments/methods");
+  }
+
+  async deleteSavedCard(id: string): Promise<void> {
+    await this.request<void>(`/api/v1/payments/methods/${encodeURIComponent(id)}`, { method: "DELETE" });
+  }
+
+  async getPayoutAccount(): Promise<{ account: PayoutAccountDto | null }> {
+    return this.request("/api/v1/payouts/account");
+  }
+
+  async startPayoutOnboarding(returnUrl?: string): Promise<{ account: PayoutAccountDto }> {
+    return this.request("/api/v1/payouts/account/onboarding", {
+      method: "POST",
+      body: JSON.stringify({ returnUrl }),
+    });
+  }
+
+  async updateTicketing(slug: string, input: UpdateTicketingRequest): Promise<{ event: EventDetailDto }> {
+    return this.request(`/api/v1/events/${encodeURIComponent(slug)}/ticketing`, {
+      method: "PUT",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async estimatePayout(slug: string, priceCents: number): Promise<PayoutEstimateDto> {
+    return this.request(
+      `/api/v1/events/${encodeURIComponent(slug)}/ticketing/estimate?priceCents=${encodeURIComponent(String(priceCents))}`,
+    );
+  }
+
+  async getTicketSales(slug: string): Promise<TicketSalesSummaryDto> {
+    return this.request(`/api/v1/events/${encodeURIComponent(slug)}/sales`);
+  }
+
+  async startTicketCheckout(slug: string, ticketTypeId?: string): Promise<{ order: TicketOrderDto }> {
+    return this.request(`/api/v1/events/${encodeURIComponent(slug)}/tickets/checkout`, {
+      method: "POST",
+      body: JSON.stringify({ ticketTypeId }),
+    });
+  }
+
+  async getTicketOrder(orderId: string): Promise<{ order: TicketOrderDto }> {
+    return this.request(`/api/v1/ticket-orders/${encodeURIComponent(orderId)}`);
+  }
+
+  async payTicketOrder(orderId: string, input: PayTicketOrderRequest): Promise<{ order: TicketOrderDto }> {
+    return this.request(`/api/v1/ticket-orders/${encodeURIComponent(orderId)}/pay`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async cancelTicketOrder(orderId: string): Promise<{ order: TicketOrderDto }> {
+    return this.request(`/api/v1/ticket-orders/${encodeURIComponent(orderId)}/cancel`, { method: "POST" });
+  }
+
+  async refundTicket(orderId: string): Promise<{ order: TicketOrderDto }> {
+    return this.request(`/api/v1/ticket-orders/${encodeURIComponent(orderId)}/refund`, { method: "POST" });
+  }
+
+  async listMyTickets(): Promise<{ tickets: MyTicketDto[] }> {
+    return this.request("/api/v1/tickets/me");
   }
 
   // --- RSVPs & Invites ---

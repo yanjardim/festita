@@ -1,11 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import { Calendar, Lock, MapPin, Megaphone, Sparkles, X } from "lucide-react";
+import { Calendar, Lock, MapPin, Megaphone, Sparkles, Ticket, X } from "lucide-react";
 import {
   resolveEventDistanceKm,
   type DistanceUnit,
   type EventCardDto,
   type GeoCoordinates,
   type MatchReasonCode,
+  formatMoneyCents,
 } from "@festita/shared";
 import {
   formatEventDistance,
@@ -70,6 +71,12 @@ export function EventCard({
   });
   const tonight = isHappeningTonight(event.startsAt);
   const isPromoted = Boolean(event.promotion);
+  const priceLabel =
+    event.ticketing?.priceCents != null
+      ? event.ticketing.soldOut
+        ? t("tickets.soldOut")
+        : formatMoneyCents(event.ticketing.priceCents, event.ticketing.currency ?? "BRL", locale)
+      : null;
   const secondaryReason = event.matchReasons?.find(
     (r) => r !== "promoted" && r !== "friends_going",
   );
@@ -112,6 +119,12 @@ export function EventCard({
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--going)] px-2.5 py-1 text-xs font-bold text-[var(--going-foreground)] shadow-xs">
                 <span className="h-1.5 w-1.5 rounded-full bg-current" />
                 {t("discover.liveTonight")}
+              </span>
+            )}
+            {priceLabel && (
+              <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-[#FFFDF9] px-2.5 py-1 text-xs font-extrabold text-[#0B1F1E] shadow-xs">
+                <Ticket className="h-3 w-3" />
+                {priceLabel}
               </span>
             )}
             {isPromoted && (
@@ -242,6 +255,12 @@ export function EventCard({
           title={event.title}
           priority={featured}
         />
+        {priceLabel && (
+          <span className="tabular-nums absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-[#FFFDF9] px-2.5 py-0.5 text-[11px] font-extrabold text-[#0B1F1E] shadow-xs">
+            <Ticket className="h-3 w-3" />
+            {priceLabel}
+          </span>
+        )}
         {tonight && (
           <span className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-[var(--going)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--going-foreground)] shadow-xs">
             <span className="h-1.5 w-1.5 rounded-full bg-current" />

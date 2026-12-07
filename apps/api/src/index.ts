@@ -33,6 +33,12 @@ const app = createApp({
   uploadsDir: UPLOADS_DIR,
 });
 
+// Expire lapsed seat holds and waitlist offers even when nobody is looking at the event.
+const ticketSweep = setInterval(() => {
+  app.services.ticketing.sweepDue().catch((err) => console.error("[festita-api] ticket sweep failed", err));
+}, 30_000);
+ticketSweep.unref();
+
 const server = serve(
   {
     fetch: app.fetch,
@@ -45,6 +51,7 @@ const server = serve(
 );
 
 const shutdown = async () => {
+  clearInterval(ticketSweep);
   server.close();
   await dbBundle.close();
   process.exit(0);

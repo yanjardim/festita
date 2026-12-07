@@ -24,6 +24,7 @@ import {
   type MatchReasonCode,
   type TimeFilter,
   type UserSummary,
+  formatMoneyCents,
 } from "@festita/shared";
 import { festitaColors, festitaRadii } from "@festita/design-tokens";
 import {
@@ -472,6 +473,20 @@ export default function ExploreScreen() {
                       )}
                       <View style={styles.posterBadge}>
                         <Badge label={t(`categories.${item.category}`)} tone="marigold" />
+                        {item.ticketing?.priceCents != null && (
+                          <Badge
+                            label={
+                              item.ticketing.soldOut
+                                ? t("tickets.soldOut")
+                                : formatMoneyCents(
+                                    item.ticketing.priceCents,
+                                    item.ticketing.currency ?? "BRL",
+                                    locale,
+                                  )
+                            }
+                            tone={item.ticketing.soldOut ? "fiesta" : "neutral"}
+                          />
+                        )}
                       </View>
                     </View>
                     <View style={styles.cardBody}>
@@ -925,7 +940,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: C.ink,
   },
-  posterBadge: { position: "absolute", top: 12, right: 12 },
+  posterBadge: { position: "absolute", top: 12, right: 12, alignItems: "flex-end", gap: 6 },
   cardBody: { padding: 14, gap: 5 },
   cardTopRow: {
     flexDirection: "row",

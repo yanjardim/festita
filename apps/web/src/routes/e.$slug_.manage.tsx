@@ -16,6 +16,7 @@ import {
   Shield,
   SlidersHorizontal,
   Trash2,
+  Ticket,
   UserPlus,
   Users,
   X,
@@ -40,6 +41,7 @@ import { useAuth } from "@/lib/auth";
 import { EventAccessFields } from "@/components/EventAccessFields";
 import { EventPosterArt } from "@/components/EventPosterArt";
 import { EventPromotePanel } from "@/components/EventPromotePanel";
+import { EventTicketsPanel } from "@/components/payments/EventTicketsPanel";
 import { LocationAddressPicker } from "@/components/LocationAddressPicker";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Badge } from "@/components/ui/badge";
@@ -63,7 +65,7 @@ export const Route = createFileRoute("/e/$slug_/manage")({
   component: ManageEventPage,
 });
 
-type ManageTab = "details" | "content" | "people" | "promote" | "status";
+type ManageTab = "details" | "content" | "people" | "tickets" | "promote" | "status";
 
 function toLocalDateTimeInput(iso: string | null): string {
   if (!iso) return "";
@@ -81,6 +83,10 @@ function ManageEventPage() {
   const { user, toast } = useAuth();
 
   const [activeTab, setActiveTab] = React.useState<ManageTab>("details");
+  // Payout onboarding returns here with #tickets.
+  React.useEffect(() => {
+    if (window.location.hash === "#tickets") setActiveTab("tickets");
+  }, []);
 
   const eventQuery = useQuery({
     queryKey: ["event", slug, "manage", user?.id],
@@ -558,6 +564,7 @@ function ManageEventPage() {
                 { id: "details", label: t("manage.tabDetails"), icon: SlidersHorizontal },
                 { id: "content", label: t("manage.tabContent"), icon: Megaphone },
                 { id: "people", label: t("manage.tabPeople"), icon: Users },
+                { id: "tickets", label: t("tickets.manage.tab"), icon: Ticket },
                 { id: "promote", label: t("manage.tabPromote"), icon: BarChart3 },
                 { id: "status", label: t("manage.tabStatus"), icon: Shield },
               ] as const
@@ -1310,6 +1317,10 @@ function ManageEventPage() {
           )}
 
           {/* TAB 4: PROMOTE & CAMPAIGNS */}
+          {activeTab === "tickets" && (
+            <EventTicketsPanel event={event} isPrimaryHost={isPrimaryHost} onEventUpdated={syncUpdatedEvent} />
+          )}
+
           {activeTab === "promote" && <EventPromotePanel event={event} />}
 
           {/* TAB 5: STATUS & DANGER ACTIONS */}

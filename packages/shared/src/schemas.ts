@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { GeoBounds } from "./geo";
+import type { EventTicketingDto, EventTicketingSummaryDto } from "./payments";
 
 export const EVENT_CATEGORIES = [
   "music",
@@ -520,6 +521,8 @@ export interface EventCardDto {
   relevanceScore?: number;
   matchReasons?: MatchReasonCode[];
   promotion?: EventPromotionDto | null;
+  /** Null for free events. */
+  ticketing?: EventTicketingSummaryDto | null;
 }
 
 export interface DiscoveryMetaDto {
@@ -651,6 +654,8 @@ export interface EventDetailDto extends EventCardDto {
   polls: PollDto[];
   bringItems: BringItemDto[];
   comments: EventCommentDto[];
+  /** Full ticketing state for paid events (null for free events). */
+  ticketingDetail: EventTicketingDto | null;
 }
 
 export interface MyScheduleDto {

@@ -22,7 +22,7 @@ import {
   promotionCampaigns,
 } from "../db/schema.js";
 import { newId } from "../lib/auth.js";
-import type { PaymentGatewayAdapter } from "./billing.js";
+import type { PaymentsService } from "../payments/service.js";
 
 function parseJsonStringArray<T extends string>(raw: string | null | undefined, allowed?: readonly T[]): T[] {
   if (!raw) return [];
@@ -95,7 +95,7 @@ export function toPromotionCampaignDto(
 
 export async function createSelfServeCampaign(
   db: AppDb,
-  billing: PaymentGatewayAdapter,
+  payments: PaymentsService,
   eventRow: typeof events.$inferSelect,
   ownerId: string,
   input: CreateCampaignInput,
@@ -122,16 +122,26 @@ export async function createSelfServeCampaign(
       ? input.targetPlacements
       : tierConfig.defaultPlacements;
 
-  const checkout = await billing.createCheckout({
-    campaignId,
-    eventId: eventRow.id,
-    ownerId,
-    tier: input.tier,
-    billingModel: input.billingModel,
-    amountCents: budgetCents,
-    currency: input.currency,
-    activateImmediately: input.activateImmediately,
-  });
+  // Promotions are paid to Festita itself (no split). Until a real provider is wired into the
+  // promote panel, an immediate activation is recorded as a demo credit in the payments ledger.
+  const payment = input.activateImmediately
+    ? await payments.recordPlatformCredit({
+        purpose: "promotion",
+        referenceId: campaignId,
+        payerUserId: ownerId,
+        amountCents: budgetCents,
+        currency: input.currency,
+        metadata: { tier: input.tier, eventId: eventRow.id, billingModel: input.billingModel },
+      })
+    : null;
+  const checkout = {
+    provider: payment?.provider ?? payments.activeProvider.id,
+    externalCheckoutId: payment?.id ?? null,
+    externalPaymentRef: payment?.id ?? null,
+    paymentStatus: (payment ? "demo_credited" : "unpaid") as CampaignPaymentStatus,
+    resultingCampaignStatus: (payment ? "active" : "draft") as CampaignStatus,
+    paidAt: payment?.succeededAt ?? null,
+  };
 
   const [inserted] = await db
     .insert(promotionCampaigns)

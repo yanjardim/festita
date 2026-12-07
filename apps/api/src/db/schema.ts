@@ -152,6 +152,8 @@ export const events = pgTable(
     visibility: text("visibility").notNull().default("public"),
     capacity: integer("capacity"),
     status: text("status").notNull().default("published"),
+    ticketingMode: text("ticketing_mode").notNull().default("free"), // free | paid
+    refundPolicy: text("refund_policy").notNull().default("none"), // none | until_7d | until_48h
     searchText: text("search_text").notNull().default(""),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
@@ -190,6 +192,8 @@ export const rsvps = pgTable(
     plusOnes: integer("plus_ones").notNull().default(0),
     note: text("note"),
     waitlistPosition: integer("waitlist_position"),
+    /** Paid events: a waitlisted guest's time-limited chance to buy a freed seat. */
+    offerExpiresAt: timestamp("offer_expires_at", { withTimezone: true }),
     checkInToken: text("check_in_token").notNull(),
     checkedInAt: timestamp("checked_in_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -426,5 +430,200 @@ export const campaignLedgerEvents = pgTable(
     uniqueIndex("idx_campaign_ledger_dedupe").on(t.dedupeKey),
     index("idx_campaign_ledger_campaign_created").on(t.campaignId, t.createdAt),
     index("idx_campaign_ledger_viewer_event").on(t.viewerKey, t.eventId, t.createdAt),
+  ],
+);
+
+// --- Payments core & ticketing ---
+
+export const payoutAccounts = pgTable(
+  "payout_accounts",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    externalAccountId: text("external_account_id").notNull(),
+    status: text("status").notNull().default("onboarding"), // onboarding | pending_review | active | restricted
+    chargesEnabled: boolean("charges_enabled").notNull().default(false),
+    payoutsEnabled: boolean("payouts_enabled").notNull().default(false),
+    displayName: text("display_name"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("idx_payout_accounts_user_provider").on(t.userId, t.provider),
+    uniqueIndex("idx_payout_accounts_external").on(t.provider, t.externalAccountId),
+  ],
+);
+
+export const paymentCustomers = pgTable(
+  "payment_customers",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    externalCustomerId: text("external_customer_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("idx_payment_customers_user_provider").on(t.userId, t.provider)],
+);
+
+export const savedPaymentMethods = pgTable(
+  "saved_payment_methods",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    externalPaymentMethodId: text("external_payment_method_id").notNull(),
+    type: text("type").notNull().default("card"),
+    brand: text("brand").notNull().default("unknown"),
+    last4: text("last4").notNull(),
+    expMonth: integer("exp_month").notNull(),
+    expYear: integer("exp_year").notNull(),
+    holderName: text("holder_name"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("idx_saved_payment_methods_user").on(t.userId),
+    uniqueIndex("idx_saved_payment_methods_external").on(t.provider, t.externalPaymentMethodId),
+  ],
+);
+
+export const payments = pgTable(
+  "payments",
+  {
+    id: text("id").primaryKey(),
+    purpose: text("purpose").notNull(), // ticket_order | promotion
+    referenceId: text("reference_id").notNull(),
+    payerUserId: text("payer_user_id").references(() => users.id, { onDelete: "set null" }),
+    payoutAccountId: text("payout_account_id").references(() => payoutAccounts.id, {
+      onDelete: "set null",
+    }),
+    provider: text("provider").notNull(),
+    method: text("method").notNull(), // card | pix | boleto | platform_credit
+    status: text("status").notNull(), // processing | requires_action | succeeded | failed | cancelled | refunded
+    currency: text("currency").notNull(),
+    /** What the buyer is charged (base + installment interest). */
+    amountCents: integer("amount_cents").notNull(),
+    baseAmountCents: integer("base_amount_cents").notNull(),
+    platformFeeCents: integer("platform_fee_cents").notNull().default(0),
+    processingFeeCents: integer("processing_fee_cents").notNull().default(0),
+    installments: integer("installments").notNull().default(1),
+    interestCents: integer("interest_cents").notNull().default(0),
+    refundedCents: integer("refunded_cents").notNull().default(0),
+    savedPaymentMethodId: text("saved_payment_method_id"),
+    cardBrand: text("card_brand"),
+    cardLast4: text("card_last4"),
+    externalPaymentId: text("external_payment_id"),
+    nextActionJson: text("next_action_json"),
+    failureCode: text("failure_code"),
+    failureMessage: text("failure_message"),
+    idempotencyKey: text("idempotency_key").notNull().unique(),
+    metadataJson: text("metadata_json"),
+    succeededAt: timestamp("succeeded_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("idx_payments_reference").on(t.purpose, t.referenceId),
+    index("idx_payments_payer").on(t.payerUserId),
+    uniqueIndex("idx_payments_external").on(t.provider, t.externalPaymentId),
+  ],
+);
+
+export const paymentRefunds = pgTable(
+  "payment_refunds",
+  {
+    id: text("id").primaryKey(),
+    paymentId: text("payment_id")
+      .notNull()
+      .references(() => payments.id, { onDelete: "cascade" }),
+    amountCents: integer("amount_cents").notNull(),
+    platformFeeRefundCents: integer("platform_fee_refund_cents").notNull().default(0),
+    reason: text("reason").notNull(), // buyer_cancelled | event_cancelled | event_deleted | switched_to_free | seat_unavailable
+    status: text("status").notNull().default("pending"), // pending | succeeded | failed
+    externalRefundId: text("external_refund_id"),
+    requestedByUserId: text("requested_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    failureMessage: text("failure_message"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("idx_payment_refunds_payment").on(t.paymentId),
+    uniqueIndex("idx_payment_refunds_external").on(t.externalRefundId),
+  ],
+);
+
+export const paymentWebhookEvents = pgTable(
+  "payment_webhook_events",
+  {
+    id: text("id").primaryKey(),
+    provider: text("provider").notNull(),
+    externalEventId: text("external_event_id").notNull(),
+    type: text("type").notNull(),
+    payloadJson: text("payload_json").notNull(),
+    status: text("status").notNull().default("received"), // received | processed | failed
+    error: text("error"),
+    receivedAt: timestamp("received_at", { withTimezone: true }).defaultNow().notNull(),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("idx_payment_webhook_events_external").on(t.provider, t.externalEventId)],
+);
+
+export const eventTicketTypes = pgTable(
+  "event_ticket_types",
+  {
+    id: text("id").primaryKey(),
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    priceCents: integer("price_cents").notNull(),
+    currency: text("currency").notNull().default("BRL"),
+    /** Null = limited only by the event capacity. */
+    capacity: integer("capacity"),
+    isActive: boolean("is_active").notNull().default(true),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("idx_event_ticket_types_event").on(t.eventId)],
+);
+
+export const ticketOrders = pgTable(
+  "ticket_orders",
+  {
+    id: text("id").primaryKey(),
+    /** Kept as financial history when the event is deleted (set null + title snapshot). */
+    eventId: text("event_id").references(() => events.id, { onDelete: "set null" }),
+    eventTitle: text("event_title").notNull(),
+    ticketTypeId: text("ticket_type_id").references(() => eventTicketTypes.id, { onDelete: "set null" }),
+    ticketTypeName: text("ticket_type_name").notNull(),
+    buyerUserId: text("buyer_user_id").references(() => users.id, { onDelete: "set null" }),
+    status: text("status").notNull().default("pending"), // pending | paid | expired | cancelled | refund_pending | refunded
+    quantity: integer("quantity").notNull().default(1),
+    unitPriceCents: integer("unit_price_cents").notNull(),
+    subtotalCents: integer("subtotal_cents").notNull(),
+    currency: text("currency").notNull(),
+    platformFeeBps: integer("platform_fee_bps").notNull(),
+    platformFeeCents: integer("platform_fee_cents").notNull(),
+    refundPolicy: text("refund_policy").notNull(),
+    source: text("source").notNull().default("direct"), // direct | waitlist_offer
+    holdExpiresAt: timestamp("hold_expires_at", { withTimezone: true }),
+    currentPaymentId: text("current_payment_id"),
+    rsvpId: text("rsvp_id"),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    refundedAt: timestamp("refunded_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("idx_ticket_orders_event_status").on(t.eventId, t.status),
+    index("idx_ticket_orders_buyer").on(t.buyerUserId),
   ],
 );

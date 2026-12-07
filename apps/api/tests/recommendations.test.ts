@@ -285,7 +285,7 @@ describe("Recommendation, User Profiling & Self-Serve Promotion Engine", () => {
     const { campaign } = (await createCmpRes.json()) as { campaign: PromotionCampaignDto };
     expect(campaign.status).toBe("active");
     expect(campaign.paymentStatus).toBe("demo_credited");
-    expect(campaign.paymentProvider).toBe("self_serve_demo");
+    expect(campaign.paymentProvider).toBe("sandbox");
     expect(campaign.externalCheckoutId).toBeTruthy();
     expect(campaign.budgetCents).toBe(29900);
 

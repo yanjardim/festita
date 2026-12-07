@@ -8,6 +8,7 @@ import { streamSSE } from "hono/streaming";
 import { and, asc, desc, eq, ilike, inArray, ne, or } from "drizzle-orm";
 import {
   CAMPAIGN_TIER_CONFIGS,
+  DEFAULT_PLATFORM_FEE_BPS,
   buildCalendarFeedIcs,
   buildEventIcs,
   claimBringItemSchema,
@@ -64,7 +65,10 @@ import { lookupIpLocation, reverseGeocodePoint, searchAddresses } from "./lib/ge
 import { EventRealtimeHub } from "./lib/sse.js";
 import { notifyIndexNow } from "./lib/indexnow.js";
 import { clampResponsiveWidth, createLocalStorage } from "./lib/storage.js";
-import { SelfServeDemoBillingAdapter, type PaymentGatewayAdapter } from "./services/billing.js";
+import { createPaymentProviderRegistry } from "./payments/registry.js";
+import { paymentErrorResponse, registerPaymentRoutes } from "./payments/routes.js";
+import { PaymentsService } from "./payments/service.js";
+import { TicketingService } from "./services/ticketing.js";
 import {
   attributeRsvpToActiveCampaign,
   createSelfServeCampaign,
@@ -97,7 +101,13 @@ export interface AppConfig {
   publicWebUrl: string;
   publicApiUrl: string;
   uploadsDir: string;
-  billingAdapter?: PaymentGatewayAdapter;
+  payments?: {
+    /** Provider that takes new payments (defaults to PAYMENT_PROVIDER or "sandbox"). */
+    activeProvider?: string;
+    /** Festita's fee in basis points (defaults to PLATFORM_FEE_BPS or 500). */
+    platformFeeBps?: number;
+    sandboxConfirmDelayMs?: number;
+  };
 }
 
 const PUBLIC_SHORT_CACHE = "public, max-age=15, stale-while-revalidate=60";
@@ -154,8 +164,25 @@ function toAuthUser(u: typeof users.$inferSelect): AuthUser {
 
 export function createApp(config: AppConfig) {
   const { db, jwtSecret, publicWebUrl, publicApiUrl, uploadsDir } = config;
-  const billing: PaymentGatewayAdapter = config.billingAdapter ?? new SelfServeDemoBillingAdapter();
   const sseHub = new EventRealtimeHub();
+  const { registry: paymentProviders, sandbox } = createPaymentProviderRegistry({
+    secret: jwtSecret,
+    publicApiUrl,
+    activeProvider: config.payments?.activeProvider,
+    sandboxConfirmDelayMs: config.payments?.sandboxConfirmDelayMs,
+  });
+  const platformFeeBps =
+    config.payments?.platformFeeBps ?? (Number(process.env.PLATFORM_FEE_BPS) || DEFAULT_PLATFORM_FEE_BPS);
+  const payments = new PaymentsService(db, paymentProviders, { platformFeeBps, publicApiUrl });
+  sandbox.setWebhookDeliverer((input) => payments.handleWebhook(sandbox.id, input).then(() => undefined));
+  const ticketing = new TicketingService(db, payments, {
+    onEventChanged: (slug) => sseHub.publish(slug, "rsvp_updated"),
+  });
+
+  async function loadEventDetail(slug: string, viewerUserId: string | null, guestEmail?: string | null) {
+    const detail = await getEventDetailBySlug(db, slug, viewerUserId, guestEmail);
+    return detail ? ticketing.decorateDetail(detail, viewerUserId) : null;
+  }
   const storage = createLocalStorage(uploadsDir);
   const auth = createBetterAuth({
     db,
@@ -268,6 +295,31 @@ export function createApp(config: AppConfig) {
     c.header("Vary", "Cookie, Authorization, Accept-Encoding, X-Festita-Anon-Id");
     c.header("Cache-Control", cacheable ? PUBLIC_SHORT_CACHE : "private, no-cache");
   }
+
+  /** Where payment providers may send people back to: our web app, the native app, or dev hosts. */
+  function isAllowedReturnUrl(raw: string): boolean {
+    let url: URL;
+    try {
+      url = new URL(raw);
+    } catch {
+      return false;
+    }
+    if (["festita:", "exp:", "exps:"].includes(url.protocol)) return true;
+    if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+    if (allowedOrigins.has(url.origin)) return true;
+    return allowDevOrigins && isDevelopmentOrigin(url.origin);
+  }
+
+  registerPaymentRoutes(app, {
+    db,
+    payments,
+    ticketing,
+    sandbox: paymentProviders.find("sandbox") ? sandbox : null,
+    publicWebUrl,
+    requireSession,
+    loadEventDetail,
+    isAllowedReturnUrl,
+  });
 
   // --- Health ---
   app.get("/health", (c) => c.json({ ok: true, service: "festita-api", auth: "better-auth", timestamp: new Date().toISOString() }));
@@ -516,7 +568,7 @@ export function createApp(config: AppConfig) {
     }
 
     try {
-      const campaign = await createSelfServeCampaign(db, billing, evt, session.userId, parsed.data);
+      const campaign = await createSelfServeCampaign(db, payments, evt, session.userId, parsed.data);
       return c.json({ campaign }, 201);
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : "Could not create campaign." }, 400);
@@ -688,7 +740,7 @@ export function createApp(config: AppConfig) {
       void notifyIndexNow([eventPublicUrl(slug)], publicWebUrl);
     }
 
-    const detail = await getEventDetailBySlug(db, slug, session.userId);
+    const detail = await loadEventDetail(slug, session.userId);
     return c.json({ event: detail }, 201);
   });
 
@@ -726,7 +778,7 @@ export function createApp(config: AppConfig) {
     const session = await resolveSession(c);
     const slug = c.req.param("slug");
     const guestEmail = c.req.query("guestEmail");
-    const detail = await getEventDetailBySlug(db, slug, session?.userId ?? null, guestEmail);
+    const detail = await loadEventDetail(slug, session?.userId ?? null, guestEmail);
     if (!detail) return c.json({ error: "Event not found." }, 404);
     // Guest-email lookups may reveal RSVP-gated details, so they are never shared-cached.
     applyPersonalizedCacheHeaders(c, !guestEmail && isAnonymousRequest(c, session));
@@ -801,15 +853,22 @@ export function createApp(config: AppConfig) {
       }
     }
 
+    if (d.status === "cancelled" && evt.status !== "cancelled") {
+      await ticketing.refundAllForEvent(evt, "event_cancelled", session.userId);
+    }
     if (d.capacity !== undefined) {
-      await reconcileWaitlist(db, evt.id, d.capacity ?? null);
+      if (evt.ticketingMode === "paid") {
+        await ticketing.sweep(evt.id);
+      } else {
+        await reconcileWaitlist(db, evt.id, d.capacity ?? null);
+      }
     }
 
     sseHub.publish(slug, "event_updated");
     if ((d.visibility ?? evt.visibility) === "public") {
       void notifyIndexNow([eventPublicUrl(slug)], publicWebUrl);
     }
-    const detail = await getEventDetailBySlug(db, slug, session.userId);
+    const detail = await loadEventDetail(slug, session.userId);
     return c.json({ event: detail });
   });
 
@@ -822,6 +881,8 @@ export function createApp(config: AppConfig) {
     if (evt.hostId !== session.userId) {
       return c.json({ error: "Only the event host can delete this event." }, 403);
     }
+    // Buyers get their money back before the event (and its seats) disappear.
+    await ticketing.refundAllForEvent(evt, "event_deleted", session.userId);
     await db.delete(events).where(eq(events.id, evt.id));
     return c.body(null, 204);
   });
@@ -909,7 +970,7 @@ export function createApp(config: AppConfig) {
       void notifyIndexNow([eventPublicUrl(newSlug)], publicWebUrl);
     }
 
-    const detail = await getEventDetailBySlug(db, newSlug, session.userId);
+    const detail = await loadEventDetail(newSlug, session.userId);
     return c.json({ event: detail }, 201);
   });
 
@@ -952,6 +1013,24 @@ export function createApp(config: AppConfig) {
 
     const { status: requestedStatus, plusOnes, note, guestName, guestEmail } = parsed.data;
     const normalizedGuestEmail = guestEmail?.trim().toLowerCase() ?? null;
+
+    if (evt.ticketingMode === "paid") {
+      if (!session) {
+        return c.json({ error: "Sign in to get a ticket.", code: "sign_in_required" }, 401);
+      }
+      try {
+        await ticketing.applyPaidRsvp(evt, session.userId, requestedStatus, note);
+      } catch (err) {
+        return paymentErrorResponse(c, err);
+      }
+      sseHub.publish(slug, "rsvp_updated");
+      const paidDetail = await loadEventDetail(slug, session.userId);
+      return c.json({
+        rsvp: paidDetail?.attendees.find((a) => a.userId === session.userId),
+        promotedWaitlist: false,
+        event: paidDetail,
+      });
+    }
 
     if (!session && (!guestName || !normalizedGuestEmail)) {
       return c.json({ error: "Enter your name and email to RSVP as a guest." }, 400);
@@ -1033,7 +1112,7 @@ export function createApp(config: AppConfig) {
     }
 
     sseHub.publish(slug, "rsvp_updated");
-    const detail = await getEventDetailBySlug(db, slug, session?.userId ?? null, normalizedGuestEmail);
+    const detail = await loadEventDetail(slug, session?.userId ?? null, normalizedGuestEmail);
     const updatedAttendee = detail?.attendees.find((a) => a.id === rsvpId);
     return c.json({
       rsvp: updatedAttendee,
@@ -1275,7 +1354,7 @@ export function createApp(config: AppConfig) {
     }
 
     sseHub.publish(slug, "poll_updated");
-    const detail = await getEventDetailBySlug(db, slug, session.userId);
+    const detail = await loadEventDetail(slug, session.userId);
     const updatedPoll = detail?.polls.find((p) => p.id === pollId);
     return c.json({ poll: updatedPoll });
   });
@@ -1566,7 +1645,7 @@ export function createApp(config: AppConfig) {
     const slug = rawParam.endsWith(".ics") ? rawParam.slice(0, -4) : rawParam;
     const session = await resolveSession(c);
     const guestEmail = c.req.query("guestEmail");
-    const detail = await getEventDetailBySlug(db, slug, session?.userId ?? null, guestEmail);
+    const detail = await loadEventDetail(slug, session?.userId ?? null, guestEmail);
     if (!detail) return c.json({ error: "Event not found." }, 404);
 
     const location = detail.addressHidden
@@ -1987,5 +2066,5 @@ export function createApp(config: AppConfig) {
     });
   });
 
-  return app;
+  return Object.assign(app, { services: { payments, ticketing, sandbox } });
 }

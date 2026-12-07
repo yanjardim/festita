@@ -22,6 +22,7 @@ import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as SobreRouteImport } from './routes/sobre'
 import { Route as TermosRouteImport } from './routes/termos'
+import { Route as TicketsRouteImport } from './routes/tickets'
 import { Route as ESlugRouteImport } from './routes/e.$slug'
 import { Route as EventosIndexRouteImport } from './routes/eventos.index'
 import { Route as EventosSegmentRouteImport } from './routes/eventos.$segment'
@@ -93,6 +94,11 @@ const TermosRoute = TermosRouteImport.update({
   path: '/termos',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TicketsRoute = TicketsRouteImport.update({
+  id: '/tickets',
+  path: '/tickets',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ESlugRoute = ESlugRouteImport.update({
   id: '/e/$slug',
   path: '/e/$slug',
@@ -133,6 +139,7 @@ export interface FileRoutesByFullPath {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/sobre': typeof SobreRoute
   '/termos': typeof TermosRoute
+  '/tickets': typeof TicketsRoute
   '/e/$slug': typeof ESlugRoute
   '/eventos/$segment': typeof EventosSegmentRoute
   '/eventos/': typeof EventosIndexRoute
@@ -153,6 +160,7 @@ export interface FileRoutesByTo {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/sobre': typeof SobreRoute
   '/termos': typeof TermosRoute
+  '/tickets': typeof TicketsRoute
   '/e/$slug': typeof ESlugRoute
   '/eventos/$segment': typeof EventosSegmentRoute
   '/eventos': typeof EventosIndexRoute
@@ -174,6 +182,7 @@ export interface FileRoutesById {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/sobre': typeof SobreRoute
   '/termos': typeof TermosRoute
+  '/tickets': typeof TicketsRoute
   '/e/$slug': typeof ESlugRoute
   '/eventos/$segment': typeof EventosSegmentRoute
   '/eventos/': typeof EventosIndexRoute
@@ -196,6 +205,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/sobre'
     | '/termos'
+    | '/tickets'
     | '/e/$slug'
     | '/eventos/$segment'
     | '/eventos/'
@@ -216,6 +226,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/sobre'
     | '/termos'
+    | '/tickets'
     | '/e/$slug'
     | '/eventos/$segment'
     | '/eventos'
@@ -236,6 +247,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/sobre'
     | '/termos'
+    | '/tickets'
     | '/e/$slug'
     | '/eventos/$segment'
     | '/eventos/'
@@ -257,6 +269,7 @@ export interface RootRouteChildren {
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   SobreRoute: typeof SobreRoute
   TermosRoute: typeof TermosRoute
+  TicketsRoute: typeof TicketsRoute
   ESlugRoute: typeof ESlugRoute
   EventosSegmentRoute: typeof EventosSegmentRoute
   EventosIndexRoute: typeof EventosIndexRoute
@@ -357,6 +370,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TermosRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/tickets': {
+      id: '/tickets'
+      path: '/tickets'
+      fullPath: '/tickets'
+      preLoaderRoute: typeof TicketsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/e/$slug': {
       id: '/e/$slug'
       path: '/e/$slug'
@@ -409,6 +429,7 @@ const rootRouteChildren: RootRouteChildren = {
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   SobreRoute: SobreRoute,
   TermosRoute: TermosRoute,
+  TicketsRoute: TicketsRoute,
   ESlugRoute: ESlugRoute,
   EventosSegmentRoute: EventosSegmentRoute,
   EventosIndexRoute: EventosIndexRoute,

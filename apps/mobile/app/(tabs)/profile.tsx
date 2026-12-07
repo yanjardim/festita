@@ -27,6 +27,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  Ticket,
   Users,
 } from "lucide-react-native";
 import {
@@ -490,6 +491,13 @@ export default function ProfileScreen() {
                       <Text style={styles.metricLabel}>{t("profile.attendedStat")}</Text>
                     </View>
                   </View>
+                  <Button
+                    label={t("tickets.myTickets")}
+                    variant="outline"
+                    compact
+                    icon={<Ticket size={14} color={C.ink} />}
+                    onPress={() => router.push("/tickets")}
+                  />
                 </>
               )}
             </View>

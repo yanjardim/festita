@@ -24,6 +24,7 @@ import {
   Send,
   Shield,
   SlidersHorizontal,
+  Ticket,
   Trash2,
   UserPlus,
   Users,
@@ -53,10 +54,11 @@ import { UserAvatar } from "@/components/ui/UserAvatar";
 import { DateTimeCalendarField } from "@/components/ui/DateTimeCalendarPicker";
 import { MobileLocationAddressPicker } from "@/components/ui/LocationAddressPicker";
 import { MobilePromotePanel } from "@/components/ui/MobilePromotePanel";
+import { MobileTicketsPanel } from "@/components/payments/MobileTicketsPanel";
 
 const C = festitaColors.light;
 
-type ManageTab = "details" | "content" | "people" | "promote" | "status";
+type ManageTab = "details" | "content" | "people" | "tickets" | "promote" | "status";
 
 export default function MobileManageEventScreen() {
   const { t, i18n } = useTranslation();
@@ -525,6 +527,7 @@ export default function MobileManageEventScreen() {
               { id: "details", label: t("manage.tabDetailsShort"), icon: SlidersHorizontal },
               { id: "content", label: t("manage.tabContentShort"), icon: Megaphone },
               { id: "people", label: t("manage.tabPeopleShort"), icon: Users },
+              { id: "tickets", label: t("tickets.manage.tab"), icon: Ticket },
               { id: "promote", label: t("manage.tabPromoteShort"), icon: BarChart3 },
               { id: "status", label: t("manage.tabStatusShort"), icon: Shield },
             ] as const
@@ -1120,6 +1123,14 @@ export default function MobileManageEventScreen() {
                 )}
               </View>
             </>
+          )}
+
+          {tab === "tickets" && (
+            <MobileTicketsPanel
+              event={event}
+              isPrimaryHost={isPrimaryHost}
+              onUpdated={() => eventQuery.refetch()}
+            />
           )}
 
           {/* TAB 4: PROMOTE & CAMPAIGNS */}
