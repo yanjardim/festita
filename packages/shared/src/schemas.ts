@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { GeoBounds } from "./geo";
-import type { EventTicketingDto, EventTicketingSummaryDto } from "./payments";
+import { createEventTicketingSchema, type EventTicketingDto, type EventTicketingSummaryDto } from "./payments";
 
 export const EVENT_CATEGORIES = [
   "music",
@@ -303,6 +303,7 @@ export const createEventSchema = z.object({
   neighborhood: z.string().trim().min(1, "Add a neighborhood or area").max(120),
   accessInstructions: z.string().trim().max(500).nullable().optional(),
   revealAddressOnRsvp: z.boolean().default(false),
+  discussionEnabled: z.boolean().default(true),
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
   visibility: z.enum(EVENT_VISIBILITIES).default("public"),
@@ -318,11 +319,13 @@ export const createEventSchema = z.object({
     .default([]),
   inviteUserIds: z.array(z.string().min(1)).default([]),
   inviteCircleIds: z.array(z.string().min(1)).default([]),
+  /** Set to sell tickets from the start. Omit for a free event. Requires an active payout account. */
+  ticketing: createEventTicketingSchema.nullable().optional(),
 });
 export type CreateEventInput = z.infer<typeof createEventSchema>;
 
 export const updateEventSchema = createEventSchema
-  .omit({ initialBringItems: true, inviteUserIds: true, inviteCircleIds: true })
+  .omit({ initialBringItems: true, inviteUserIds: true, inviteCircleIds: true, ticketing: true })
   .partial()
   .extend({
     status: z.enum(EVENT_STATUSES).optional(),
@@ -464,9 +467,19 @@ export const claimBringItemSchema = z.object({
   guestName: z.string().trim().min(1).max(80).optional(),
 });
 
-export const createCommentSchema = z.object({
+/** The quick reactions the event chat offers, in tray order. */
+export const CHAT_REACTIONS = ["🎉", "❤️", "😂", "👍", "🔥", "🙌"] as const;
+export type ChatReaction = (typeof CHAT_REACTIONS)[number];
+
+/** Posting in the event chat requires an account; guests can only read the preview. */
+export const createChatMessageSchema = z.object({
   body: z.string().trim().min(1).max(1000),
-  guestName: z.string().trim().min(1).max(80).optional(),
+  /** Quote an existing message (messenger-style reply). */
+  replyToId: z.string().min(1).optional(),
+});
+
+export const toggleChatReactionSchema = z.object({
+  emoji: z.enum(CHAT_REACTIONS),
 });
 
 // --- Output DTOs ---
@@ -625,12 +638,32 @@ export interface BringItemDto {
   claimedByName: string | null;
 }
 
-export interface EventCommentDto {
+/** The message a reply quotes. `removed` when its author or a host deleted it. */
+export interface ChatQuoteDto {
+  id: string;
+  authorName: string;
+  body: string | null;
+  removed: boolean;
+}
+
+export interface ChatReactionDto {
+  emoji: ChatReaction;
+  count: number;
+  reactedByMe: boolean;
+}
+
+/** One message in the event chat timeline (oldest first). */
+export interface ChatMessageDto {
   id: string;
   author: UserSummary | null;
+  /** Legacy messages posted before the chat required an account. */
   guestName: string | null;
   body: string;
   createdAt: string;
+  /** Written by the host or a co-host. */
+  fromHost: boolean;
+  replyTo: ChatQuoteDto | null;
+  reactions: ChatReactionDto[];
 }
 
 export interface EventDetailDto extends EventCardDto {
@@ -639,6 +672,10 @@ export interface EventDetailDto extends EventCardDto {
   accessInstructions: string | null;
   revealAddressOnRsvp: boolean;
   addressHidden: boolean;
+  /** When false the host turned the chat off: `recentMessages` is empty and posting is rejected. */
+  discussionEnabled: boolean;
+  /** Messages in the chat (removed ones excluded). */
+  commentCount: number;
   cohosts: UserSummary[];
   canManage: boolean;
   myRsvp: {
@@ -653,7 +690,8 @@ export interface EventDetailDto extends EventCardDto {
   broadcasts: BroadcastDto[];
   polls: PollDto[];
   bringItems: BringItemDto[];
-  comments: EventCommentDto[];
+  /** The last few chat messages, oldest first. The full timeline needs an account. */
+  recentMessages: ChatMessageDto[];
   /** Full ticketing state for paid events (null for free events). */
   ticketingDetail: EventTicketingDto | null;
 }

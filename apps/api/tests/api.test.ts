@@ -372,7 +372,7 @@ describe("Festita API integration & security invariants", () => {
     expect(item.claimedByName).toBe("Friend Hub");
 
     // Comment
-    const cmtRes = await req(`/api/v1/events/${event.slug}/comments`, {
+    const cmtRes = await req(`/api/v1/events/${event.slug}/messages`, {
       method: "POST",
       token: friend.accessToken,
       body: { body: "On my way with limes!" },
@@ -389,6 +389,123 @@ describe("Festita API integration & security invariants", () => {
     const { event: cloned } = (await cloneRes.json()) as { event: { title: string; slug: string } };
     expect(cloned.title).toBe("Taco Fiesta Vol. 2");
     expect(cloned.slug).not.toBe(event.slug);
+  });
+
+  it("runs the event chat: quoted replies, reactions, removed quotes, and the host off switch", async () => {
+    const host = await registerUser("host-thread@festita.com", "Host Thread");
+    const guest = await registerUser("guest-thread@festita.com", "Guest Thread");
+
+    const evtRes = await req("/api/v1/events", {
+      method: "POST",
+      token: host.accessToken,
+      body: {
+        title: "Threaded Churrasco",
+        startsAt: "2026-12-27T18:00:00.000Z",
+        venueName: "Quintal",
+        neighborhood: "Pinheiros",
+        latitude: -23.56,
+        longitude: -46.69,
+      },
+    });
+    expect(evtRes.status).toBe(201);
+    const { event } = (await evtRes.json()) as {
+      event: { slug: string; discussionEnabled: boolean; commentCount: number };
+    };
+    expect(event.discussionEnabled).toBe(true);
+    expect(event.commentCount).toBe(0);
+
+    type Msg = {
+      id: string;
+      body: string;
+      fromHost: boolean;
+      replyTo: { id: string; authorName: string; body: string | null; removed: boolean } | null;
+      reactions: { emoji: string; count: number; reactedByMe: boolean }[];
+    };
+    const base = `/api/v1/events/${event.slug}/messages`;
+    const post = (body: Record<string, unknown>, token?: string) => req(base, { method: "POST", token, body });
+    const timeline = async (token: string) =>
+      ((await (await req(base, { token })).json()) as { messages: Msg[]; count: number });
+
+    // Only signed-in people can post or read the full timeline
+    expect((await post({ body: "Hi!" })).status).toBe(401);
+    expect((await req(base)).status).toBe(401);
+
+    const rootRes = await post({ body: "Is there parking?" }, guest.accessToken);
+    expect(rootRes.status).toBe(201);
+    const { message: root } = (await rootRes.json()) as { message: { id: string } };
+
+    const replyRes = await post({ body: "Street parking only.", replyToId: root.id }, host.accessToken);
+    const { message: reply } = (await replyRes.json()) as { message: { id: string } };
+    // A reply quotes the exact message it answers, even another reply
+    const nestedRes = await post({ body: "Thanks!", replyToId: reply.id }, guest.accessToken);
+    expect(nestedRes.status).toBe(201);
+    expect((await post({ body: "Hello?", replyToId: "cmt_missing" }, guest.accessToken)).status).toBe(404);
+    await post({ body: "See you there" }, guest.accessToken);
+
+    let chat = await timeline(guest.accessToken);
+    expect(chat.count).toBe(4);
+    expect(chat.messages.map((m) => m.body)).toEqual([
+      "Is there parking?",
+      "Street parking only.",
+      "Thanks!",
+      "See you there",
+    ]);
+    expect(chat.messages[1]!.fromHost).toBe(true);
+    expect(chat.messages[2]!.replyTo).toMatchObject({ id: reply.id, authorName: "Host Thread", removed: false });
+
+    // The event page previews the newest three, oldest first
+    const detail = (await (await req(`/api/v1/events/${event.slug}`)).json()) as {
+      event: { commentCount: number; recentMessages: Msg[] };
+    };
+    expect(detail.event.commentCount).toBe(4);
+    expect(detail.event.recentMessages.map((m) => m.body)).toEqual(["Street parking only.", "Thanks!", "See you there"]);
+
+    // Reactions toggle per person and emoji
+    const react = (id: string, emoji: string, token?: string) =>
+      req(`${base}/${id}/reactions`, { method: "POST", token, body: { emoji } });
+    expect((await react(reply.id, "🎉")).status).toBe(401);
+    expect((await react(reply.id, "🦄", guest.accessToken)).status).toBe(400);
+    await react(reply.id, "🎉", guest.accessToken);
+    const both = (await (await react(reply.id, "🎉", host.accessToken)).json()) as { reactions: Msg["reactions"] };
+    expect(both.reactions).toEqual([{ emoji: "🎉", count: 2, reactedByMe: true }]);
+    const undone = (await (await react(reply.id, "🎉", host.accessToken)).json()) as { reactions: Msg["reactions"] };
+    expect(undone.reactions).toEqual([{ emoji: "🎉", count: 1, reactedByMe: false }]);
+
+    // Removing a message keeps the replies that quoted it, with a removed quote
+    const delRes = await req(`${base}/${reply.id}`, { method: "DELETE", token: host.accessToken });
+    expect(delRes.status).toBe(204);
+    chat = await timeline(guest.accessToken);
+    expect(chat.count).toBe(3);
+    expect(chat.messages.map((m) => m.body)).toEqual(["Is there parking?", "Thanks!", "See you there"]);
+    expect(chat.messages[1]!.replyTo).toMatchObject({ id: reply.id, removed: true, body: null });
+    expect((await post({ body: "Late reply", replyToId: reply.id }, guest.accessToken)).status).toBe(404);
+
+    // Host turns the chat off: messages are hidden and posting is rejected
+    const offRes = await req(`/api/v1/events/${event.slug}`, {
+      method: "PATCH",
+      token: host.accessToken,
+      body: { discussionEnabled: false },
+    });
+    expect(offRes.status).toBe(200);
+    const off = (await (await req(`/api/v1/events/${event.slug}`)).json()) as {
+      event: { discussionEnabled: boolean; recentMessages: unknown[]; commentCount: number };
+    };
+    expect(off.event.discussionEnabled).toBe(false);
+    expect(off.event.recentMessages).toEqual([]);
+    expect(off.event.commentCount).toBe(0);
+    expect((await post({ body: "Anyone?" }, guest.accessToken)).status).toBe(403);
+    expect((await req(base, { token: guest.accessToken })).status).toBe(403);
+
+    // Turning it back on restores the existing messages
+    await req(`/api/v1/events/${event.slug}`, {
+      method: "PATCH",
+      token: host.accessToken,
+      body: { discussionEnabled: true },
+    });
+    const on = (await (await req(`/api/v1/events/${event.slug}`)).json()) as {
+      event: { commentCount: number };
+    };
+    expect(on.event.commentCount).toBe(3);
   });
 
   it("supports Better Auth sign-in, sign-out, demo avatars, and user avatar uploads", async () => {
@@ -598,15 +715,15 @@ describe("Festita API integration & security invariants", () => {
     expect(delPoll.status).toBe(204);
 
     // Add comment as outsider, moderate/delete as co-host
-    const cmtRes = await req(`/api/v1/events/${created.slug}/comments`, {
+    const cmtRes = await req(`/api/v1/events/${created.slug}/messages`, {
       method: "POST",
       token: outsider.accessToken,
       body: { body: "Is parking nearby?" },
     });
     expect(cmtRes.status).toBe(201);
-    const { comment } = (await cmtRes.json()) as { comment: { id: string } };
+    const { message: comment } = (await cmtRes.json()) as { message: { id: string } };
 
-    const delCmt = await req(`/api/v1/events/${created.slug}/comments/${comment.id}`, {
+    const delCmt = await req(`/api/v1/events/${created.slug}/messages/${comment.id}`, {
       method: "DELETE",
       token: cohost.accessToken,
     });

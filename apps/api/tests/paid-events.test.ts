@@ -12,7 +12,7 @@ import type {
   TicketSalesSummaryDto,
 } from "@festita/shared";
 import { createDatabase, type DatabaseBundle } from "../src/db/client.js";
-import { payments, ticketOrders } from "../src/db/schema.js";
+import { events, payments, ticketOrders } from "../src/db/schema.js";
 import { createApp } from "../src/app.js";
 
 const FUTURE_START = "2027-03-20T22:00:00.000Z";
@@ -389,8 +389,8 @@ describe("Paid events: payments core, ticketing, refunds and waitlist offers", (
     const b = await registerUser("b-cap@festita.com", "Buyer B");
     const c = await registerUser("c-cap@festita.com", "Buyer C");
     await onboardHost(host.token);
-    // The host's own RSVP takes one seat: two tickets are for sale.
-    const evt = await createEvent(host.token, { capacity: 3 });
+    // Capacity counts tickets for sale; the host's own RSVP doesn't use one.
+    const evt = await createEvent(host.token, { capacity: 2 });
     await setPaid(host.token, evt.slug, 3000, "until_7d");
 
     await buyWithCard(a.token, evt.slug);
@@ -525,5 +525,48 @@ describe("Paid events: payments core, ticketing, refunds and waitlist offers", (
     expect(res.campaign.paymentStatus).toBe("demo_credited");
     const [row] = await bundle.db.select().from(payments).where(eq(payments.id, res.campaign.externalCheckoutId));
     expect(row).toMatchObject({ purpose: "promotion", referenceId: res.campaign.id, status: "succeeded", amountCents: 4900 });
+  });
+
+  it("creates an event as paid from the start, once payouts are set up", async () => {
+    const host = await registerUser("paid-create-host@festita.test", "Paid Create Host");
+    const fan = await registerUser("paid-create-fan@festita.test", "Paid Create Fan");
+    const ticketing = { priceCents: 3500, refundPolicy: "until_7d" };
+
+    // Without payouts nothing is created.
+    const blocked = await req("/api/v1/events", {
+      method: "POST",
+      token: host.token,
+      body: {
+        title: "Sold From Day One",
+        startsAt: FUTURE_START,
+        venueName: "Casa",
+        neighborhood: "Pinheiros",
+        latitude: -23.56,
+        longitude: -46.69,
+        capacity: 2,
+        ticketing,
+      },
+    });
+    expect(blocked.status).toBe(409);
+    expect(((await blocked.json()) as { code: string }).code).toBe("payout_account_required");
+    expect(await bundle.db.select().from(events).where(eq(events.title, "Sold From Day One"))).toHaveLength(0);
+
+    await onboardHost(host.token);
+    const event = await createEvent(host.token, { title: "Sold From Day One", capacity: 2, ticketing });
+    expect(event.ticketing).toMatchObject({ mode: "paid", priceCents: 3500, soldOut: false });
+    expect(event.ticketingDetail?.refundPolicy).toBe("until_7d");
+    // The host's own RSVP doesn't use up one of the two tickets.
+    const asFan = await json<{ event: EventDetailDto }>(await req(`/api/v1/events/${event.slug}`, { token: fan.token }), 200);
+    expect(asFan.event.ticketingDetail?.seatsAvailable).toBe(2);
+
+    // Ticketing settings aren't accepted through the regular event update.
+    const patched = await req(`/api/v1/events/${event.slug}`, {
+      method: "PATCH",
+      token: host.token,
+      body: { ticketing: null, title: "Sold From Day One!" },
+    });
+    expect(patched.status).toBe(200);
+    const after = await json<{ event: EventDetailDto }>(await req(`/api/v1/events/${event.slug}`, { token: host.token }), 200);
+    expect(after.event.ticketing?.mode).toBe("paid");
   });
 });

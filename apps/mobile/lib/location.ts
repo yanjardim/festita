@@ -37,3 +37,62 @@ export async function requestUserCoords(): Promise<GeoCoordinates | null> {
     return null;
   }
 }
+
+export type MobileLocationPreference = "gps" | "home";
+
+export interface ResolvableSavedLocation {
+  label: string;
+  latitude: number;
+  longitude: number;
+  isApproximate: boolean;
+}
+
+export interface ResolvedMobileLocation {
+  coords: GeoCoordinates | null;
+  source: "gps" | "home" | "ip" | null;
+  isApproximate: boolean;
+  locationLabel: string | null;
+}
+
+/**
+ * Picks the location discovery should use. A city the user picked by hand wins over GPS
+ * (otherwise a granted GPS permission silently overrides every manual choice); GPS wins
+ * again once the user explicitly asks for their current location.
+ */
+export function resolveMobileLocationSource(input: {
+  preference: MobileLocationPreference;
+  gpsCoords: GeoCoordinates | null;
+  gpsLabel: string | null;
+  homeLocation: ResolvableSavedLocation | null;
+  ipLocation: ResolvableSavedLocation | null;
+  fallbackLabel?: string | null;
+}): ResolvedMobileLocation {
+  const { preference, gpsCoords, gpsLabel, homeLocation, ipLocation } = input;
+  const fromSaved = (
+    saved: ResolvableSavedLocation,
+    source: "home" | "ip",
+  ): ResolvedMobileLocation => ({
+    coords: { latitude: saved.latitude, longitude: saved.longitude },
+    source,
+    isApproximate: source === "ip" ? true : saved.isApproximate,
+    locationLabel: saved.label,
+  });
+
+  if (preference === "home" && homeLocation) return fromSaved(homeLocation, "home");
+  if (gpsCoords) {
+    return {
+      coords: gpsCoords,
+      source: "gps",
+      isApproximate: false,
+      locationLabel: gpsLabel ?? homeLocation?.label ?? ipLocation?.label ?? null,
+    };
+  }
+  if (homeLocation) return fromSaved(homeLocation, "home");
+  if (ipLocation) return fromSaved(ipLocation, "ip");
+  return {
+    coords: null,
+    source: null,
+    isApproximate: false,
+    locationLabel: input.fallbackLabel ?? null,
+  };
+}

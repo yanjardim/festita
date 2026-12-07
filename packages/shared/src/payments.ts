@@ -82,6 +82,18 @@ export const updateTicketingSchema = z
     message: "Set a ticket price.",
     path: ["priceCents"],
   });
+/** Optional ticketing on event creation: the event starts out paid. */
+export const createEventTicketingSchema = z.object({
+  priceCents: z
+    .number()
+    .int()
+    .min(TICKET_MIN_PRICE_CENTS, "Ticket price must be at least R$5.")
+    .max(TICKET_MAX_PRICE_CENTS, "Ticket price must be at most R$5,000."),
+  currency: z.enum(TICKET_CURRENCIES).default("BRL"),
+  refundPolicy: z.enum(REFUND_POLICIES).default("until_48h"),
+});
+export type CreateEventTicketingInput = z.infer<typeof createEventTicketingSchema>;
+
 export type UpdateTicketingInput = z.infer<typeof updateTicketingSchema>;
 export type UpdateTicketingRequest = z.input<typeof updateTicketingSchema>;
 
@@ -316,6 +328,24 @@ export interface PayoutEstimateDto {
 }
 
 // --- Pure helpers shared by API and clients -----------------------------------
+
+/** Parses a typed price ("40", "40,50", "1.200,00", "40.5") into cents; null when it isn't a number. */
+export function parsePriceInputToCents(raw: string): number | null {
+  const normalized = raw.trim().replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
+  if (!normalized) return null;
+  const value = Number(normalized);
+  return Number.isFinite(value) ? Math.round(value * 100) : null;
+}
+
+/** Formats cents for a price input in Brazilian style ("40", "40,50"). */
+export function centsToPriceInput(cents: number | null | undefined): string {
+  if (cents === null || cents === undefined) return "";
+  return (cents / 100).toFixed(2).replace(".", ",").replace(/,00$/, "");
+}
+
+export function isValidTicketPrice(cents: number | null): cents is number {
+  return cents !== null && cents >= TICKET_MIN_PRICE_CENTS && cents <= TICKET_MAX_PRICE_CENTS;
+}
 
 export function computePlatformFeeCents(amountCents: number, feeBps: number): number {
   return Math.round((amountCents * feeBps) / 10_000);

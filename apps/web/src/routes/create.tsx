@@ -1,11 +1,15 @@
 import * as React from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ImagePlus, Lock, Plus, Trash2 } from "lucide-react";
+import { ImagePlus, Lock, MessageCircle, Plus, Trash2 } from "lucide-react";
 import {
   EVENT_CATEGORIES,
+  isValidTicketPrice,
+  parsePriceInputToCents,
   type EventCategory,
   type EventVisibility,
   type GeoPlaceDto,
+  type RefundPolicy,
+  type TicketingMode,
 } from "@festita/shared";
 import { festitaCoverPresets } from "@festita/design-tokens";
 import { useTranslation } from "@festita/i18n";
@@ -20,6 +24,16 @@ import { Card, TicketCard } from "@/components/ui/card";
 import { Input, Textarea } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { DateCalendarPicker } from "@/components/ui/date-calendar-picker";
+import { AdmissionFields } from "@/components/payments/AdmissionFields";
+import { PosterPriceSeal } from "@/components/payments/PosterPriceSeal";
+import {
+  useMoney,
+  usePaymentErrorMessage,
+  usePaymentsConfig,
+  usePayoutAccount,
+  usePayoutEstimate,
+  useStartPayoutOnboarding,
+} from "@/lib/payments";
 import { buildSeoHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/create")({
@@ -64,6 +78,7 @@ function CreateEventPage() {
   const [address, setAddress] = React.useState("");
   const [accessInstructions, setAccessInstructions] = React.useState("");
   const [revealAddressOnRsvp, setRevealAddressOnRsvp] = React.useState(false);
+  const [discussionEnabled, setDiscussionEnabled] = React.useState(true);
 
   const [latitude, setLatitude] = React.useState(-23.5665);
   const [longitude, setLongitude] = React.useState(-46.6918);
@@ -76,6 +91,37 @@ function CreateEventPage() {
   const [newBringLabel, setNewBringLabel] = React.useState("");
   const [newBringQty, setNewBringQty] = React.useState("1");
   const [submitting, setSubmitting] = React.useState(false);
+
+  // Admission: free, or paid from the start.
+  const [admission, setAdmission] = React.useState<TicketingMode>("free");
+  const [price, setPrice] = React.useState("40");
+  const [refundPolicy, setRefundPolicy] = React.useState<RefundPolicy>("until_48h");
+  const isPaid = admission === "paid";
+  const priceCents = parsePriceInputToCents(price);
+  const priceValid = isValidTicketPrice(priceCents);
+  const payoutQuery = usePayoutAccount(Boolean(user) && isPaid);
+  const payoutAccount = payoutQuery.data?.account ?? null;
+  const payoutsReady = Boolean(payoutAccount?.chargesEnabled);
+  const onboarding = useStartPayoutOnboarding();
+  const estimate = usePayoutEstimate(isPaid ? priceCents : null);
+  const paymentsConfig = usePaymentsConfig();
+  const money = useMoney();
+  const paymentErrorMessage = usePaymentErrorMessage();
+  const paidBlocker = !isPaid
+    ? null
+    : !priceValid
+      ? t("tickets.create.publishBlockedPrice")
+      : !payoutsReady
+        ? t("tickets.create.publishBlockedPayouts")
+        : null;
+
+  const startOnboarding = async () => {
+    try {
+      await onboarding.start();
+    } catch (err) {
+      toast(paymentErrorMessage(err), "error");
+    }
+  };
 
   const handlePlaceResolved = (place: GeoPlaceDto, source: "search" | "map") => {
     if (place.address) setAddress(place.address);
@@ -109,6 +155,10 @@ function CreateEventPage() {
       toast(t("create.signInTitle"), "error");
       return;
     }
+    if (paidBlocker) {
+      toast(paidBlocker, "error");
+      return;
+    }
     setSubmitting(true);
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -126,6 +176,7 @@ function CreateEventPage() {
         neighborhood: neighborhood.trim(),
         accessInstructions: accessInstructions.trim() || null,
         revealAddressOnRsvp,
+        discussionEnabled,
         latitude,
         longitude,
         visibility,
@@ -134,11 +185,12 @@ function CreateEventPage() {
         initialBringItems: bringItems.filter((i) => i.label.trim()),
         inviteUserIds: [],
         inviteCircleIds: [],
+        ticketing: isPaid && priceValid ? { priceCents, currency: "BRL", refundPolicy } : null,
       });
       toast(t("create.publishedToast"), "success");
       await navigate({ to: "/e/$slug", params: { slug: res.event.slug } });
     } catch (err) {
-      toast(err instanceof Error ? err.message : t("create.publishFailedTitle"), "error");
+      toast(isPaid ? paymentErrorMessage(err) : err instanceof Error ? err.message : t("create.publishFailedTitle"), "error");
     } finally {
       setSubmitting(false);
     }
@@ -178,12 +230,13 @@ function CreateEventPage() {
         {/* Left: Cover Artwork Preview + Presets */}
         <div className="space-y-4 lg:col-span-5">
           <div className="overflow-hidden rounded-[var(--radius-ticket)] border border-[var(--border)] shadow-[var(--shadow-card)]">
-            <div className="aspect-[16/10] w-full">
+            <div className="relative aspect-[16/10] w-full">
               <EventPosterArt
                 coverUrl={coverUrl}
                 coverPreset={coverPreset}
                 title={title || t("create.title")}
               />
+              {isPaid && priceValid && <PosterPriceSeal priceCents={priceCents} />}
             </div>
           </div>
 
@@ -351,6 +404,25 @@ function CreateEventPage() {
               <Switch checked={revealAddressOnRsvp} onCheckedChange={setRevealAddressOnRsvp} />
             </div>
 
+            <div className="flex items-center justify-between gap-4 rounded-[var(--radius-poster)] border border-[var(--border)] bg-[var(--background)] p-3.5">
+              <div className="flex items-start gap-2.5">
+                <MessageCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary)]" />
+                <div>
+                  <p className="text-sm font-bold text-[var(--foreground)]">
+                    {t("create.discussionToggleTitle")}
+                  </p>
+                  <p className="text-xs text-[var(--muted-foreground)]">
+                    {t("create.discussionToggleSub")}
+                  </p>
+                </div>
+              </div>
+              <Switch
+                checked={discussionEnabled}
+                onCheckedChange={setDiscussionEnabled}
+                aria-label={t("create.discussionToggleTitle")}
+              />
+            </div>
+
             <div>
               <label className="mb-1.5 block text-xs font-bold">{t("create.detailsLabel")}</label>
               <Textarea
@@ -365,6 +437,32 @@ function CreateEventPage() {
               onVisibilityChange={setVisibility}
               capacity={capacity}
               onCapacityChange={setCapacity}
+            />
+          </Card>
+
+          {/* Admission: free or paid tickets */}
+          <Card className="space-y-4 p-5">
+            <div>
+              <h2 className="font-display text-base font-bold">{t("tickets.manage.admissionTitle")}</h2>
+              <p className="text-xs text-[var(--muted-foreground)]">
+                {isPaid ? t("tickets.manage.paidHint") : t("tickets.manage.freeHint")}
+              </p>
+            </div>
+            <AdmissionFields
+              mode={admission}
+              onModeChange={setAdmission}
+              price={price}
+              onPriceChange={setPrice}
+              priceValid={priceValid}
+              policy={refundPolicy}
+              onPolicyChange={setRefundPolicy}
+              estimate={estimate}
+              feePct={((paymentsConfig?.platformFeeBps ?? 500) / 100).toLocaleString()}
+              account={payoutAccount}
+              accountLoading={payoutQuery.isLoading}
+              onStartOnboarding={() => void startOnboarding()}
+              startingOnboarding={onboarding.starting}
+              onRefreshAccount={() => void payoutQuery.refetch()}
             />
           </Card>
 
@@ -427,9 +525,26 @@ function CreateEventPage() {
             </div>
           </Card>
 
-          <Button type="submit" size="lg" disabled={submitting} className="w-full">
-            {submitting ? t("create.publishingCta") : t("create.publishCta")}
-          </Button>
+          <div>
+            <Button
+              type="submit"
+              size="lg"
+              disabled={submitting || paidBlocker !== null}
+              aria-describedby={paidBlocker ? "publish-blocker" : undefined}
+              className="w-full"
+            >
+              {submitting
+                ? t("create.publishingCta")
+                : isPaid && priceValid
+                  ? t("tickets.create.publishPaid", { price: money(priceCents) })
+                  : t("create.publishCta")}
+            </Button>
+            {paidBlocker && (
+              <p id="publish-blocker" className="mt-2 text-center text-xs text-[var(--muted-foreground)]">
+                {paidBlocker}
+              </p>
+            )}
+          </div>
         </div>
         </form>
       </div>

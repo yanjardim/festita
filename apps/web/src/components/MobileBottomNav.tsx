@@ -4,6 +4,11 @@ import { useTranslation } from "@festita/i18n";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
+/** The full-screen event chat owns the whole viewport on phones: no bottom nav, no footer. */
+export function isFullScreenChatPath(pathname: string): boolean {
+  return /^\/e\/[^/]+\/chat\/?$/.test(pathname);
+}
+
 export function MobileBottomNav() {
   const { t } = useTranslation();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -17,6 +22,7 @@ export function MobileBottomNav() {
     { to: "/profile", label: t("common.profile"), icon: User, signedInOnly: false },
   ] as const;
   const tabs = allTabs.filter((tab) => user || !tab.signedInOnly);
+  if (isFullScreenChatPath(pathname)) return null;
 
   return (
     <nav

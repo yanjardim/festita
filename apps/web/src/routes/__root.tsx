@@ -5,6 +5,7 @@ import {
   Outlet,
   Scripts,
   createRootRouteWithContext,
+  useRouterState,
 } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { getCookie, getRequestHeader, getRequestHost, getRequestProtocol } from "@tanstack/react-start/server";
@@ -15,7 +16,7 @@ import appCss from "@/styles/app.css?url";
 import plusJakartaLatinUrl from "@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2?url";
 import plusJakartaLatinExtUrl from "@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-ext-wght-normal.woff2?url";
 import { Header } from "@/components/Header";
-import { MobileBottomNav } from "@/components/MobileBottomNav";
+import { MobileBottomNav, isFullScreenChatPath } from "@/components/MobileBottomNav";
 import { FestitaLogo } from "@/components/FestitaLogo";
 import { getBrowserPublicApiUrl, getPublicApiUrl } from "@/lib/api";
 import { MediaOriginProvider, deriveMediaOriginFromRequest } from "@/lib/media";
@@ -197,6 +198,8 @@ function Footer() {
   const { locale } = useFestitaLocale();
   const labels = FOOTER_LABELS[locale] ?? FOOTER_LABELS["pt-BR"];
   const year = new Date().getFullYear();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  if (isFullScreenChatPath(pathname)) return null;
   return (
     <footer className="bg-[var(--stage)] pb-[calc(4.5rem+env(safe-area-inset-bottom))] text-[var(--stage-foreground)] md:pb-0">
       <div className="mx-auto flex max-w-[1440px] flex-col gap-6 px-4 py-7 sm:px-6 md:flex-row md:items-start md:justify-between md:py-10">

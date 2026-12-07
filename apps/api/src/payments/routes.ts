@@ -152,13 +152,16 @@ export function registerPaymentRoutes(app: Hono, deps: PaymentRouteDeps) {
     }
   });
 
-  app.get("/api/v1/events/:slug/ticketing/estimate", async (c) => {
+  // What the organizer keeps per ticket. Doesn't depend on the event, so the create form can use it.
+  const estimateRoute = (c: Context) => {
     const priceCents = Number(c.req.query("priceCents"));
     if (!Number.isInteger(priceCents) || priceCents < TICKET_MIN_PRICE_CENTS || priceCents > TICKET_MAX_PRICE_CENTS) {
       return c.json({ error: "Enter a price between R$5 and R$5,000." }, 400);
     }
     return c.json(ticketing.estimatePayout(priceCents));
-  });
+  };
+  app.get("/api/v1/payments/estimate", estimateRoute);
+  app.get("/api/v1/events/:slug/ticketing/estimate", estimateRoute);
 
   app.get("/api/v1/events/:slug/sales", async (c) => {
     const session = await requireSession(c);

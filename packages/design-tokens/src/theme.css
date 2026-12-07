@@ -37,6 +37,11 @@
   --input: #dfd9cc;
   --ring: #d41948;
 
+  /* Event chat: your own bubbles are pine green, a step lighter than the stage */
+  --chat-mine: #1d4a44;
+  --chat-mine-foreground: #f8f6f1;
+  --chat-mine-muted: #a9c6c1;
+
   --radius-control: 10px;
   --radius-poster: 16px;
   --radius-ticket: 20px;
@@ -87,6 +92,10 @@
   --border-strong: #2e5450;
   --input: #1e3a37;
   --ring: #ff4772;
+
+  --chat-mine: #1f4a45;
+  --chat-mine-foreground: #f8f6f1;
+  --chat-mine-muted: #a9c6c1;
 
   --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.3);
   --shadow-ticket: 0 16px 40px rgba(0, 0, 0, 0.45);

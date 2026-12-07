@@ -242,3 +242,30 @@
     animation: none;
   }
 }
+
+/* The price seal landing on the poster preview when an event becomes paid. */
+@keyframes festita-seal-stamp {
+  0% {
+    transform: scale(1.6) rotate(-24deg);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(0.94) rotate(-7deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(-9deg);
+    opacity: 1;
+  }
+}
+
+.festita-seal-stamp {
+  transform: rotate(-9deg);
+  animation: festita-seal-stamp 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .festita-seal-stamp {
+    animation: none;
+  }
+}

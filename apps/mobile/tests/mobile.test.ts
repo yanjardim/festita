@@ -20,7 +20,7 @@ vi.mock("react-native", () => ({
 }));
 
 import { resolveMobileApiUrl } from "../lib/config";
-import { formatDistanceKm } from "../lib/location";
+import { formatDistanceKm, resolveMobileLocationSource } from "../lib/location";
 import { buildNativeCalendarPayload } from "../lib/calendar";
 
 describe("@festita/mobile core helpers", () => {
@@ -53,5 +53,25 @@ describe("@festita/mobile core helpers", () => {
     expect(payload.endDate.getTime() - payload.startDate.getTime()).toBe(2 * 60 * 60 * 1000);
     expect(payload.alarms).toEqual([{ relativeOffset: -120 }]);
     expect(payload.notes).toContain("https://festita.com/e/rooftop-vinyl");
+  });
+
+  it("prefers a manually picked city over GPS until the user asks for current location", () => {
+    const gps = { latitude: -23.55, longitude: -46.63 };
+    const home = { label: "Rio de Janeiro", latitude: -22.9, longitude: -43.2, isApproximate: true };
+    const base = { gpsCoords: gps, gpsLabel: "São Paulo", homeLocation: home, ipLocation: null };
+
+    const picked = resolveMobileLocationSource({ ...base, preference: "home" });
+    expect(picked.source).toBe("home");
+    expect(picked.coords).toEqual({ latitude: -22.9, longitude: -43.2 });
+    expect(picked.locationLabel).toBe("Rio de Janeiro");
+
+    const live = resolveMobileLocationSource({ ...base, preference: "gps" });
+    expect(live.source).toBe("gps");
+    expect(live.coords).toEqual(gps);
+    expect(live.locationLabel).toBe("São Paulo");
+
+    // Preferring home with no saved home falls back to GPS.
+    const noHome = resolveMobileLocationSource({ ...base, homeLocation: null, preference: "home" });
+    expect(noHome.source).toBe("gps");
   });
 });

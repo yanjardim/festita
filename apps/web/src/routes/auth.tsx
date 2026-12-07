@@ -14,7 +14,11 @@ import { buildSeoHead } from "@/lib/seo";
 
 export interface AuthSearch {
   redirect?: "/create";
+  /** Return to this event's chat after signing in. */
+  chat?: string;
 }
+
+const SLUG_PATTERN = /^[A-Za-z0-9_-]{1,120}$/;
 
 export const Route = createFileRoute("/auth")({
   head: () =>
@@ -25,8 +29,10 @@ export const Route = createFileRoute("/auth")({
       nofollow: true,
       omitCanonical: true,
     }),
-  validateSearch: (raw: Record<string, unknown>): AuthSearch =>
-    raw.redirect === "/create" ? { redirect: "/create" } : {},
+  validateSearch: (raw: Record<string, unknown>): AuthSearch => {
+    if (typeof raw.chat === "string" && SLUG_PATTERN.test(raw.chat)) return { chat: raw.chat };
+    return raw.redirect === "/create" ? { redirect: "/create" } : {};
+  },
   component: AuthPage,
 });
 
@@ -34,8 +40,11 @@ function AuthPage() {
   const { t } = useTranslation();
   const { login, register, toast } = useAuth();
   const navigate = useNavigate();
-  const { redirect } = Route.useSearch();
-  const afterAuth = redirect === "/create" ? ("/create" as const) : ("/discover" as const);
+  const { redirect, chat } = Route.useSearch();
+  const goAfterAuth = () =>
+    chat
+      ? navigate({ to: "/e/$slug/chat", params: { slug: chat } })
+      : navigate({ to: redirect === "/create" ? "/create" : "/discover" });
 
   const [loginEmail, setLoginEmail] = React.useState("");
   const [loginPassword, setLoginPassword] = React.useState("");
@@ -53,7 +62,7 @@ function AuthPage() {
     try {
       await login({ email: loginEmail.trim(), password: loginPassword });
       toast(t("auth.welcomeBackToast"), "success");
-      await navigate({ to: afterAuth });
+      await goAfterAuth();
     } catch (err) {
       toast(err instanceof Error ? err.message : t("auth.signInFailedTitle"), "error");
     } finally {
@@ -66,7 +75,7 @@ function AuthPage() {
     try {
       await login({ email: "marina@festita.com", password: "festita1234" });
       toast(t("auth.demoSignedInToast"), "success");
-      await navigate({ to: afterAuth });
+      await goAfterAuth();
     } catch (err) {
       toast(err instanceof Error ? err.message : t("auth.signInFailedTitle"), "error");
     } finally {
@@ -88,7 +97,7 @@ function AuthPage() {
           : {}),
       });
       toast(t("auth.accountCreatedToast"), "success");
-      await navigate({ to: afterAuth });
+      await goAfterAuth();
     } catch (err) {
       toast(err instanceof Error ? err.message : t("auth.signInFailedTitle"), "error");
     } finally {

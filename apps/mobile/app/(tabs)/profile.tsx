@@ -9,7 +9,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -70,6 +70,13 @@ export default function ProfileScreen() {
   const queryClient = useQueryClient();
   const { user, login, register, logout, updateProfile, uploadAvatar } = useMobileAuth();
   const [savingInterests, setSavingInterests] = React.useState(false);
+  // Arriving from an event chat's sign-in prompt: return to that chat once signed in.
+  const { chat: returnToChat } = useLocalSearchParams<{ chat?: string }>();
+  React.useEffect(() => {
+    if (!user || !returnToChat) return;
+    router.setParams({ chat: undefined });
+    router.push({ pathname: "/chat/[slug]", params: { slug: returnToChat } });
+  }, [user, returnToChat, router]);
 
   // Auth form state
   const [mode, setMode] = React.useState<"signin" | "register">("signin");

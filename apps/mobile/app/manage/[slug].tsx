@@ -100,6 +100,7 @@ export default function MobileManageEventScreen() {
   const [address, setAddress] = React.useState("");
   const [accessInstructions, setAccessInstructions] = React.useState("");
   const [revealAddressOnRsvp, setRevealAddressOnRsvp] = React.useState(false);
+  const [discussionEnabled, setDiscussionEnabled] = React.useState(true);
   const [latitude, setLatitude] = React.useState(-23.5665);
   const [longitude, setLongitude] = React.useState(-46.6918);
   const [visibility, setVisibility] = React.useState<EventVisibility>("public");
@@ -144,6 +145,7 @@ export default function MobileManageEventScreen() {
     setAddress(event.address ?? "");
     setAccessInstructions(event.accessInstructions ?? "");
     setRevealAddressOnRsvp(event.revealAddressOnRsvp);
+    setDiscussionEnabled(event.discussionEnabled);
     setLatitude(event.latitude);
     setLongitude(event.longitude);
     setVisibility(event.visibility);
@@ -228,6 +230,7 @@ export default function MobileManageEventScreen() {
         address: address.trim(),
         accessInstructions: accessInstructions.trim() || null,
         revealAddressOnRsvp,
+        discussionEnabled,
         latitude,
         longitude,
         visibility,
@@ -703,6 +706,19 @@ export default function MobileManageEventScreen() {
                   value={revealAddressOnRsvp}
                   onValueChange={setRevealAddressOnRsvp}
                   trackColor={{ false: C.hairline, true: C.fiesta }}
+                />
+              </View>
+
+              <View style={styles.switchRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.label}>{t("create.discussionToggleTitle")}</Text>
+                  <Text style={styles.helper}>{t("create.discussionToggleSub")}</Text>
+                </View>
+                <Switch
+                  value={discussionEnabled}
+                  onValueChange={setDiscussionEnabled}
+                  trackColor={{ false: C.hairline, true: C.fiesta }}
+                  accessibilityLabel={t("create.discussionToggleTitle")}
                 />
               </View>
 

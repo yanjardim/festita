@@ -9,6 +9,7 @@ import {
   ExternalLink,
   ImagePlus,
   Lock,
+  MessageCircle,
   Megaphone,
   PackageCheck,
   Plus,
@@ -119,6 +120,7 @@ function ManageEventPage() {
   const [address, setAddress] = React.useState("");
   const [accessInstructions, setAccessInstructions] = React.useState("");
   const [revealAddressOnRsvp, setRevealAddressOnRsvp] = React.useState(false);
+  const [discussionEnabled, setDiscussionEnabled] = React.useState(true);
   const [latitude, setLatitude] = React.useState(-23.5665);
   const [longitude, setLongitude] = React.useState(-46.6918);
   const [visibility, setVisibility] = React.useState<EventVisibility>("public");
@@ -164,6 +166,7 @@ function ManageEventPage() {
     setAddress(event.address ?? "");
     setAccessInstructions(event.accessInstructions ?? "");
     setRevealAddressOnRsvp(event.revealAddressOnRsvp);
+    setDiscussionEnabled(event.discussionEnabled);
     setLatitude(event.latitude);
     setLongitude(event.longitude);
     setVisibility(event.visibility);
@@ -226,6 +229,7 @@ function ManageEventPage() {
         address: address.trim(),
         accessInstructions: accessInstructions.trim() || null,
         revealAddressOnRsvp,
+        discussionEnabled,
         latitude,
         longitude,
         visibility,
@@ -782,6 +786,25 @@ function ManageEventPage() {
                       </div>
                     </div>
                     <Switch checked={revealAddressOnRsvp} onCheckedChange={setRevealAddressOnRsvp} />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4 rounded-[var(--radius-poster)] border border-[var(--border)] bg-[var(--background)] p-3.5">
+                    <div className="flex items-start gap-2.5">
+                      <MessageCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary)]" />
+                      <div>
+                        <p className="text-sm font-bold text-[var(--foreground)]">
+                          {t("create.discussionToggleTitle")}
+                        </p>
+                        <p className="text-xs text-[var(--muted-foreground)]">
+                          {t("create.discussionToggleSub")}
+                        </p>
+                      </div>
+                    </div>
+                    <Switch
+                      checked={discussionEnabled}
+                      onCheckedChange={setDiscussionEnabled}
+                      aria-label={t("create.discussionToggleTitle")}
+                    />
                   </div>
 
                   <div>

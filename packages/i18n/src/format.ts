@@ -98,6 +98,39 @@ export function formatFriendlyDateTime(date: Date, locale: string = "pt-BR"): st
   return locale.startsWith("en") ? `${datePart} at ${timePart}` : `${datePart} às ${timePart}`;
 }
 
+/**
+ * Compact timestamp for chat messages: "now", "12 min", "3 h", then "Sat, Dec 6 20:15".
+ * Hand-rolled (no Intl.RelativeTimeFormat) so it renders identically on Hermes.
+ */
+export function formatChatTime(
+  iso: string | Date,
+  locale: string = "pt-BR",
+  now: Date = new Date(),
+): string {
+  const date = typeof iso === "string" ? new Date(iso) : iso;
+  const minutes = Math.floor((now.getTime() - date.getTime()) / 60_000);
+  if (minutes < 1) return locale.startsWith("en") ? "now" : "agora";
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} h`;
+  return `${formatShortDate(date, locale)} ${formatTime24(date, locale)}`;
+}
+
+/** Local calendar day of a chat message, used to place day separators ("2026-12-07"). */
+export function chatDayKey(iso: string | Date): string {
+  const d = typeof iso === "string" ? new Date(iso) : iso;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** "today" or "yesterday" relative to `now`; `null` for older days. */
+export function chatRelativeDay(iso: string | Date, now: Date = new Date()): "today" | "yesterday" | null {
+  const key = chatDayKey(iso);
+  if (key === chatDayKey(now)) return "today";
+  const y = new Date(now);
+  y.setDate(y.getDate() - 1);
+  return key === chatDayKey(y) ? "yesterday" : null;
+}
+
 export function normalizeLocale(raw: string | null | undefined): SupportedLocale {
   if (!raw) return "pt-BR";
   return raw.toLowerCase().startsWith("en") ? "en" : "pt-BR";

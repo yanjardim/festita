@@ -32,6 +32,7 @@ import { trackWebEventSignal } from "@/lib/signals";
 import { EventPosterArt } from "@/components/EventPosterArt";
 import { TicketRsvpDock } from "@/components/TicketRsvpDock";
 import { EventHub } from "@/components/EventHub";
+import { ConversationJumpChip } from "@/components/EventConversation";
 import { AvatarStack, UserAvatar } from "@/components/UserAvatar";
 import { Map, MapMarker, useMap } from "@/components/ui/map";
 import { Badge } from "@/components/ui/badge";
@@ -86,7 +87,7 @@ export const Route = createFileRoute("/e/$slug")({
     const catEntry = findSeoCategoryById(evt.category);
     const when = formatDateRange(evt.startsAt, evt.endsAt, DEFAULT_LOCALE);
     const title = `${evt.title} em ${evt.neighborhood} — Festita`;
-    const confirmedLabel = festitaI18n.t("calendar.confirmedCount", {
+    const confirmedLabel = festitaI18n.t("common.goingCount", {
       count: evt.goingCount,
       lng: DEFAULT_LOCALE,
     });
@@ -495,6 +496,7 @@ function EventDetailPage() {
                       </span>
                     </span>
                   )}
+                  <ConversationJumpChip event={event} />
                 </div>
 
                 {event.description && (
@@ -571,7 +573,7 @@ function EventDetailPage() {
                 </div>
               </div>
 
-              {/* Live Event Hub (Broadcasts, Bring List, Polls, Discussion) */}
+              {/* Live Event Hub: host updates, conversation, then polls & bring list when they exist */}
               <EventHub event={event} onRefresh={handleRefresh} />
 
               {/* Related Events for internal linking & discovery */}

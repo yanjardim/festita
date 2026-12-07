@@ -1,4 +1,5 @@
 import {
+  type AnyPgColumn,
   boolean,
   doublePrecision,
   index,
@@ -147,6 +148,7 @@ export const events = pgTable(
     neighborhood: text("neighborhood").notNull(),
     accessInstructions: text("access_instructions"),
     revealAddressOnRsvp: boolean("reveal_address_on_rsvp").notNull().default(false),
+    discussionEnabled: boolean("discussion_enabled").notNull().default(true),
     latitude: doublePrecision("latitude").notNull(),
     longitude: doublePrecision("longitude").notNull(),
     visibility: text("visibility").notNull().default("public"),
@@ -317,10 +319,31 @@ export const eventComments = pgTable(
       .references(() => events.id, { onDelete: "cascade" }),
     authorId: text("author_id").references(() => users.id, { onDelete: "set null" }),
     guestName: text("guest_name"),
+    /** The exact message this one quotes (messenger-style reply), if any. */
+    parentId: text("parent_id").references((): AnyPgColumn => eventComments.id, {
+      onDelete: "cascade",
+    }),
     body: text("body").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    /** Soft delete: removed messages leave the timeline but replies keep a "removed" quote. */
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
-  (t) => [index("idx_comments_event").on(t.eventId)],
+  (t) => [index("idx_comments_event").on(t.eventId), index("idx_comments_parent").on(t.parentId)],
+);
+
+export const eventCommentReactions = pgTable(
+  "event_comment_reactions",
+  {
+    commentId: text("comment_id")
+      .notNull()
+      .references(() => eventComments.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    emoji: text("emoji").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.commentId, t.userId, t.emoji] })],
 );
 
 // --- Recommendation Engine, Behavioral Signals & Self-Serve Promotion Campaigns ---

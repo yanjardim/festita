@@ -25,7 +25,11 @@ import {
   Lock,
   MapPin,
   Megaphone,
+  MessageCircle,
   Plus,
+  BarChart3,
+  PackageCheck,
+  X,
   Send,
   Share2,
   SlidersHorizontal,
@@ -49,6 +53,8 @@ import { EventPosterArt } from "@/components/ui/FestitaMark";
 import { MobileVenueMiniMap } from "@/components/ui/LocationAddressPicker";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { MobilePaidAdmission } from "@/components/payments/MobilePaidAdmission";
+import { EventConversation } from "@/components/ui/EventConversation";
+import { useEventStream } from "@/lib/event-stream";
 
 const C = festitaColors.light;
 const HERO_HEIGHT = 286;
@@ -68,14 +74,13 @@ export default function MobileEventDetailScreen() {
 
   const [guestName, setGuestName] = React.useState("");
   const [guestEmail, setGuestEmail] = React.useState("");
-  const [commentText, setCommentText] = React.useState("");
   const [broadcastText, setBroadcastText] = React.useState("");
   const [newBringLabel, setNewBringLabel] = React.useState("");
   const [newBringQty, setNewBringQty] = React.useState("1");
   const [showPollForm, setShowPollForm] = React.useState(false);
   const [pollQuestion, setPollQuestion] = React.useState("");
   const [pollOptionsText, setPollOptionsText] = React.useState("");
-  const [hubTab, setHubTab] = React.useState<"bring" | "polls" | "chat">("bring");
+  const [showBringForm, setShowBringForm] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
 
   const { data, refetch, isLoading } = useQuery({
@@ -85,6 +90,15 @@ export default function MobileEventDetailScreen() {
   });
 
   const event = data?.event;
+
+  // Live: RSVPs, polls, bring list and chat changes from other people refresh the screen.
+  useEventStream(slug, () => void refetch());
+
+  const openChat = React.useCallback(() => {
+    if (!slug) return;
+    if (user) router.push({ pathname: "/chat/[slug]", params: { slug } });
+    else router.push({ pathname: "/(tabs)/profile", params: { chat: slug } });
+  }, [slug, user, router]);
 
   React.useEffect(() => {
     if (!event) return;
@@ -216,6 +230,13 @@ export default function MobileEventDetailScreen() {
     time: formatTime24(event.startsAt, locale),
   });
 
+  const hasPolls = event.polls.length > 0;
+  const hasBring = event.bringItems.length > 0;
+  const showPolls = hasPolls || showPollForm;
+  const showBring = hasBring || showBringForm;
+  const canStartPoll = Boolean(user) && !showPolls;
+  const canStartBring = Boolean(user) && !showBring;
+
   return (
     <View style={styles.root}>
       <KeyboardFormScrollView
@@ -252,10 +273,25 @@ export default function MobileEventDetailScreen() {
                 avatarUrl={event.host.avatarUrl}
                 size={28}
               />
-              <Text style={styles.hostText}>
+              <Text style={styles.hostText} numberOfLines={1}>
                 {t("eventDetail.hostedBy", { name: event.host.displayName })}
               </Text>
             </View>
+
+            {event.discussionEnabled && (
+              <Pressable
+                onPress={openChat}
+                style={styles.jumpChip}
+                accessibilityRole="button"
+              >
+                <MessageCircle size={14} color={C.fiesta} />
+                <Text style={styles.jumpChipText}>
+                  {event.commentCount > 0
+                    ? t("eventDetail.conversationCount", { count: event.commentCount })
+                    : t("eventDetail.conversationJumpEmpty")}
+                </Text>
+              </Pressable>
+            )}
 
             {event.description ? (
               <Text style={styles.leadDescription}>{event.description}</Text>
@@ -547,37 +583,160 @@ export default function MobileEventDetailScreen() {
             </View>
           )}
 
-          {/* Event Hub Tabs */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.tabRow}
-          >
-            {(
-              [
-                { k: "bring", label: t("eventDetail.bringTab", { count: event.bringItems.length }) },
-                { k: "polls", label: t("eventDetail.pollsTab", { count: event.polls.length }) },
-                { k: "chat", label: t("eventDetail.discussionTab", { count: event.comments.length }) },
-              ] as const
-            ).map((tab) => (
-              <Pressable
-                key={tab.k}
-                onPress={() => setHubTab(tab.k)}
-                style={[styles.tabPill, hubTab === tab.k && styles.tabPillActive]}
-              >
-                <Text style={[styles.tabText, hubTab === tab.k && styles.tabTextActive]}>
-                  {tab.label}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
+          {/* Chat: first-class, right after host updates */}
+          <EventConversation
+            event={event}
+            onRefresh={refetch}
+            onOpenChat={openChat}
+            onOpenManage={() =>
+              router.push({ pathname: "/manage/[slug]", params: { slug: event.slug } })
+            }
+          />
 
-          {hubTab === "bring" && (
-            <View style={styles.hubSection}>
+          {showPolls && (
+            <View style={styles.hubCard}>
+              <View style={styles.row}>
+                <BarChart3 size={16} color={C.fiesta} />
+                <Text style={styles.sectionTitle}>{t("eventDetail.pollsTitle")}</Text>
+              </View>
+              <Text style={styles.sub}>{t("eventDetail.pollsSub")}</Text>
+              {user && (
+                <View style={{ gap: 8 }}>
+                  <Button
+                    label={showPollForm ? t("common.cancel") : t("eventDetail.newPoll")}
+                    variant="outline"
+                    compact
+                    icon={!showPollForm ? <Plus size={14} color={C.ink} /> : undefined}
+                    onPress={() => setShowPollForm((v) => !v)}
+                  />
+                  {showPollForm && (
+                    <View style={styles.pollBox}>
+                      <Input
+                        autoFocus
+                        placeholder={t("eventDetail.pollQuestionPlaceholder")}
+                        value={pollQuestion}
+                        onChangeText={setPollQuestion}
+                      />
+                      <Input
+                        multiline
+                        numberOfLines={3}
+                        placeholder={t("eventDetail.pollOptionsPlaceholder")}
+                        value={pollOptionsText}
+                        onChangeText={setPollOptionsText}
+                        style={{ minHeight: 74, textAlignVertical: "top" }}
+                      />
+                      <Button
+                        label={t("eventDetail.publishPoll")}
+                        onPress={async () => {
+                          const options = pollOptionsText
+                            .split("\n")
+                            .map((s) => s.trim())
+                            .filter(Boolean);
+                          if (!pollQuestion.trim() || options.length < 2) {
+                            Alert.alert(
+                              t("eventDetail.pollsTitle"),
+                              t("eventDetail.pollValidationToast"),
+                            );
+                            return;
+                          }
+                          try {
+                            await mobileApi.createPoll(event.slug, {
+                              question: pollQuestion.trim(),
+                              options,
+                            });
+                            setPollQuestion("");
+                            setPollOptionsText("");
+                            setShowPollForm(false);
+                            await refetch();
+                          } catch (err) {
+                            Alert.alert(
+                              t("eventDetail.pollsTitle"),
+                              err instanceof Error ? err.message : t("common.tryAgain"),
+                            );
+                          }
+                        }}
+                      />
+                    </View>
+                  )}
+                </View>
+              )}
+
+              {event.polls.map((poll) => (
+                <View key={poll.id} style={styles.pollBox}>
+                  <View style={styles.between}>
+                    <Text style={[styles.itemTitle, { flex: 1 }]}>{poll.question}</Text>
+                    {event.canManage && (
+                      <Pressable
+                        onPress={async () => {
+                          try {
+                            await mobileApi.deletePoll(event.slug, poll.id);
+                            await refetch();
+                          } catch (err) {
+                            Alert.alert(
+                              t("manage.deleteItemLabel"),
+                              err instanceof Error ? err.message : t("common.tryAgain"),
+                            );
+                          }
+                        }}
+                        style={styles.miniTrashBtn}
+                        accessibilityLabel={t("manage.deleteItemLabel")}
+                      >
+                        <Trash2 size={14} color={C.crimson} />
+                      </Pressable>
+                    )}
+                  </View>
+                  {poll.options.map((opt) => {
+                    const pct =
+                      poll.totalVotes > 0 ? Math.round((opt.voteCount / poll.totalVotes) * 100) : 0;
+                    return (
+                      <Pressable
+                        key={opt.id}
+                        onPress={async () => {
+                          if (!user) {
+                            Alert.alert(t("common.signIn"), t("eventDetail.signInToVoteMobile"));
+                            return;
+                          }
+                          await mobileApi.votePoll(event.slug, poll.id, opt.id);
+                          await refetch();
+                        }}
+                        style={[styles.pollOpt, opt.votedByMe && styles.pollOptActive]}
+                      >
+                        <View style={[styles.pollFill, { width: `${pct}%` }]} />
+                        <Text style={styles.itemTitle}>{opt.label}</Text>
+                        <Text style={styles.sub}>
+                          {pct}% ({opt.voteCount})
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ))}
+            </View>
+          )}
+
+          {showBring && (
+            <View style={styles.hubCard}>
+              <View style={styles.between}>
+                <View style={[styles.row, { flex: 1 }]}>
+                  <PackageCheck size={16} color={C.fiesta} />
+                  <Text style={styles.sectionTitle}>{t("eventDetail.bringTitle")}</Text>
+                </View>
+                {!hasBring && (
+                  <Pressable
+                    onPress={() => setShowBringForm(false)}
+                    hitSlop={8}
+                    accessibilityLabel={t("common.cancel")}
+                  >
+                    <X size={16} color={C.graphite} />
+                  </Pressable>
+                )}
+              </View>
+              <Text style={styles.sub}>{t("eventDetail.bringSub")}</Text>
               {user && (
                 <View style={styles.rsvpRow}>
                   <View style={{ flex: 1 }}>
                     <Input
+                      autoFocus={!hasBring}
                       placeholder={t("eventDetail.addBringPlaceholder")}
                       value={newBringLabel}
                       onChangeText={setNewBringLabel}
@@ -600,6 +759,7 @@ export default function MobileEventDetailScreen() {
                         });
                         setNewBringLabel("");
                         setNewBringQty("1");
+                        setShowBringForm(false);
                         await refetch();
                       } catch (err) {
                         Alert.alert(
@@ -622,7 +782,7 @@ export default function MobileEventDetailScreen() {
                   (!user && guestName.trim() && item.claimedByName === guestName.trim());
                 const claimed = Boolean(item.claimedByName);
                 return (
-                  <View key={item.id} style={styles.hubItem}>
+                  <View key={item.id} style={styles.hubItemInset}>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.itemTitle}>
                         {item.label} ({item.quantity})
@@ -682,193 +842,29 @@ export default function MobileEventDetailScreen() {
                   </View>
                 );
               })}
-              {event.bringItems.length === 0 && (
-                <Text style={styles.sub}>{t("eventDetail.bringEmpty")}</Text>
-              )}
             </View>
           )}
 
-          {hubTab === "polls" && (
-            <View style={styles.hubSection}>
-              {user && (
-                <View style={{ gap: 8 }}>
-                  <Button
-                    label={showPollForm ? t("common.cancel") : t("eventDetail.newPoll")}
-                    variant="outline"
-                    compact
-                    icon={!showPollForm ? <Plus size={14} color={C.ink} /> : undefined}
-                    onPress={() => setShowPollForm((v) => !v)}
-                  />
-                  {showPollForm && (
-                    <View style={styles.infoBox}>
-                      <Input
-                        placeholder={t("eventDetail.pollQuestionPlaceholder")}
-                        value={pollQuestion}
-                        onChangeText={setPollQuestion}
-                      />
-                      <Input
-                        multiline
-                        numberOfLines={3}
-                        placeholder={t("eventDetail.pollOptionsPlaceholder")}
-                        value={pollOptionsText}
-                        onChangeText={setPollOptionsText}
-                        style={{ minHeight: 74, textAlignVertical: "top" }}
-                      />
-                      <Button
-                        label={t("eventDetail.publishPoll")}
-                        onPress={async () => {
-                          const options = pollOptionsText
-                            .split("\n")
-                            .map((s) => s.trim())
-                            .filter(Boolean);
-                          if (!pollQuestion.trim() || options.length < 2) {
-                            Alert.alert(
-                              t("eventDetail.pollsTitle"),
-                              t("eventDetail.pollValidationToast"),
-                            );
-                            return;
-                          }
-                          try {
-                            await mobileApi.createPoll(event.slug, {
-                              question: pollQuestion.trim(),
-                              options,
-                            });
-                            setPollQuestion("");
-                            setPollOptionsText("");
-                            setShowPollForm(false);
-                            await refetch();
-                          } catch (err) {
-                            Alert.alert(
-                              t("eventDetail.pollsTitle"),
-                              err instanceof Error ? err.message : t("common.tryAgain"),
-                            );
-                          }
-                        }}
-                      />
-                    </View>
-                  )}
-                </View>
-              )}
-
-              {event.polls.map((poll) => (
-                <View key={poll.id} style={styles.infoBox}>
-                  <View style={styles.between}>
-                    <Text style={[styles.itemTitle, { flex: 1 }]}>{poll.question}</Text>
-                    {event.canManage && (
-                      <Pressable
-                        onPress={async () => {
-                          try {
-                            await mobileApi.deletePoll(event.slug, poll.id);
-                            await refetch();
-                          } catch (err) {
-                            Alert.alert(
-                              t("manage.deleteItemLabel"),
-                              err instanceof Error ? err.message : t("common.tryAgain"),
-                            );
-                          }
-                        }}
-                        style={styles.miniTrashBtn}
-                        accessibilityLabel={t("manage.deleteItemLabel")}
-                      >
-                        <Trash2 size={14} color={C.crimson} />
-                      </Pressable>
-                    )}
-                  </View>
-                  {poll.options.map((opt) => {
-                    const pct =
-                      poll.totalVotes > 0 ? Math.round((opt.voteCount / poll.totalVotes) * 100) : 0;
-                    return (
-                      <Pressable
-                        key={opt.id}
-                        onPress={async () => {
-                          if (!user) {
-                            Alert.alert(t("common.signIn"), t("eventDetail.signInToVoteMobile"));
-                            return;
-                          }
-                          await mobileApi.votePoll(event.slug, poll.id, opt.id);
-                          await refetch();
-                        }}
-                        style={[styles.pollOpt, opt.votedByMe && styles.pollOptActive]}
-                      >
-                        <View style={[styles.pollFill, { width: `${pct}%` }]} />
-                        <Text style={styles.itemTitle}>{opt.label}</Text>
-                        <Text style={styles.sub}>
-                          {pct}% ({opt.voteCount})
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              ))}
-              {event.polls.length === 0 && (
-                <Text style={styles.sub}>{t("eventDetail.pollsEmptyMobile")}</Text>
-              )}
-            </View>
-          )}
-
-          {hubTab === "chat" && (
-            <View style={styles.hubSection}>
-              <View style={styles.rsvpRow}>
-                <View style={{ flex: 1 }}>
-                  <Input
-                    placeholder={t("eventDetail.discussionPlaceholderMobile")}
-                    value={commentText}
-                    onChangeText={setCommentText}
-                  />
-                </View>
+          {(canStartPoll || canStartBring) && (
+            <View style={styles.starterRow}>
+              {canStartPoll && (
                 <Button
-                  label={t("common.post")}
+                  label={t("eventDetail.startPoll")}
+                  variant="outline"
                   compact
-                  onPress={async () => {
-                    if (!commentText.trim()) return;
-                    await mobileApi.addComment(
-                      event.slug,
-                      commentText.trim(),
-                      user ? undefined : guestName.trim() || t("common.guest"),
-                    );
-                    setCommentText("");
-                    await refetch();
-                  }}
+                  icon={<BarChart3 size={14} color={C.ink} />}
+                  onPress={() => setShowPollForm(true)}
                 />
-              </View>
-              {event.comments.map((cm) => {
-                const name = cm.author?.displayName ?? cm.guestName ?? t("common.guest");
-                const canDeleteComment =
-                  event.canManage || Boolean(user && cm.author?.id === user.id);
-                return (
-                  <View key={cm.id} style={styles.commentRow}>
-                    <UserAvatar
-                      name={name}
-                      avatarUrl={cm.author?.avatarUrl}
-                      size={32}
-                      tone="neutral"
-                    />
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <Text style={styles.itemTitle}>{name}</Text>
-                      <Text style={styles.desc}>{cm.body}</Text>
-                    </View>
-                    {canDeleteComment && (
-                      <Pressable
-                        onPress={async () => {
-                          try {
-                            await mobileApi.deleteComment(event.slug, cm.id);
-                            await refetch();
-                          } catch (err) {
-                            Alert.alert(
-                              t("manage.deleteItemLabel"),
-                              err instanceof Error ? err.message : t("common.tryAgain"),
-                            );
-                          }
-                        }}
-                        style={styles.miniTrashBtn}
-                        accessibilityLabel={t("manage.deleteItemLabel")}
-                      >
-                        <Trash2 size={14} color={C.crimson} />
-                      </Pressable>
-                    )}
-                  </View>
-                );
-              })}
+              )}
+              {canStartBring && (
+                <Button
+                  label={t("eventDetail.startBringList")}
+                  variant="outline"
+                  compact
+                  icon={<PackageCheck size={14} color={C.ink} />}
+                  onPress={() => setShowBringForm(true)}
+                />
+              )}
             </View>
           )}
         </View>
@@ -1115,29 +1111,46 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#FFFFFF",
   },
-  tabRow: { gap: 8 },
-  tabPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+  jumpChip: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: festitaRadii.pill,
     borderWidth: 1,
     borderColor: C.hairline,
     backgroundColor: C.surface,
   },
-  tabPillActive: { backgroundColor: C.stage, borderColor: C.stage },
-  tabText: { fontSize: 12, fontWeight: "700", color: C.ink },
-  tabTextActive: { color: "#FFFFFF" },
-  hubSection: { gap: 10 },
-  hubItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
+  jumpChipText: { fontSize: 12, fontWeight: "700", color: C.ink },
+  hubCard: {
     backgroundColor: C.surface,
     borderRadius: festitaRadii.poster,
     borderWidth: 1,
     borderColor: C.hairline,
+    padding: 14,
+    gap: 10,
+  },
+  pollBox: {
+    backgroundColor: C.canvas,
+    borderRadius: festitaRadii.control,
+    borderWidth: 1,
+    borderColor: C.hairline,
+    padding: 12,
+    gap: 6,
+  },
+  hubItemInset: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: C.canvas,
+    borderRadius: festitaRadii.control,
+    borderWidth: 1,
+    borderColor: C.hairline,
     padding: 12,
   },
+  starterRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   itemTitle: { fontSize: 14, fontWeight: "700", color: C.ink },
   claimedText: { fontSize: 12, fontWeight: "600", color: C.verdigris, marginTop: 2 },
   pollOpt: {
@@ -1158,16 +1171,6 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     backgroundColor: "rgba(255, 184, 0, 0.24)",
-  },
-  commentRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 10,
-    backgroundColor: C.surface,
-    borderRadius: festitaRadii.poster,
-    borderWidth: 1,
-    borderColor: C.hairline,
-    padding: 12,
   },
   collapsedTopBar: {
     position: "absolute",

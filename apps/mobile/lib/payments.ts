@@ -1,8 +1,10 @@
 import * as React from "react";
-import { useQuery } from "@tanstack/react-query";
+import { AppState, Linking } from "react-native";
+import * as ExpoLinking from "expo-linking";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@festita/api-client";
 import { useTranslation } from "@festita/i18n";
-import { formatMoneyCents } from "@festita/shared";
+import { formatMoneyCents, isValidTicketPrice, type PayoutEstimateDto } from "@festita/shared";
 import { mobileApi } from "./auth";
 
 export function usePaymentsConfig() {
@@ -49,4 +51,63 @@ export function useCountdown(iso: string | null | undefined): string | null {
 export function brandLabel(brand: string): string {
   const labels: Record<string, string> = { visa: "Visa", mastercard: "Mastercard", amex: "Amex", elo: "Elo", hipercard: "Hipercard" };
   return labels[brand] ?? "Card";
+}
+
+/** The signed-in host's payout account; re-checked whenever the app returns to the foreground. */
+export function usePayoutAccount(enabled = true) {
+  const query = useQuery({
+    queryKey: ["payout-account"],
+    queryFn: () => mobileApi.getPayoutAccount(),
+    enabled,
+  });
+  const { refetch } = query;
+  React.useEffect(() => {
+    if (!enabled) return;
+    // Onboarding happens in the system browser, so coming back to the app is the signal to re-check.
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") void refetch();
+    });
+    return () => sub.remove();
+  }, [enabled, refetch]);
+  return query;
+}
+
+/** Opens payout onboarding in the system browser, returning to `returnPath` in the app afterwards. */
+export function useStartPayoutOnboarding(returnPath: string) {
+  const queryClient = useQueryClient();
+  const [starting, setStarting] = React.useState(false);
+  const start = React.useCallback(async () => {
+    setStarting(true);
+    try {
+      const { account } = await mobileApi.startPayoutOnboarding(ExpoLinking.createURL(returnPath));
+      queryClient.setQueryData(["payout-account"], { account });
+      if (account.onboardingUrl) await Linking.openURL(account.onboardingUrl);
+    } finally {
+      setStarting(false);
+    }
+  }, [queryClient, returnPath]);
+  return { start, starting };
+}
+
+/** Debounced payout estimate for a price being typed; null while the price is invalid. */
+export function usePayoutEstimate(priceCents: number | null) {
+  const [estimate, setEstimate] = React.useState<PayoutEstimateDto | null>(null);
+  React.useEffect(() => {
+    if (!isValidTicketPrice(priceCents)) {
+      setEstimate(null);
+      return;
+    }
+    let alive = true;
+    const id = setTimeout(() => {
+      void mobileApi
+        .estimatePayout(priceCents)
+        .then((next) => alive && setEstimate(next))
+        .catch(() => alive && setEstimate(null));
+    }, 250);
+    return () => {
+      alive = false;
+      clearTimeout(id);
+    };
+  }, [priceCents]);
+  return estimate;
 }

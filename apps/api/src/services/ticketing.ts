@@ -98,7 +98,10 @@ export class TicketingService {
         .from(ticketOrders)
         .where(and(eq(ticketOrders.eventId, evt.id), eq(ticketOrders.status, "pending"), gt(ticketOrders.holdExpiresAt, now))),
     ]);
-    const going = rsvpRows.filter((r) => r.status === "going").reduce((sum, r) => sum + 1 + r.plusOnes, 0);
+    // The host's own RSVP doesn't take a ticket: capacity is the number of tickets for sale.
+    const going = rsvpRows
+      .filter((r) => r.status === "going" && r.userId !== evt.hostId)
+      .reduce((sum, r) => sum + 1 + r.plusOnes, 0);
     const held = orderRows.reduce((sum, o) => sum + o.quantity, 0);
     const holders = new Set(orderRows.map((o) => o.buyerUserId));
     // An offer holds a seat until its owner starts checkout (then the order hold counts instead).
@@ -230,6 +233,18 @@ export class TicketingService {
 
   // --- Organizer: pricing ----------------------------------------------------------
 
+  /** Throws unless `hostId` can sell tickets in `currency` right now (active payout account, supported currency). */
+  async assertCanSell(hostId: string, currency: string) {
+    let account = await this.payments.getPayoutAccount(hostId);
+    if (account && !account.chargesEnabled) account = await this.payments.refreshPayoutAccount(account);
+    if (!account?.chargesEnabled) {
+      throw new PaymentError("Set up payouts before selling tickets.", "payout_account_required", 409);
+    }
+    if (!this.payments.activeProvider.capabilities.currencies.includes(currency)) {
+      throw new PaymentError(`Tickets in ${currency} aren't available yet.`, "unsupported_currency");
+    }
+  }
+
   async updateTicketing(evt: EventRow, actorUserId: string, input: UpdateTicketingInput) {
     if (evt.hostId !== actorUserId) {
       throw new PaymentError("Only the event host can change ticket pricing.", "forbidden", 403);
@@ -238,14 +253,7 @@ export class TicketingService {
     if (input.mode === "paid") {
       if (evt.status !== "published") throw new PaymentError("Cancelled events can't sell tickets.", "event_cancelled", 409);
       if (evt.startsAt <= new Date()) throw new PaymentError("This event has already started.", "event_started", 409);
-      let account = await this.payments.getPayoutAccount(evt.hostId);
-      if (account && !account.chargesEnabled) account = await this.payments.refreshPayoutAccount(account);
-      if (!account?.chargesEnabled) {
-        throw new PaymentError("Set up payouts before selling tickets.", "payout_account_required", 409);
-      }
-      if (!this.payments.activeProvider.capabilities.currencies.includes(input.currency)) {
-        throw new PaymentError(`Tickets in ${input.currency} aren't available yet.`, "unsupported_currency");
-      }
+      await this.assertCanSell(evt.hostId, input.currency);
 
       const [existing] = await this.getTicketTypes(evt.id, false);
       if (existing) {

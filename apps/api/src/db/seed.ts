@@ -7,6 +7,7 @@ import {
   accounts,
   eventBringItems,
   eventBroadcasts,
+  eventCommentReactions,
   eventComments,
   eventPollOptions,
   eventPolls,
@@ -748,6 +749,7 @@ export async function seedIfEmpty(db: AppDb): Promise<boolean> {
     },
   ]);
 
+  const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000);
   await db.insert(eventComments).values([
     {
       id: "cmt_1",
@@ -755,6 +757,7 @@ export async function seedIfEmpty(db: AppDb): Promise<boolean> {
       authorId: "usr_lucas",
       guestName: null,
       body: "Bringing a couple of 70s MPB records and some chilled orange wine.",
+      createdAt: minutesAgo(300),
     },
     {
       id: "cmt_2",
@@ -762,7 +765,33 @@ export async function seedIfEmpty(db: AppDb): Promise<boolean> {
       authorId: "usr_camila",
       guestName: null,
       body: "Can't wait! Is there bike parking inside the building?",
+      createdAt: minutesAgo(140),
     },
+    {
+      id: "cmt_2_r1",
+      eventId: "evt_vinyl",
+      authorId: "usr_marina",
+      guestName: null,
+      parentId: "cmt_2",
+      body: "Yes! There's a rack by the side gate. Ring 41 and I'll buzz you in.",
+      createdAt: minutesAgo(95),
+    },
+    {
+      id: "cmt_2_r2",
+      eventId: "evt_vinyl",
+      authorId: "usr_rafael",
+      guestName: null,
+      parentId: "cmt_2_r1",
+      body: "Riding over too, I can bring a spare lock.",
+      createdAt: minutesAgo(40),
+    },
+  ]);
+
+  await db.insert(eventCommentReactions).values([
+    { commentId: "cmt_1", userId: "usr_marina", emoji: "🔥" },
+    { commentId: "cmt_1", userId: "usr_camila", emoji: "🔥" },
+    { commentId: "cmt_2_r1", userId: "usr_camila", emoji: "🙌" },
+    { commentId: "cmt_2_r2", userId: "usr_marina", emoji: "❤️" },
   ]);
 
   await ensureDemoPromotionsAndInterests(db);

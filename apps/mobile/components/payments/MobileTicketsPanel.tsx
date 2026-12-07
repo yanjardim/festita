@@ -7,6 +7,8 @@ import { festitaColors, festitaRadii } from "@festita/design-tokens";
 import { formatShortDate, normalizeLocale, useTranslation } from "@festita/i18n";
 import {
   REFUND_POLICIES,
+  centsToPriceInput,
+  parsePriceInputToCents,
   TICKET_MAX_PRICE_CENTS,
   TICKET_MIN_PRICE_CENTS,
   type EventDetailDto,
@@ -22,19 +24,6 @@ import { useMoney, usePaymentErrorMessage } from "@/lib/payments";
 
 const C = festitaColors.light;
 
-function parsePriceToCents(raw: string): number | null {
-  const normalized = raw.trim().replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
-  if (!normalized) return null;
-  const value = Number(normalized);
-  return Number.isFinite(value) ? Math.round(value * 100) : null;
-}
-
-function centsToInput(cents: number | null | undefined): string {
-  if (cents === null || cents === undefined) return "";
-  return (cents / 100).toFixed(2).replace(".", ",").replace(/,00$/, "");
-}
-
-/** Organizer ticketing: payout onboarding, free/paid admission, price, refund policy and sales. */
 export function MobileTicketsPanel({
   event,
   isPrimaryHost,
@@ -52,7 +41,7 @@ export function MobileTicketsPanel({
 
   const currentMode: TicketingMode = event.ticketing ? "paid" : "free";
   const [mode, setMode] = React.useState<TicketingMode>(currentMode);
-  const [price, setPrice] = React.useState(centsToInput(event.ticketing?.priceCents ?? 4000));
+  const [price, setPrice] = React.useState(centsToPriceInput(event.ticketing?.priceCents ?? 4000));
   const [policy, setPolicy] = React.useState<RefundPolicy>(event.ticketingDetail?.refundPolicy ?? "until_48h");
   const [saving, setSaving] = React.useState(false);
   const [startingOnboarding, setStartingOnboarding] = React.useState(false);
@@ -60,7 +49,7 @@ export function MobileTicketsPanel({
 
   React.useEffect(() => {
     setMode(event.ticketing ? "paid" : "free");
-    if (event.ticketing?.priceCents) setPrice(centsToInput(event.ticketing.priceCents));
+    if (event.ticketing?.priceCents) setPrice(centsToPriceInput(event.ticketing.priceCents));
     if (event.ticketingDetail?.refundPolicy) setPolicy(event.ticketingDetail.refundPolicy);
   }, [event.ticketing, event.ticketingDetail?.refundPolicy]);
 
@@ -90,7 +79,7 @@ export function MobileTicketsPanel({
     return () => sub.remove();
   }, [isPrimaryHost, refetchAccount]);
 
-  const priceCents = parsePriceToCents(price);
+  const priceCents = parsePriceInputToCents(price);
   const priceValid = priceCents !== null && priceCents >= TICKET_MIN_PRICE_CENTS && priceCents <= TICKET_MAX_PRICE_CENTS;
 
   React.useEffect(() => {
@@ -100,12 +89,12 @@ export function MobileTicketsPanel({
     }
     const id = setTimeout(() => {
       void mobileApi
-        .estimatePayout(event.slug, priceCents)
+        .estimatePayout(priceCents)
         .then(setEstimate)
         .catch(() => setEstimate(null));
     }, 250);
     return () => clearTimeout(id);
-  }, [mode, priceCents, priceValid, event.slug]);
+  }, [mode, priceCents, priceValid]);
 
   const startOnboarding = async () => {
     setStartingOnboarding(true);

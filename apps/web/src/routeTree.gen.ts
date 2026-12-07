@@ -26,6 +26,8 @@ import { Route as TicketsRouteImport } from './routes/tickets'
 import { Route as ESlugRouteImport } from './routes/e.$slug'
 import { Route as EventosIndexRouteImport } from './routes/eventos.index'
 import { Route as EventosSegmentRouteImport } from './routes/eventos.$segment'
+import { Route as PayoutsReturnRouteImport } from './routes/payouts.return'
+import { Route as ESlugChatRouteImport } from './routes/e.$slug_.chat'
 import { Route as ESlugManageRouteImport } from './routes/e.$slug_.manage'
 import { Route as EventosCityFilterRouteImport } from './routes/eventos.$city.$filter'
 
@@ -114,6 +116,16 @@ const EventosSegmentRoute = EventosSegmentRouteImport.update({
   path: '/eventos/$segment',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PayoutsReturnRoute = PayoutsReturnRouteImport.update({
+  id: '/payouts/return',
+  path: '/payouts/return',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ESlugChatRoute = ESlugChatRouteImport.update({
+  id: '/e/$slug_/chat',
+  path: '/e/$slug/chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ESlugManageRoute = ESlugManageRouteImport.update({
   id: '/e/$slug_/manage',
   path: '/e/$slug/manage',
@@ -142,7 +154,9 @@ export interface FileRoutesByFullPath {
   '/tickets': typeof TicketsRoute
   '/e/$slug': typeof ESlugRoute
   '/eventos/$segment': typeof EventosSegmentRoute
+  '/payouts/return': typeof PayoutsReturnRoute
   '/eventos/': typeof EventosIndexRoute
+  '/e/$slug/chat': typeof ESlugChatRoute
   '/e/$slug/manage': typeof ESlugManageRoute
   '/eventos/$city/$filter': typeof EventosCityFilterRoute
 }
@@ -163,7 +177,9 @@ export interface FileRoutesByTo {
   '/tickets': typeof TicketsRoute
   '/e/$slug': typeof ESlugRoute
   '/eventos/$segment': typeof EventosSegmentRoute
+  '/payouts/return': typeof PayoutsReturnRoute
   '/eventos': typeof EventosIndexRoute
+  '/e/$slug/chat': typeof ESlugChatRoute
   '/e/$slug/manage': typeof ESlugManageRoute
   '/eventos/$city/$filter': typeof EventosCityFilterRoute
 }
@@ -185,7 +201,9 @@ export interface FileRoutesById {
   '/tickets': typeof TicketsRoute
   '/e/$slug': typeof ESlugRoute
   '/eventos/$segment': typeof EventosSegmentRoute
+  '/payouts/return': typeof PayoutsReturnRoute
   '/eventos/': typeof EventosIndexRoute
+  '/e/$slug_/chat': typeof ESlugChatRoute
   '/e/$slug_/manage': typeof ESlugManageRoute
   '/eventos/$city/$filter': typeof EventosCityFilterRoute
 }
@@ -208,7 +226,9 @@ export interface FileRouteTypes {
     | '/tickets'
     | '/e/$slug'
     | '/eventos/$segment'
+    | '/payouts/return'
     | '/eventos/'
+    | '/e/$slug/chat'
     | '/e/$slug/manage'
     | '/eventos/$city/$filter'
   fileRoutesByTo: FileRoutesByTo
@@ -229,7 +249,9 @@ export interface FileRouteTypes {
     | '/tickets'
     | '/e/$slug'
     | '/eventos/$segment'
+    | '/payouts/return'
     | '/eventos'
+    | '/e/$slug/chat'
     | '/e/$slug/manage'
     | '/eventos/$city/$filter'
   id:
@@ -250,7 +272,9 @@ export interface FileRouteTypes {
     | '/tickets'
     | '/e/$slug'
     | '/eventos/$segment'
+    | '/payouts/return'
     | '/eventos/'
+    | '/e/$slug_/chat'
     | '/e/$slug_/manage'
     | '/eventos/$city/$filter'
   fileRoutesById: FileRoutesById
@@ -272,7 +296,9 @@ export interface RootRouteChildren {
   TicketsRoute: typeof TicketsRoute
   ESlugRoute: typeof ESlugRoute
   EventosSegmentRoute: typeof EventosSegmentRoute
+  PayoutsReturnRoute: typeof PayoutsReturnRoute
   EventosIndexRoute: typeof EventosIndexRoute
+  ESlugChatRoute: typeof ESlugChatRoute
   ESlugManageRoute: typeof ESlugManageRoute
   EventosCityFilterRoute: typeof EventosCityFilterRoute
 }
@@ -398,6 +424,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EventosSegmentRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/payouts/return': {
+      id: '/payouts/return'
+      path: '/payouts/return'
+      fullPath: '/payouts/return'
+      preLoaderRoute: typeof PayoutsReturnRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/e/$slug_/chat': {
+      id: '/e/$slug_/chat'
+      path: '/e/$slug/chat'
+      fullPath: '/e/$slug/chat'
+      preLoaderRoute: typeof ESlugChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/e/$slug_/manage': {
       id: '/e/$slug_/manage'
       path: '/e/$slug/manage'
@@ -432,7 +472,9 @@ const rootRouteChildren: RootRouteChildren = {
   TicketsRoute: TicketsRoute,
   ESlugRoute: ESlugRoute,
   EventosSegmentRoute: EventosSegmentRoute,
+  PayoutsReturnRoute: PayoutsReturnRoute,
   EventosIndexRoute: EventosIndexRoute,
+  ESlugChatRoute: ESlugChatRoute,
   ESlugManageRoute: ESlugManageRoute,
   EventosCityFilterRoute: EventosCityFilterRoute,
 }

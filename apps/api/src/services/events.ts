@@ -15,7 +15,6 @@ import {
   type DiscoveryQuery,
   type EventCardDto,
   type EventCategory,
-  type EventCommentDto,
   type EventDetailDto,
   type EventStatus,
   type EventTicketingSummaryDto,
@@ -35,7 +34,6 @@ import {
   eventBroadcasts,
   eventCohosts,
   eventTicketTypes,
-  eventComments,
   eventInvites,
   eventPollOptions,
   eventPolls,
@@ -45,6 +43,7 @@ import {
   rsvps,
   users,
 } from "../db/schema.js";
+import { listChatMessages } from "./chat.js";
 import { rankAndBlendDiscoveryEvents } from "./recommendations.js";
 
 type UserSummaryRow = Pick<
@@ -280,6 +279,10 @@ export async function buildEventCards(
         maybeCount: sql<number>`coalesce(sum(case when ${rsvps.status} = 'maybe' then 1 else 0 end), 0)`.mapWith(
           Number,
         ),
+        // The host's own going RSVP, which doesn't use up a ticket on paid events.
+        hostGoing: sql<number>`coalesce(sum(case when ${rsvps.status} = 'going' and ${rsvps.userId} = (select ${events.hostId} from ${events} where ${events.id} = ${rsvps.eventId}) then 1 + ${rsvps.plusOnes} else 0 end), 0)`.mapWith(
+          Number,
+        ),
         waitlistCount: sql<number>`coalesce(sum(case when ${rsvps.status} = 'waitlisted' then 1 else 0 end), 0)`.mapWith(
           Number,
         ),
@@ -445,7 +448,7 @@ export async function buildEventCards(
       goingPreview,
       myRsvpStatus,
       distanceKm,
-      ticketing: toTicketingSummary(evt, cheapestTicketByEvent.get(evt.id), goingCount),
+      ticketing: toTicketingSummary(evt, cheapestTicketByEvent.get(evt.id), goingCount - (counts?.hostGoing ?? 0)),
     };
   });
 }
@@ -453,14 +456,15 @@ export async function buildEventCards(
 export function toTicketingSummary(
   evt: typeof events.$inferSelect,
   ticketType: typeof eventTicketTypes.$inferSelect | undefined,
-  goingCount: number,
+  /** Going seats excluding the host's own RSVP. */
+  ticketedCount: number,
 ): EventTicketingSummaryDto | null {
   if (evt.ticketingMode !== "paid") return null;
   return {
     mode: "paid",
     priceCents: ticketType?.priceCents ?? null,
     currency: ticketType?.currency ?? null,
-    soldOut: evt.capacity !== null && goingCount >= evt.capacity,
+    soldOut: evt.capacity !== null && ticketedCount >= evt.capacity,
   };
 }
 
@@ -930,6 +934,9 @@ export async function suggestDiscoveryEvents(
   };
 }
 
+/** How many chat messages the event page previews; the full timeline needs an account. */
+export const RECENT_CHAT_PREVIEW = 3;
+
 export async function getEventDetailBySlug(
   db: AppDb,
   slug: string,
@@ -940,7 +947,7 @@ export async function getEventDetailBySlug(
   if (!evt) return null;
 
   const friendIds = await getAcceptedFriendIds(db, viewerUserId);
-  const [cohostRows, rsvpRows, broadcastRows, pollRows, bringRows, commentRows] = await Promise.all([
+  const [cohostRows, rsvpRows, broadcastRows, pollRows, bringRows, chat] = await Promise.all([
     db.select().from(eventCohosts).where(eq(eventCohosts.eventId, evt.id)),
     db.select().from(rsvps).where(eq(rsvps.eventId, evt.id)).orderBy(asc(rsvps.createdAt)),
     db
@@ -958,11 +965,7 @@ export async function getEventDetailBySlug(
       .from(eventBringItems)
       .where(eq(eventBringItems.eventId, evt.id))
       .orderBy(asc(eventBringItems.createdAt)),
-    db
-      .select()
-      .from(eventComments)
-      .where(eq(eventComments.eventId, evt.id))
-      .orderBy(desc(eventComments.createdAt)),
+    listChatMessages(db, evt, viewerUserId, RECENT_CHAT_PREVIEW),
   ]);
 
   const [cheapestTicket] =
@@ -992,7 +995,6 @@ export async function getEventDetailBySlug(
   for (const c of cohostRows) userIds.add(c.userId);
   for (const r of rsvpRows) if (r.userId) userIds.add(r.userId);
   for (const b of broadcastRows) userIds.add(b.authorId);
-  for (const cm of commentRows) if (cm.authorId) userIds.add(cm.authorId);
 
   const userRows =
     userIds.size > 0 ? await db.select().from(users).where(inArray(users.id, [...userIds])) : [];
@@ -1016,6 +1018,7 @@ export async function getEventDetailBySlug(
     : roundApproximateCoords(evt.latitude, evt.longitude);
 
   let goingCount = 0;
+  let hostGoingCount = 0;
   let maybeCount = 0;
   let waitlistCount = 0;
   const friendsGoing: UserSummary[] = [];
@@ -1026,6 +1029,7 @@ export async function getEventDetailBySlug(
     const user = r.userId ? userMap.get(r.userId) : null;
     if (r.status === "going") {
       goingCount += 1 + r.plusOnes;
+      if (r.userId === evt.hostId) hostGoingCount += 1 + r.plusOnes;
       if (user) {
         if (r.userId && friendIds.has(r.userId)) {
           friendsGoing.push(user);
@@ -1098,14 +1102,6 @@ export async function getEventDetailBySlug(
     claimedByName: b.claimedByName,
   }));
 
-  const comments: EventCommentDto[] = commentRows.map((cm) => ({
-    id: cm.id,
-    author: cm.authorId ? (userMap.get(cm.authorId) ?? null) : null,
-    guestName: cm.guestName,
-    body: cm.body,
-    createdAt: cm.createdAt.toISOString(),
-  }));
-
   const cohosts = cohostRows
     .map((c) => userMap.get(c.userId))
     .filter((u): u is UserSummary => Boolean(u));
@@ -1149,6 +1145,8 @@ export async function getEventDetailBySlug(
     accessInstructions: canSeeExactAddress ? evt.accessInstructions : null,
     revealAddressOnRsvp: evt.revealAddressOnRsvp,
     addressHidden: !canSeeExactAddress,
+    discussionEnabled: evt.discussionEnabled,
+    commentCount: chat.count,
     latitude: coords.latitude,
     longitude: coords.longitude,
     isApproximateLocation: !canSeeExactAddress,
@@ -1179,8 +1177,8 @@ export async function getEventDetailBySlug(
     broadcasts,
     polls,
     bringItems,
-    comments,
-    ticketing: toTicketingSummary(evt, cheapestTicket, goingCount),
+    recentMessages: chat.messages,
+    ticketing: toTicketingSummary(evt, cheapestTicket, goingCount - hostGoingCount),
     // Filled in by the ticketing service (needs the payment provider for checkout state).
     ticketingDetail: null,
   };

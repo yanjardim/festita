@@ -23,6 +23,10 @@ export const festitaColors = {
     crimsonTint: "#FEECEB",
     hairline: "#E5E0D5",
     hairlineStrong: "#0B1F1E",
+    /** Your own chat bubbles: pine green, a step lighter than the stage so it reads as colour. */
+    chatMine: "#1D4A44",
+    chatMineInk: "#F8F6F1",
+    chatMineMuted: "#A9C6C1",
   },
   dark: {
     canvas: "#071413",
@@ -48,6 +52,9 @@ export const festitaColors = {
     crimsonTint: "#351618",
     hairline: "#1E3A37",
     hairlineStrong: "#2E5450",
+    chatMine: "#1F4A45",
+    chatMineInk: "#F8F6F1",
+    chatMineMuted: "#A9C6C1",
   },
 } as const;
 

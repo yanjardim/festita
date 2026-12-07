@@ -1,6 +1,7 @@
 import * as React from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@festita/api-client";
-import { formatMoneyCents, type PaymentsConfigDto } from "@festita/shared";
+import { formatMoneyCents, isValidTicketPrice, type PaymentsConfigDto, type PayoutEstimateDto } from "@festita/shared";
 import { useFestitaLocale, useTranslation } from "@festita/i18n";
 import { getApiClient } from "./api";
 
@@ -70,4 +71,88 @@ export function brandLabel(brand: string): string {
     hipercard: "Hipercard",
   };
   return labels[brand] ?? "Card";
+}
+
+const PAYOUTS_UPDATED_MESSAGE = "festita:payouts-updated";
+
+/**
+ * The signed-in host's payout account. Re-checks when the tab regains focus and when the
+ * onboarding tab (opened by `useStartPayoutOnboarding`) reports back.
+ */
+export function usePayoutAccount(enabled = true) {
+  const query = useQuery({
+    queryKey: ["payout-account"],
+    queryFn: () => getApiClient().getPayoutAccount(),
+    enabled,
+    refetchOnWindowFocus: true,
+  });
+  const { refetch } = query;
+  React.useEffect(() => {
+    if (!enabled) return;
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin === window.location.origin && e.data === PAYOUTS_UPDATED_MESSAGE) void refetch();
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [enabled, refetch]);
+  return query;
+}
+
+/** Called by the onboarding return page to tell the opener tab to refresh. */
+export function notifyPayoutsUpdated() {
+  try {
+    window.opener?.postMessage(PAYOUTS_UPDATED_MESSAGE, window.location.origin);
+  } catch {
+    // The opener may be gone or cross-origin; the focus refetch still covers it.
+  }
+}
+
+/** Starts (or resumes) payout onboarding in a new tab, so a half-filled form isn't lost. */
+export function useStartPayoutOnboarding() {
+  const queryClient = useQueryClient();
+  const [starting, setStarting] = React.useState(false);
+  const start = React.useCallback(async () => {
+    // Open the tab synchronously so popup blockers treat it as user-initiated.
+    const tab = window.open("about:blank", "_blank");
+    setStarting(true);
+    try {
+      const { account } = await getApiClient().startPayoutOnboarding(`${window.location.origin}/payouts/return`);
+      queryClient.setQueryData(["payout-account"], { account });
+      if (account.onboardingUrl) {
+        if (tab) tab.location.href = account.onboardingUrl;
+        else window.location.assign(account.onboardingUrl);
+      } else {
+        tab?.close();
+      }
+    } catch (err) {
+      tab?.close();
+      throw err;
+    } finally {
+      setStarting(false);
+    }
+  }, [queryClient]);
+  return { start, starting };
+}
+
+/** Debounced payout estimate for a price being typed; null while the price is invalid. */
+export function usePayoutEstimate(priceCents: number | null) {
+  const [estimate, setEstimate] = React.useState<PayoutEstimateDto | null>(null);
+  React.useEffect(() => {
+    if (!isValidTicketPrice(priceCents)) {
+      setEstimate(null);
+      return;
+    }
+    let alive = true;
+    const id = window.setTimeout(() => {
+      void getApiClient()
+        .estimatePayout(priceCents)
+        .then((next) => alive && setEstimate(next))
+        .catch(() => alive && setEstimate(null));
+    }, 250);
+    return () => {
+      alive = false;
+      window.clearTimeout(id);
+    };
+  }, [priceCents]);
+  return estimate;
 }

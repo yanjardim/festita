@@ -43,6 +43,13 @@ export default function RootLayout() {
                       }}
                     />
                     <Stack.Screen
+                      name="chat/[slug]"
+                      options={{
+                        headerShown: false,
+                        contentStyle: { backgroundColor: festitaColors.light.canvas },
+                      }}
+                    />
+                    <Stack.Screen
                       name="manage/[slug]"
                       options={{
                         headerShown: false,

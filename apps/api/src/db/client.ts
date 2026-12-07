@@ -130,6 +130,7 @@ const SCHEMA_STATEMENTS = [
   `ALTER TABLE events ADD COLUMN IF NOT EXISTS search_text TEXT NOT NULL DEFAULT ''`,
   `ALTER TABLE events ADD COLUMN IF NOT EXISTS ticketing_mode TEXT NOT NULL DEFAULT 'free'`,
   `ALTER TABLE events ADD COLUMN IF NOT EXISTS refund_policy TEXT NOT NULL DEFAULT 'none'`,
+  `ALTER TABLE events ADD COLUMN IF NOT EXISTS discussion_enabled BOOLEAN NOT NULL DEFAULT TRUE`,
   `CREATE INDEX IF NOT EXISTS idx_events_starts_at ON events(starts_at)`,
   `CREATE INDEX IF NOT EXISTS idx_events_status_starts_at ON events(status, starts_at)`,
   `CREATE INDEX IF NOT EXISTS idx_events_geo ON events(latitude, longitude)`,
@@ -221,6 +222,16 @@ const SCHEMA_STATEMENTS = [
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`,
   `CREATE INDEX IF NOT EXISTS idx_comments_event ON event_comments(event_id)`,
+  `ALTER TABLE event_comments ADD COLUMN IF NOT EXISTS parent_id TEXT REFERENCES event_comments(id) ON DELETE CASCADE`,
+  `CREATE INDEX IF NOT EXISTS idx_comments_parent ON event_comments(parent_id)`,
+  `ALTER TABLE event_comments ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ`,
+  `CREATE TABLE IF NOT EXISTS event_comment_reactions (
+    comment_id TEXT NOT NULL REFERENCES event_comments(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    emoji TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (comment_id, user_id, emoji)
+  )`,
   `CREATE TABLE IF NOT EXISTS user_interests (
     user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     categories_json TEXT NOT NULL DEFAULT '[]',

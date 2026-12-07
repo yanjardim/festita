@@ -4,6 +4,8 @@ import { BadgeCheck, Landmark, Loader2, RefreshCw, Ticket } from "lucide-react";
 import { formatShortDate, useFestitaLocale, useTranslation } from "@festita/i18n";
 import {
   REFUND_POLICIES,
+  centsToPriceInput,
+  parsePriceInputToCents,
   TICKET_MAX_PRICE_CENTS,
   TICKET_MIN_PRICE_CENTS,
   type EventDetailDto,
@@ -20,19 +22,6 @@ import { getApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useMoney, usePaymentErrorMessage } from "@/lib/payments";
 import { cn } from "@/lib/utils";
-
-function parsePriceToCents(raw: string): number | null {
-  const normalized = raw.trim().replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
-  if (!normalized) return null;
-  const value = Number(normalized);
-  if (!Number.isFinite(value)) return null;
-  return Math.round(value * 100);
-}
-
-function centsToInput(cents: number | null | undefined): string {
-  if (cents === null || cents === undefined) return "";
-  return (cents / 100).toFixed(2).replace(".", ",").replace(/,00$/, "");
-}
 
 export function EventTicketsPanel({
   event,
@@ -52,7 +41,7 @@ export function EventTicketsPanel({
 
   const currentMode: TicketingMode = event.ticketing ? "paid" : "free";
   const [mode, setMode] = React.useState<TicketingMode>(currentMode);
-  const [price, setPrice] = React.useState(centsToInput(event.ticketing?.priceCents ?? 4000));
+  const [price, setPrice] = React.useState(centsToPriceInput(event.ticketing?.priceCents ?? 4000));
   const [policy, setPolicy] = React.useState<RefundPolicy>(event.ticketingDetail?.refundPolicy ?? "until_48h");
   const [saving, setSaving] = React.useState(false);
   const [confirmFree, setConfirmFree] = React.useState(false);
@@ -60,7 +49,7 @@ export function EventTicketsPanel({
 
   React.useEffect(() => {
     setMode(event.ticketing ? "paid" : "free");
-    if (event.ticketing?.priceCents) setPrice(centsToInput(event.ticketing.priceCents));
+    if (event.ticketing?.priceCents) setPrice(centsToPriceInput(event.ticketing.priceCents));
     if (event.ticketingDetail?.refundPolicy) setPolicy(event.ticketingDetail.refundPolicy);
   }, [event.ticketing, event.ticketingDetail?.refundPolicy]);
 
@@ -81,7 +70,7 @@ export function EventTicketsPanel({
   });
   const sales = salesQuery.data ?? null;
 
-  const priceCents = parsePriceToCents(price);
+  const priceCents = parsePriceInputToCents(price);
   const priceValid = priceCents !== null && priceCents >= TICKET_MIN_PRICE_CENTS && priceCents <= TICKET_MAX_PRICE_CENTS;
 
   const [estimate, setEstimate] = React.useState<{ platformFeeCents: number; processingFeeCents: number; netCents: number } | null>(null);
@@ -92,12 +81,12 @@ export function EventTicketsPanel({
     }
     const id = window.setTimeout(() => {
       void getApiClient()
-        .estimatePayout(event.slug, priceCents)
+        .estimatePayout(priceCents)
         .then(setEstimate)
         .catch(() => setEstimate(null));
     }, 250);
     return () => window.clearTimeout(id);
-  }, [mode, priceCents, priceValid, event.slug]);
+  }, [mode, priceCents, priceValid]);
 
   const startOnboarding = async () => {
     setStartingOnboarding(true);

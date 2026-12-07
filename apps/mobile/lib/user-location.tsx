@@ -8,7 +8,12 @@ import {
   type GeoPlaceDto,
 } from "@festita/shared";
 import { mobileApi, useMobileAuth } from "./auth";
-import { DISTANCE_UNIT_STORAGE_KEY, getLastKnownUserCoords } from "./location";
+import {
+  DISTANCE_UNIT_STORAGE_KEY,
+  getLastKnownUserCoords,
+  resolveMobileLocationSource,
+  type MobileLocationPreference,
+} from "./location";
 
 export type MobileLocationSource = "gps" | "home" | "ip" | null;
 export type MobileLocationStatus = "idle" | "locating" | "ready" | "denied" | "unavailable";
@@ -21,6 +26,7 @@ export interface MobileSavedHomeLocation {
 }
 
 const HOME_LOCATION_STORAGE_KEY = "festita_home_location";
+const LOCATION_PREFERENCE_STORAGE_KEY = "festita_location_preference";
 
 export interface MobileLocationContextValue {
   coords: GeoCoordinates | null;
@@ -81,6 +87,8 @@ export function MobileLocationProvider({ children }: { children: React.ReactNode
   const [homeLocation, setHomeLocationState] = React.useState<MobileSavedHomeLocation | null>(null);
   const [ipLocation, setIpLocation] = React.useState<MobileSavedHomeLocation | null>(null);
   const [status, setStatus] = React.useState<MobileLocationStatus>("idle");
+  // "home" once the user picks a city by hand, so GPS stops overriding it.
+  const [preference, setPreferenceState] = React.useState<MobileLocationPreference>("gps");
   const [unit, setUnitState] = React.useState<DistanceUnit>(() => detectPreferredDistanceUnit());
   const mountedRef = React.useRef(true);
   const ipFetchedRef = React.useRef(false);
@@ -136,9 +144,15 @@ export function MobileLocationProvider({ children }: { children: React.ReactNode
     }
   }, []);
 
+  const setPreference = React.useCallback((next: MobileLocationPreference) => {
+    setPreferenceState(next);
+    SecureStore.setItemAsync(LOCATION_PREFERENCE_STORAGE_KEY, next).catch(() => {});
+  }, []);
+
   const setHomeLocation = React.useCallback(
     async (place: MobileSavedHomeLocation) => {
       setHomeLocationState(place);
+      setPreference("home");
       try {
         await SecureStore.setItemAsync(HOME_LOCATION_STORAGE_KEY, JSON.stringify(place));
       } catch {
@@ -156,11 +170,12 @@ export function MobileLocationProvider({ children }: { children: React.ReactNode
         }
       }
     },
-    [user, updateProfile],
+    [user, updateProfile, setPreference],
   );
 
   const clearHomeLocation = React.useCallback(async () => {
     setHomeLocationState(null);
+    setPreference("gps");
     try {
       await SecureStore.deleteItemAsync(HOME_LOCATION_STORAGE_KEY);
     } catch {
@@ -177,9 +192,10 @@ export function MobileLocationProvider({ children }: { children: React.ReactNode
         // Ignore transient errors
       }
     }
-  }, [user, updateProfile]);
+  }, [user, updateProfile, setPreference]);
 
-  const requestLocation = React.useCallback(async (): Promise<GeoCoordinates | null> => {
+  // Fetches GPS without changing which source the user prefers (used on startup).
+  const acquireGps = React.useCallback(async (): Promise<GeoCoordinates | null> => {
     try {
       setStatus("locating");
       const { status: permStatus } = await Location.requestForegroundPermissionsAsync();
@@ -219,8 +235,21 @@ export function MobileLocationProvider({ children }: { children: React.ReactNode
     }
   }, [fetchIpFallback, resolveGpsLabel]);
 
+  // Explicit "use my current location": GPS takes over from a manually picked city.
+  const requestLocation = React.useCallback(async (): Promise<GeoCoordinates | null> => {
+    setPreference("gps");
+    return acquireGps();
+  }, [acquireGps, setPreference]);
+
   React.useEffect(() => {
     mountedRef.current = true;
+
+    SecureStore.getItemAsync(LOCATION_PREFERENCE_STORAGE_KEY)
+      .then((saved) => {
+        if (!mountedRef.current) return;
+        if (saved === "gps" || saved === "home") setPreferenceState(saved);
+      })
+      .catch(() => {});
 
     SecureStore.getItemAsync(DISTANCE_UNIT_STORAGE_KEY)
       .then((saved) => {
@@ -254,12 +283,12 @@ export function MobileLocationProvider({ children }: { children: React.ReactNode
       })
       .catch(() => {});
 
-    void requestLocation();
+    void acquireGps();
 
     return () => {
       mountedRef.current = false;
     };
-  }, [requestLocation]);
+  }, [acquireGps]);
 
   React.useEffect(() => {
     if (!user?.homeCity) return;
@@ -301,38 +330,18 @@ export function MobileLocationProvider({ children }: { children: React.ReactNode
       .catch(() => {});
   }, [user?.id, user?.homeCity, user?.homeLatitude, user?.homeLongitude]);
 
-  const resolved = React.useMemo(() => {
-    if (gpsCoords) {
-      return {
-        coords: gpsCoords,
-        source: "gps" as MobileLocationSource,
-        isApproximate: false,
-        locationLabel: gpsLabel ?? homeLocation?.label ?? ipLocation?.label ?? null,
-      };
-    }
-    if (homeLocation) {
-      return {
-        coords: { latitude: homeLocation.latitude, longitude: homeLocation.longitude },
-        source: "home" as MobileLocationSource,
-        isApproximate: homeLocation.isApproximate,
-        locationLabel: homeLocation.label,
-      };
-    }
-    if (ipLocation) {
-      return {
-        coords: { latitude: ipLocation.latitude, longitude: ipLocation.longitude },
-        source: "ip" as MobileLocationSource,
-        isApproximate: true,
-        locationLabel: ipLocation.label,
-      };
-    }
-    return {
-      coords: null,
-      source: null as MobileLocationSource,
-      isApproximate: false,
-      locationLabel: user?.homeCity ?? null,
-    };
-  }, [gpsCoords, gpsLabel, homeLocation, ipLocation, user?.homeCity]);
+  const resolved = React.useMemo(
+    () =>
+      resolveMobileLocationSource({
+        preference,
+        gpsCoords,
+        gpsLabel,
+        homeLocation,
+        ipLocation,
+        fallbackLabel: user?.homeCity ?? null,
+      }),
+    [preference, gpsCoords, gpsLabel, homeLocation, ipLocation, user?.homeCity],
+  );
 
   const value = React.useMemo<MobileLocationContextValue>(
     () => ({

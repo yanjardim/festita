@@ -6,9 +6,13 @@ import * as ImagePicker from "expo-image-picker";
 import { ImagePlus, X } from "lucide-react-native";
 import {
   EVENT_CATEGORIES,
+  isValidTicketPrice,
+  parsePriceInputToCents,
   type EventCategory,
   type EventVisibility,
   type GeoPlaceDto,
+  type RefundPolicy,
+  type TicketingMode,
 } from "@festita/shared";
 import { festitaColors, festitaCoverPresets, festitaRadii } from "@festita/design-tokens";
 import { useTranslation } from "@festita/i18n";
@@ -19,6 +23,15 @@ import { KeyboardFormScrollView } from "@/components/ui/keyboard";
 import { EventPosterArt } from "@/components/ui/FestitaMark";
 import { DateTimeCalendarField } from "@/components/ui/DateTimeCalendarPicker";
 import { MobileLocationAddressPicker } from "@/components/ui/LocationAddressPicker";
+import { MobileAdmissionFields, MobilePosterPriceSeal } from "@/components/payments/MobileAdmissionFields";
+import {
+  useMoney,
+  usePaymentErrorMessage,
+  usePaymentsConfig,
+  usePayoutAccount,
+  usePayoutEstimate,
+  useStartPayoutOnboarding,
+} from "@/lib/payments";
 
 const C = festitaColors.light;
 
@@ -50,9 +63,33 @@ export default function CreateEventScreen() {
   const [latitude, setLatitude] = React.useState(-23.5665);
   const [longitude, setLongitude] = React.useState(-46.6918);
   const [revealAddressOnRsvp, setRevealAddressOnRsvp] = React.useState(false);
+  const [discussionEnabled, setDiscussionEnabled] = React.useState(true);
   const [visibility, setVisibility] = React.useState<EventVisibility>("public");
   const [capacity, setCapacity] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
+
+  // Admission: free, or paid from the start.
+  const [admission, setAdmission] = React.useState<TicketingMode>("free");
+  const [price, setPrice] = React.useState("40");
+  const [refundPolicy, setRefundPolicy] = React.useState<RefundPolicy>("until_48h");
+  const isPaid = admission === "paid";
+  const priceCents = parsePriceInputToCents(price);
+  const priceValid = isValidTicketPrice(priceCents);
+  const payoutQuery = usePayoutAccount(Boolean(user) && isPaid);
+  const payoutAccount = payoutQuery.data?.account ?? null;
+  const payoutsReady = Boolean(payoutAccount?.chargesEnabled);
+  const onboarding = useStartPayoutOnboarding("/create");
+  const estimate = usePayoutEstimate(isPaid ? priceCents : null);
+  const paymentsConfig = usePaymentsConfig();
+  const money = useMoney();
+  const paymentErrorMessage = usePaymentErrorMessage();
+  const paidBlocker = !isPaid
+    ? null
+    : !priceValid
+      ? t("tickets.create.publishBlockedPrice")
+      : !payoutsReady
+        ? t("tickets.create.publishBlockedPayouts")
+        : null;
 
   const handlePlaceResolved = (place: GeoPlaceDto, source: "search" | "map") => {
     if (place.address) setAddress(place.address);
@@ -117,6 +154,10 @@ export default function CreateEventScreen() {
       Alert.alert(t("create.missingDetailsTitle"), t("create.missingDetailsSub"));
       return;
     }
+    if (paidBlocker) {
+      Alert.alert(t("tickets.create.paidTitle"), paidBlocker);
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await mobileApi.createEvent({
@@ -132,6 +173,7 @@ export default function CreateEventScreen() {
         neighborhood: neighborhood.trim(),
         address: address.trim(),
         revealAddressOnRsvp,
+        discussionEnabled,
         latitude,
         longitude,
         visibility,
@@ -140,6 +182,7 @@ export default function CreateEventScreen() {
         initialBringItems: [],
         inviteUserIds: [],
         inviteCircleIds: [],
+        ticketing: isPaid && priceValid ? { priceCents, currency: "BRL", refundPolicy } : null,
       });
       setTitle("");
       setDescription("");
@@ -147,11 +190,12 @@ export default function CreateEventScreen() {
       setAddress("");
       setCoverUrl(null);
       setEndsAt(null);
+      setAdmission("free");
       router.push({ pathname: "/event/[slug]", params: { slug: res.event.slug } });
     } catch (err) {
       Alert.alert(
         t("create.publishFailedTitle"),
-        err instanceof Error ? err.message : t("common.tryAgain"),
+        isPaid ? paymentErrorMessage(err) : err instanceof Error ? err.message : t("common.tryAgain"),
       );
     } finally {
       setSubmitting(false);
@@ -179,6 +223,7 @@ export default function CreateEventScreen() {
             {/* Live Poster Preview + Photo Upload Overlay */}
             <View style={styles.posterPreview}>
               <EventPosterArt coverUrl={coverUrl} coverPreset={coverPreset} height={172} />
+              {isPaid && priceValid && <MobilePosterPriceSeal priceCents={priceCents} />}
               <View style={styles.posterActions}>
                 <Pressable
                   onPress={() => void handlePickPoster()}
@@ -322,6 +367,19 @@ export default function CreateEventScreen() {
               />
             </View>
 
+            <View style={styles.switchRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.label}>{t("create.discussionToggleTitle")}</Text>
+                <Text style={styles.helper}>{t("create.discussionToggleSub")}</Text>
+              </View>
+              <Switch
+                value={discussionEnabled}
+                onValueChange={setDiscussionEnabled}
+                trackColor={{ false: C.hairline, true: C.fiesta }}
+                accessibilityLabel={t("create.discussionToggleTitle")}
+              />
+            </View>
+
             <View style={styles.field}>
               <Text style={styles.label}>{t("create.visibilityLabel")}</Text>
               <View style={styles.rowGap}>
@@ -350,6 +408,30 @@ export default function CreateEventScreen() {
             </View>
 
             <View style={styles.field}>
+              <Text style={styles.label}>{t("tickets.manage.admissionTitle")}</Text>
+              <MobileAdmissionFields
+                mode={admission}
+                onModeChange={setAdmission}
+                price={price}
+                onPriceChange={setPrice}
+                priceValid={priceValid}
+                policy={refundPolicy}
+                onPolicyChange={setRefundPolicy}
+                estimate={estimate}
+                feePct={((paymentsConfig?.platformFeeBps ?? 500) / 100).toLocaleString()}
+                account={payoutAccount}
+                accountLoading={payoutQuery.isLoading}
+                onStartOnboarding={() => {
+                  onboarding
+                    .start()
+                    .catch((err) => Alert.alert(t("common.tryAgain"), paymentErrorMessage(err)));
+                }}
+                startingOnboarding={onboarding.starting}
+                onRefreshAccount={() => void payoutQuery.refetch()}
+              />
+            </View>
+
+            <View style={styles.field}>
               <Text style={styles.label}>{t("create.detailsLabel")}</Text>
               <Input
                 multiline
@@ -362,10 +444,17 @@ export default function CreateEventScreen() {
             </View>
 
             <Button
-              label={submitting ? t("create.publishingCta") : t("create.publishCta")}
-              disabled={submitting || uploadingCover}
+              label={
+                submitting
+                  ? t("create.publishingCta")
+                  : isPaid && priceValid
+                    ? t("tickets.create.publishPaid", { price: money(priceCents) })
+                    : t("create.publishCta")
+              }
+              disabled={submitting || uploadingCover || paidBlocker !== null}
               onPress={() => void handleCreate()}
             />
+            {paidBlocker && <Text style={[styles.helper, { textAlign: "center" }]}>{paidBlocker}</Text>}
           </KeyboardFormScrollView>
         )}
       </View>

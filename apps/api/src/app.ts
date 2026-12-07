@@ -5,7 +5,7 @@ import { Hono, type Context } from "hono";
 import { compress } from "hono/compress";
 import { cors } from "hono/cors";
 import { streamSSE } from "hono/streaming";
-import { and, asc, desc, eq, ilike, inArray, ne, or } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, ne, or } from "drizzle-orm";
 import {
   CAMPAIGN_TIER_CONFIGS,
   DEFAULT_PLATFORM_FEE_BPS,
@@ -17,7 +17,8 @@ import {
   createBroadcastSchema,
   createCampaignSchema,
   createCircleSchema,
-  createCommentSchema,
+  createChatMessageSchema,
+  toggleChatReactionSchema,
   createEventSchema,
   createEventSlug,
   createPollSchema,
@@ -46,6 +47,7 @@ import {
   eventBringItems,
   eventBroadcasts,
   eventCohosts,
+  eventCommentReactions,
   eventComments,
   eventInvites,
   eventPollOptions,
@@ -87,6 +89,7 @@ import {
   syncHostEventsSearchText,
   toUserSummary,
 } from "./services/events.js";
+import { listChatMessages, listMessageReactions } from "./services/chat.js";
 import {
   computeViewerInterestProfile,
   recordUserSignals,
@@ -652,6 +655,18 @@ export function createApp(config: AppConfig) {
       return c.json({ error: "End time must be after the start time." }, 400);
     }
 
+    if (d.ticketing) {
+      if (startsAt.getTime() <= Date.now()) {
+        return c.json({ error: "Paid events need a start time in the future.", code: "event_started" }, 400);
+      }
+      // Check before inserting so a paid event never ends up created as free.
+      try {
+        await ticketing.assertCanSell(session.userId, d.ticketing.currency);
+      } catch (err) {
+        return paymentErrorResponse(c, err);
+      }
+    }
+
     const eventId = newId("evt");
     const slug = createEventSlug(d.title);
     const searchText = await computeEventSearchTextForHost(db, session.userId, {
@@ -679,6 +694,7 @@ export function createApp(config: AppConfig) {
       neighborhood: d.neighborhood,
       accessInstructions: d.accessInstructions ?? null,
       revealAddressOnRsvp: d.revealAddressOnRsvp,
+      discussionEnabled: d.discussionEnabled,
       latitude: d.latitude,
       longitude: d.longitude,
       visibility: d.visibility,
@@ -734,6 +750,17 @@ export function createApp(config: AppConfig) {
           status: "sent",
         })),
       );
+    }
+
+    if (d.ticketing) {
+      const [created] = await db.select().from(events).where(eq(events.id, eventId)).limit(1);
+      await ticketing.updateTicketing(created!, session.userId, {
+        mode: "paid",
+        priceCents: d.ticketing.priceCents,
+        currency: d.ticketing.currency,
+        refundPolicy: d.ticketing.refundPolicy,
+        confirmRefundAll: false,
+      });
     }
 
     if (d.visibility === "public") {
@@ -817,6 +844,7 @@ export function createApp(config: AppConfig) {
     if (d.neighborhood !== undefined) updates.neighborhood = d.neighborhood;
     if (d.accessInstructions !== undefined) updates.accessInstructions = d.accessInstructions;
     if (d.revealAddressOnRsvp !== undefined) updates.revealAddressOnRsvp = d.revealAddressOnRsvp;
+    if (d.discussionEnabled !== undefined) updates.discussionEnabled = d.discussionEnabled;
     if (d.latitude !== undefined) updates.latitude = d.latitude;
     if (d.longitude !== undefined) updates.longitude = d.longitude;
     if (d.visibility !== undefined) updates.visibility = d.visibility;
@@ -929,6 +957,7 @@ export function createApp(config: AppConfig) {
       neighborhood: evt.neighborhood,
       accessInstructions: evt.accessInstructions,
       revealAddressOnRsvp: evt.revealAddressOnRsvp,
+      discussionEnabled: evt.discussionEnabled,
       latitude: evt.latitude,
       longitude: evt.longitude,
       visibility: evt.visibility,
@@ -1498,77 +1527,117 @@ export function createApp(config: AppConfig) {
     return c.body(null, 204);
   });
 
-  app.post("/api/v1/events/:slug/comments", async (c) => {
-    const session = await resolveSession(c);
-    const slug = c.req.param("slug");
+  // --- Event chat (messenger timeline; posting, replying and reacting need an account) ---
+  async function loadChatEvent(c: Context, slug: string) {
     const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
-    if (!evt) return c.json({ error: "Event not found." }, 404);
+    if (!evt) return { error: c.json({ error: "Event not found." }, 404) } as const;
+    if (!evt.discussionEnabled) {
+      return { error: c.json({ error: "The host turned off the chat for this event." }, 403) } as const;
+    }
+    return { evt } as const;
+  }
+
+  async function findLiveMessage(eventId: string, messageId: string) {
+    const [row] = await db
+      .select()
+      .from(eventComments)
+      .where(and(eq(eventComments.id, messageId), eq(eventComments.eventId, eventId), isNull(eventComments.deletedAt)))
+      .limit(1);
+    return row ?? null;
+  }
+
+  app.get("/api/v1/events/:slug/messages", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to open the chat." }, 401);
+    const loaded = await loadChatEvent(c, c.req.param("slug"));
+    if ("error" in loaded) return loaded.error;
+    const { messages, count } = await listChatMessages(db, loaded.evt, session.userId);
+    applyPersonalizedCacheHeaders(c, false);
+    return c.json({ messages, count });
+  });
+
+  app.post("/api/v1/events/:slug/messages", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to join the chat." }, 401);
+    const slug = c.req.param("slug");
+    const loaded = await loadChatEvent(c, slug);
+    if ("error" in loaded) return loaded.error;
+    const { evt } = loaded;
 
     const raw = await c.req.json().catch(() => null);
-    const parsed = createCommentSchema.safeParse(raw);
-    if (!parsed.success) return c.json({ error: "Write a message before posting." }, 400);
+    const parsed = createChatMessageSchema.safeParse(raw);
+    if (!parsed.success) return c.json({ error: "Write a message before sending." }, 400);
 
-    if (!session && !parsed.data.guestName) {
-      return c.json({ error: "Sign in or add your name to comment." }, 400);
+    let parentId: string | null = null;
+    if (parsed.data.replyToId) {
+      const quoted = await findLiveMessage(evt.id, parsed.data.replyToId);
+      if (!quoted) return c.json({ error: "The message you replied to was removed." }, 404);
+      parentId = quoted.id;
     }
 
     const [inserted] = await db
       .insert(eventComments)
-      .values({
-        id: newId("cmt"),
-        eventId: evt.id,
-        authorId: session?.userId ?? null,
-        guestName: session ? null : (parsed.data.guestName ?? null),
-        body: parsed.data.body,
-      })
+      .values({ id: newId("cmt"), eventId: evt.id, authorId: session.userId, parentId, body: parsed.data.body })
       .returning();
 
-    let author = null;
-    if (session) {
-      const [u] = await db.select().from(users).where(eq(users.id, session.userId)).limit(1);
-      if (u) author = toUserSummary(u);
-    }
-
     sseHub.publish(slug, "comment_added");
-    return c.json(
-      {
-        comment: {
-          id: inserted!.id,
-          author,
-          guestName: inserted!.guestName,
-          body: inserted!.body,
-          createdAt: inserted!.createdAt.toISOString(),
-        },
-      },
-      201,
-    );
+    return c.json({ message: { id: inserted!.id } }, 201);
   });
 
-  app.delete("/api/v1/events/:slug/comments/:commentId", async (c) => {
+  app.delete("/api/v1/events/:slug/messages/:messageId", async (c) => {
     const session = await requireSession(c);
-    if (!session) return c.json({ error: "Sign in to delete comments." }, 401);
+    if (!session) return c.json({ error: "Sign in to delete messages." }, 401);
     const slug = c.req.param("slug");
-    const commentId = c.req.param("commentId");
     const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
     if (!evt) return c.json({ error: "Event not found." }, 404);
 
-    const [comment] = await db
-      .select()
-      .from(eventComments)
-      .where(and(eq(eventComments.id, commentId), eq(eventComments.eventId, evt.id)))
-      .limit(1);
-    if (!comment) return c.json({ error: "Comment not found." }, 404);
+    const message = await findLiveMessage(evt.id, c.req.param("messageId"));
+    if (!message) return c.json({ error: "Message not found." }, 404);
 
     const cohosts = await db.select().from(eventCohosts).where(eq(eventCohosts.eventId, evt.id));
-    const canManage =
+    const canDelete =
       evt.hostId === session.userId ||
       cohosts.some((ch) => ch.userId === session.userId) ||
-      comment.authorId === session.userId;
-    if (!canManage) return c.json({ error: "Only the host, co-hosts, or author can delete this comment." }, 403);
+      message.authorId === session.userId;
+    if (!canDelete) return c.json({ error: "Only the host, co-hosts, or the author can delete this message." }, 403);
 
-    await db.delete(eventComments).where(eq(eventComments.id, comment.id));
+    // Soft delete so replies that quoted it can say "Message removed".
+    await db.update(eventComments).set({ deletedAt: new Date() }).where(eq(eventComments.id, message.id));
+    await db.delete(eventCommentReactions).where(eq(eventCommentReactions.commentId, message.id));
     sseHub.publish(slug, "comment_added");
     return c.body(null, 204);
+  });
+
+  app.post("/api/v1/events/:slug/messages/:messageId/reactions", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to react." }, 401);
+    const slug = c.req.param("slug");
+    const loaded = await loadChatEvent(c, slug);
+    if ("error" in loaded) return loaded.error;
+
+    const raw = await c.req.json().catch(() => null);
+    const parsed = toggleChatReactionSchema.safeParse(raw);
+    if (!parsed.success) return c.json({ error: "Pick one of the chat reactions." }, 400);
+
+    const message = await findLiveMessage(loaded.evt.id, c.req.param("messageId"));
+    if (!message) return c.json({ error: "Message not found." }, 404);
+
+    const mine = and(
+      eq(eventCommentReactions.commentId, message.id),
+      eq(eventCommentReactions.userId, session.userId),
+      eq(eventCommentReactions.emoji, parsed.data.emoji),
+    );
+    const [existing] = await db.select().from(eventCommentReactions).where(mine).limit(1);
+    if (existing) {
+      await db.delete(eventCommentReactions).where(mine);
+    } else {
+      await db
+        .insert(eventCommentReactions)
+        .values({ commentId: message.id, userId: session.userId, emoji: parsed.data.emoji });
+    }
+
+    sseHub.publish(slug, "comment_added");
+    return c.json({ reactions: await listMessageReactions(db, message.id, session.userId) });
   });
 
   // --- Calendar Integration (.ics + Personal Live webcal:// Feed + Schedule) ---

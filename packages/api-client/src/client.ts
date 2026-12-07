@@ -12,7 +12,9 @@ import type {
   DiscoveryMetaDto,
   DiscoveryQuery,
   EventCardDto,
-  EventCommentDto,
+  ChatMessageDto,
+  ChatReaction,
+  ChatReactionDto,
   EventDetailDto,
   EventSuggestQuery,
   EventSuggestResponseDto,
@@ -487,10 +489,9 @@ export class FestitaClient {
     });
   }
 
-  async estimatePayout(slug: string, priceCents: number): Promise<PayoutEstimateDto> {
-    return this.request(
-      `/api/v1/events/${encodeURIComponent(slug)}/ticketing/estimate?priceCents=${encodeURIComponent(String(priceCents))}`,
-    );
+  /** What the organizer keeps per ticket at `priceCents`, after Festita's fee and estimated card processing. */
+  async estimatePayout(priceCents: number): Promise<PayoutEstimateDto> {
+    return this.request(`/api/v1/payments/estimate?priceCents=${encodeURIComponent(String(priceCents))}`);
   }
 
   async getTicketSales(slug: string): Promise<TicketSalesSummaryDto> {
@@ -615,21 +616,34 @@ export class FestitaClient {
     );
   }
 
-  async addComment(
-    slug: string,
-    body: string,
-    guestName?: string,
-  ): Promise<{ comment: EventCommentDto }> {
-    return this.request(`/api/v1/events/${encodeURIComponent(slug)}/comments`, {
+  // --- Event chat ---
+  /** The full chat timeline, oldest first. Needs an account. */
+  async listChatMessages(slug: string): Promise<{ messages: ChatMessageDto[]; count: number }> {
+    return this.request(`/api/v1/events/${encodeURIComponent(slug)}/messages`);
+  }
+
+  async sendChatMessage(slug: string, body: string, replyToId?: string): Promise<{ message: { id: string } }> {
+    return this.request(`/api/v1/events/${encodeURIComponent(slug)}/messages`, {
       method: "POST",
-      body: JSON.stringify({ body, guestName }),
+      body: JSON.stringify({ body, replyToId }),
     });
   }
 
-  async deleteComment(slug: string, commentId: string): Promise<void> {
+  async deleteChatMessage(slug: string, messageId: string): Promise<void> {
     await this.request(
-      `/api/v1/events/${encodeURIComponent(slug)}/comments/${encodeURIComponent(commentId)}`,
+      `/api/v1/events/${encodeURIComponent(slug)}/messages/${encodeURIComponent(messageId)}`,
       { method: "DELETE" },
+    );
+  }
+
+  async toggleChatReaction(
+    slug: string,
+    messageId: string,
+    emoji: ChatReaction,
+  ): Promise<{ reactions: ChatReactionDto[] }> {
+    return this.request(
+      `/api/v1/events/${encodeURIComponent(slug)}/messages/${encodeURIComponent(messageId)}/reactions`,
+      { method: "POST", body: JSON.stringify({ emoji }) },
     );
   }
 

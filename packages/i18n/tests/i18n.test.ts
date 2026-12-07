@@ -3,6 +3,9 @@ import {
   createFestitaI18n,
   DEFAULT_LOCALE,
   en,
+  chatDayKey,
+  chatRelativeDay,
+  formatChatTime,
   formatDateRange,
   formatEventDistance,
   formatMonthYear,
@@ -37,7 +40,7 @@ describe("@festita/i18n", () => {
     expect(i18n.t("common.discover")).toBe("Explorar");
     expect(i18n.t("attendance.going")).toBe("Vou");
     expect(i18n.t("attendance.cantMakeIt")).toBe("Não vou");
-    expect(i18n.t("common.goingCount", { count: 12 })).toBe("12 vão");
+    expect(i18n.t("common.goingCount", { count: 12 })).toBe("12 confirmados");
 
     await i18n.changeLanguage("en");
     expect(i18n.t("common.discover")).toBe("Discover");
@@ -48,16 +51,18 @@ describe("@festita/i18n", () => {
   it("pluralizes going counts and event numbers properly in pt-BR and en for 0, 1, and 2+", async () => {
     const i18n = createFestitaI18n("pt-BR");
 
-    // Going count (pt-BR distinguishes 1 "vai" from 0 and 2+ "vão")
-    expect(i18n.t("common.goingCount", { count: 0 })).toBe("0 vão");
-    expect(i18n.t("common.goingCount", { count: 1 })).toBe("1 vai");
-    expect(i18n.t("common.goingCount", { count: 2 })).toBe("2 vão");
-    expect(i18n.t("common.goingCount", { count: 12 })).toBe("12 vão");
+    // Going count (pt-BR distinguishes 0 "Ninguém confirmado", 1 "confirmado", and 2+ "confirmados")
+    expect(i18n.t("common.goingCount", { count: 0 })).toBe("Ninguém confirmado");
+    expect(i18n.t("common.goingCount", { count: 1 })).toBe("1 confirmado");
+    expect(i18n.t("common.goingCount", { count: 2 })).toBe("2 confirmados");
+    expect(i18n.t("common.goingCount", { count: 12 })).toBe("12 confirmados");
 
     // Going & maybe (nested pluralization)
-    expect(i18n.t("common.goingAndMaybe", { going: 0, maybe: 0 })).toBe("0 vão, 0 talvez");
-    expect(i18n.t("common.goingAndMaybe", { going: 1, maybe: 2 })).toBe("1 vai, 2 talvez");
-    expect(i18n.t("common.goingAndMaybe", { going: 3, maybe: 1 })).toBe("3 vão, 1 talvez");
+    expect(i18n.t("common.goingAndMaybe", { going: 0, maybe: 0 })).toBe(
+      "Ninguém confirmado, 0 talvez",
+    );
+    expect(i18n.t("common.goingAndMaybe", { going: 1, maybe: 2 })).toBe("1 confirmado, 2 talvez");
+    expect(i18n.t("common.goingAndMaybe", { going: 3, maybe: 1 })).toBe("3 confirmados, 1 talvez");
 
     // Other pt-BR event counts (including 0 overriding CLDR pt-BR "one")
     expect(i18n.t("common.friendCount", { count: 0 })).toBe("0 amigos");
@@ -92,9 +97,10 @@ describe("@festita/i18n", () => {
 
     // English parity
     await i18n.changeLanguage("en");
-    expect(i18n.t("common.goingCount", { count: 0 })).toBe("0 going");
+    expect(i18n.t("common.goingCount", { count: 0 })).toBe("No one going yet");
     expect(i18n.t("common.goingCount", { count: 1 })).toBe("1 going");
     expect(i18n.t("common.goingCount", { count: 2 })).toBe("2 going");
+    expect(i18n.t("common.goingAndMaybe", { going: 0, maybe: 2 })).toBe("No one going yet, 2 maybe");
     expect(i18n.t("common.goingAndMaybe", { going: 1, maybe: 2 })).toBe("1 going, 2 maybe");
     expect(i18n.t("discover.summaryFriends", { friends: 1, plans: 1 })).toBe(
       "1 friend, 1 active plan",
@@ -118,6 +124,28 @@ describe("@festita/i18n", () => {
     expect(formatShortDate("2026-12-20T22:00:00.000Z", "pt-BR").length).toBeGreaterThan(3);
     expect(formatDateRange("2026-12-20T20:00:00.000Z", null, "pt-BR")).toContain("às");
     expect(formatDateRange("2026-12-20T20:00:00.000Z", null, "en")).toContain("at");
+  });
+
+  it("formats compact chat timestamps and conversation counts", async () => {
+    const now = new Date("2026-12-07T20:00:00.000Z");
+    expect(formatChatTime("2026-12-07T19:59:40.000Z", "pt-BR", now)).toBe("agora");
+    expect(formatChatTime("2026-12-07T19:59:40.000Z", "en", now)).toBe("now");
+    expect(formatChatTime("2026-12-07T19:48:00.000Z", "en", now)).toBe("12 min");
+    expect(formatChatTime("2026-12-07T17:00:00.000Z", "pt-BR", now)).toBe("3 h");
+    expect(formatChatTime("2026-12-05T17:00:00.000Z", "pt-BR", now)).toContain(":");
+
+    const i18n = createFestitaI18n("pt-BR");
+    expect(i18n.t("eventDetail.conversationCount", { count: 0 })).toBe("Nenhuma mensagem");
+    expect(i18n.t("eventDetail.conversationCount", { count: 1 })).toBe("1 mensagem");
+    expect(i18n.t("eventDetail.conversationCount", { count: 5 })).toBe("5 mensagens");
+    await i18n.changeLanguage("en");
+    expect(i18n.t("eventDetail.conversationCount", { count: 3 })).toBe("3 messages");
+
+    const evening = new Date(2026, 11, 7, 21, 0);
+    expect(chatRelativeDay(new Date(2026, 11, 7, 0, 5), evening)).toBe("today");
+    expect(chatRelativeDay(new Date(2026, 11, 6, 23, 59), evening)).toBe("yesterday");
+    expect(chatRelativeDay(new Date(2026, 11, 5, 12, 0), evening)).toBeNull();
+    expect(chatDayKey(new Date(2026, 0, 3, 9, 0))).toBe("2026-01-03");
   });
 
   it("formats event distances in km/m and mi/ft across locales", () => {
