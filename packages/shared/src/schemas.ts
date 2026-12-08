@@ -242,8 +242,26 @@ export interface IpLocationDto {
 
 export interface AuthUser extends UserSummary {
   email: string;
+  /** True once the person clicked the verification link sent to `email`. */
+  emailVerified: boolean;
   calendarToken: string;
   createdAt: string;
+}
+
+// --- Account lifecycle ---
+export const deleteAccountSchema = z.object({
+  password: z.string().min(1, "Enter your password to confirm.").max(128),
+});
+export type DeleteAccountInput = z.infer<typeof deleteAccountSchema>;
+
+export const ACCOUNT_DELETION_BLOCKER_CODES = ["owns_community", "paid_event_has_sales", "has_upcoming_tickets"] as const;
+export type AccountDeletionBlockerCode = (typeof ACCOUNT_DELETION_BLOCKER_CODES)[number];
+
+/** Something that must be resolved before the account can be deleted. */
+export interface AccountDeletionBlockerDto {
+  code: AccountDeletionBlockerCode;
+  /** Communities (owns_community) or events (the other codes) involved. */
+  items: Array<{ id: string; slug: string; name: string }>;
 }
 
 export interface AuthResponse {

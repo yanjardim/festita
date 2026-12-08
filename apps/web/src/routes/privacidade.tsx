@@ -4,7 +4,7 @@ import { buildBreadcrumbJsonLd, buildSeoHead } from "@/lib/seo";
 const TITLE = "Política de Privacidade — Festita";
 const DESCRIPTION =
   "Como o Festita protege seus dados: endereço revelado só após a confirmação de presença, e-mail de convidados, localização opcional, cookies e seus direitos pela LGPD.";
-const UPDATED = "6 de dezembro de 2026";
+const UPDATED = "8 de dezembro de 2026";
 
 export const Route = createFileRoute("/privacidade")({
   head: () =>
@@ -89,6 +89,17 @@ const SECTIONS: Array<{ id: string; title: string; body: string[] }> = [
     title: "Por quanto tempo guardamos",
     body: [
       "Mantemos os dados enquanto a conta existir ou enquanto forem necessários para o evento e para obrigações legais. Ao excluir a conta, removemos ou anonimizamos seus dados pessoais, salvo o que a lei nos obrigar a manter.",
+    ],
+  },
+  {
+    id: "excluir-conta",
+    title: "Como excluir sua conta",
+    body: [
+      "Você mesmo exclui a conta, a qualquer momento, no seu perfil (na web ou no app): em “Excluir conta”, confirme com a sua senha. A exclusão é imediata e não pode ser desfeita.",
+      "O que apagamos: nome, identificador de perfil, e-mail, foto, bio, cidade e localização de casa, interesses, histórico de uso, amizades e círculos, notificações, sessões e cartões salvos (que também são removidos do provedor de pagamento).",
+      "O que acontece com o resto: os eventos futuros que você organiza são cancelados e os convidados são avisados; suas presenças em eventos futuros são liberadas e a lista de espera anda normalmente. Mensagens, comentários e posts que você escreveu continuam na conversa, mas passam a aparecer como de um “Usuário excluído”, sem nenhum dado seu.",
+      "O que guardamos: registros de pedidos e pagamentos, sem identificação pessoal, pelo prazo exigido pela legislação fiscal e contábil.",
+      "Antes de excluir, você precisa transferir ou arquivar as comunidades de que é dono, cancelar os eventos pagos futuros que já venderam ingressos (os compradores são reembolsados) e resolver ingressos que você comprou para eventos futuros (pedindo reembolso ou esperando o evento passar).",
     ],
   },
   {

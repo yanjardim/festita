@@ -10,6 +10,12 @@ import { generateOpaqueToken } from "./auth.js";
 import { CLIENT_IP_HEADER } from "./rate-limit.js";
 import { isDevelopmentOrigin, isNativeAppOrigin } from "./origins.js";
 import { claimGuestRecordsForUser } from "../services/events.js";
+import type { Mailer } from "./mailer.js";
+import { mailLocaleFromRequest, renderPasswordResetEmail, renderVerifyEmail } from "./mail-templates.js";
+
+/** Reset links are short-lived and single-use. */
+export const RESET_PASSWORD_TOKEN_TTL_SECONDS = 30 * 60;
+export const EMAIL_VERIFICATION_TTL_SECONDS = 24 * 60 * 60;
 
 export interface BetterAuthConfig {
   db: AppDb;
@@ -19,6 +25,7 @@ export interface BetterAuthConfig {
   allowedOrigins?: Iterable<string>;
   /** Better Auth's built-in per-IP limiter (off in tests). */
   rateLimitEnabled?: boolean;
+  mailer: Mailer;
 }
 
 export interface FestitaAuthSession {
@@ -37,11 +44,14 @@ export interface FestitaAuth {
   handler: (request: Request) => Promise<Response>;
   api: {
     getSession: (input: { headers: Headers }) => Promise<FestitaAuthSession | null>;
+    /** Checks the signed-in user's current password; throws (APIError) when it doesn't match. */
+    verifyPassword: (input: { body: { password: string }; headers: Headers }) => Promise<{ status: boolean }>;
   };
 }
 
 export function createBetterAuth(config: BetterAuthConfig): FestitaAuth {
-  const { db, secret, publicApiUrl, publicWebUrl, allowedOrigins = [] } = config;
+  const { db, secret, publicApiUrl, publicWebUrl, allowedOrigins = [], mailer } = config;
+  const webBase = publicWebUrl.replace(/\/+$/, "");
   const isProd = process.env.NODE_ENV === "production";
   const allowDevOrigins = !isProd;
   const configuredOrigins = [...allowedOrigins];
@@ -64,6 +74,42 @@ export function createBetterAuth(config: BetterAuthConfig): FestitaAuth {
       minPasswordLength: 8,
       maxPasswordLength: 128,
       autoSignIn: true,
+      // Never blocks sign-in for now; verification gates guest-record claiming instead.
+      requireEmailVerification: false,
+      resetPasswordTokenExpiresIn: RESET_PASSWORD_TOKEN_TTL_SECONDS,
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: async ({ user, token }, request) => {
+        // Link straight to the web reset page (mobile opens it in the browser too).
+        const url = `${webBase}/redefinir-senha?token=${encodeURIComponent(token)}`;
+        const mail = renderPasswordResetEmail({
+          locale: mailLocaleFromRequest(request),
+          name: (user as { displayName?: string | null }).displayName ?? user.name,
+          url,
+          expiresInMinutes: RESET_PASSWORD_TOKEN_TTL_SECONDS / 60,
+        });
+        await mailer.sendMail({ to: user.email, ...mail });
+      },
+    },
+    emailVerification: {
+      sendOnSignUp: true,
+      autoSignInAfterVerification: false,
+      expiresIn: EMAIL_VERIFICATION_TTL_SECONDS,
+      sendVerificationEmail: async ({ user, token }, request) => {
+        const callbackURL = `${webBase}/verificar-email`;
+        const url = `${publicApiUrl.replace(/\/+$/, "")}/api/auth/verify-email?token=${encodeURIComponent(token)}&callbackURL=${encodeURIComponent(callbackURL)}`;
+        const mail = renderVerifyEmail({
+          locale: mailLocaleFromRequest(request),
+          name: (user as { displayName?: string | null }).displayName ?? user.name,
+          url,
+        });
+        await mailer.sendMail({ to: user.email, ...mail });
+      },
+      // Guest RSVPs/invites made with this email only move to the account once the
+      // person proves they own the inbox (otherwise anyone could sign up with someone
+      // else's email and take over their RSVPs).
+      afterEmailVerification: async (user) => {
+        await claimGuestRecordsForUser(db, user.id, user.email.toLowerCase());
+      },
     },
     session: {
       expiresIn: 60 * 60 * 24 * 30,
@@ -231,9 +277,6 @@ export function createBetterAuth(config: BetterAuthConfig): FestitaAuth {
                 calendarToken: generateOpaqueToken(24),
               },
             };
-          },
-          after: async (user) => {
-            await claimGuestRecordsForUser(db, user.id, user.email.toLowerCase());
           },
         },
       },

@@ -1,6 +1,7 @@
 import type { Migration } from "./runner.js";
 import { baseline } from "./0001_baseline.js";
 import { backfillEventSearchText } from "./0002_backfill_event_search_text.js";
+import { accountDeletion } from "./0003_account_deletion.js";
 
 /**
  * Every migration, in apply order. Ids must be strictly ascending.
@@ -9,4 +10,4 @@ import { backfillEventSearchText } from "./0002_backfill_event_search_text.js";
  * with the next id, then append it here. Never edit or remove an entry that has
  * shipped. See docs/database.md.
  */
-export const MIGRATIONS: readonly Migration[] = [baseline, backfillEventSearchText];
+export const MIGRATIONS: readonly Migration[] = [baseline, backfillEventSearchText, accountDeletion];

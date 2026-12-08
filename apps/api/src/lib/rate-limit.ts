@@ -229,6 +229,8 @@ export function festitaRateLimitPolicies(rules: RateLimitRules): RateLimitPolicy
         path.startsWith("/api/") && !path.startsWith("/api/auth/") && !path.startsWith("/api/v1/payments/webhooks/"),
     },
     { name: "auth", rule: rules.auth, methods: ["POST"], match: (path) => AUTH_ABUSE_PATH.test(path), keyBy: "ip" },
+    // Account deletion asks for the password again, so cap guesses per account like sign-in.
+    { name: "auth", rule: rules.auth, methods: ["DELETE"], match: (path) => path === "/api/v1/me" },
     { name: "uploads", rule: rules.uploads, methods: ["POST"], match: (path) => path.startsWith("/api/v1/uploads/") },
     { name: "content", rule: rules.content, methods: ["POST"], match: (path) => CONTENT_PATH.test(path) },
     // Geocoding never needs the session, so key it by IP instead of paying for a lookup per keystroke.

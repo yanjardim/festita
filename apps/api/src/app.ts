@@ -87,6 +87,9 @@ import { clampResponsiveWidth, createLocalStorage } from "./lib/storage.js";
 import { createPaymentProviderRegistry } from "./payments/registry.js";
 import { paymentErrorResponse, registerPaymentRoutes } from "./payments/routes.js";
 import { registerCommunityRoutes } from "./routes/communities.js";
+import { registerAccountRoutes } from "./routes/account.js";
+import { createAccountService } from "./services/accounts.js";
+import { createMailerFromEnv, type Mailer } from "./lib/mailer.js";
 import { PaymentsService } from "./payments/service.js";
 import { TicketingService } from "./services/ticketing.js";
 import { createNotificationsForUsers } from "./services/notifications.js";
@@ -125,6 +128,8 @@ export interface AppConfig {
   publicWebUrl: string;
   publicApiUrl: string;
   uploadsDir: string;
+  /** Transactional email transport (defaults to Resend when configured, else console). */
+  mailer?: Mailer;
   payments?: {
     /** Provider that takes new payments (defaults to PAYMENT_PROVIDER or "sandbox"). */
     activeProvider?: string;
@@ -150,6 +155,7 @@ function toAuthUser(u: typeof users.$inferSelect): AuthUser {
   return {
     id: u.id,
     email: u.email,
+    emailVerified: u.emailVerified,
     handle: u.handle,
     displayName: u.displayName,
     avatarUrl: u.avatarUrl ?? u.image ?? null,
@@ -184,6 +190,8 @@ export function createApp(config: AppConfig) {
     return detail ? ticketing.decorateDetail(detail, viewerUserId) : null;
   }
   const storage = createLocalStorage(uploadsDir);
+  const mailer = config.mailer ?? createMailerFromEnv();
+  const accountService = createAccountService({ db, ticketing, payments, storage, sseHub, mailer });
   const allowedOrigins = new Set<string>(
     [
       publicWebUrl,
@@ -208,6 +216,7 @@ export function createApp(config: AppConfig) {
     publicWebUrl,
     allowedOrigins,
     rateLimitEnabled,
+    mailer,
   });
   const app = new Hono();
   installErrorHandling(app, { isProduction: process.env.NODE_ENV === "production" });
@@ -366,6 +375,8 @@ export function createApp(config: AppConfig) {
     requireSession,
     isAllowedReturnUrl,
   });
+
+  registerAccountRoutes(app, { db, auth, accounts: accountService, requireSession });
 
   // --- Health ---
   app.get("/health", (c) => c.json({ ok: true, service: "festita-api", auth: "better-auth", timestamp: new Date().toISOString() }));
@@ -2037,6 +2048,7 @@ export function createApp(config: AppConfig) {
       .where(
         and(
           ne(users.id, session.userId),
+          isNull(users.deletedAt),
           or(ilike(users.handle, pattern), ilike(users.displayName, pattern)),
         ),
       )
@@ -2353,5 +2365,5 @@ export function createApp(config: AppConfig) {
     });
   });
 
-  return Object.assign(app, { services: { payments, ticketing, sandbox } });
+  return Object.assign(app, { services: { payments, ticketing, sandbox, accounts: accountService, mailer } });
 }

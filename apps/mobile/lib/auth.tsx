@@ -72,6 +72,8 @@ interface MobileAuthContextValue {
   updateProfile: (input: UpdateProfileInput) => Promise<void>;
   uploadAvatar: (file: MobileUploadPayload) => Promise<void>;
   refreshUser: () => Promise<void>;
+  /** Permanently deletes the account (password required), then drops the local session. */
+  deleteAccount: (password: string) => Promise<void>;
 }
 
 const MobileAuthContext = React.createContext<MobileAuthContextValue | null>(null);
@@ -150,6 +152,12 @@ export function MobileAuthProvider({ children }: { children: React.ReactNode }) 
     }
   }, []);
 
+  const deleteAccount = React.useCallback(async (password: string) => {
+    await mobileApi.deleteAccount(password);
+    await mobileTokenStore.clearTokens();
+    setUser(null);
+  }, []);
+
   const updateProfile = React.useCallback(async (input: UpdateProfileInput) => {
     const res = await mobileApi.updateProfile(input);
     setUser(res.user);
@@ -162,7 +170,7 @@ export function MobileAuthProvider({ children }: { children: React.ReactNode }) 
 
   return (
     <MobileAuthContext.Provider
-      value={{ user, loading, login, register, logout, updateProfile, uploadAvatar, refreshUser }}
+      value={{ user, loading, login, register, logout, updateProfile, uploadAvatar, refreshUser, deleteAccount }}
     >
       {children}
     </MobileAuthContext.Provider>

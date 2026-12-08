@@ -1,4 +1,5 @@
 import type {
+  AccountDeletionBlockerDto,
   AuthResponse,
   AuthUser,
   BringItemDto,
@@ -264,6 +265,50 @@ export class FestitaClient {
 
   async me(): Promise<{ user: AuthUser }> {
     return this.request<{ user: AuthUser }>("/api/v1/auth/me");
+  }
+
+  // --- Account lifecycle ---
+
+  /** Emails a reset link if the address has an account. Always resolves the same way (no account probing). */
+  async requestPasswordReset(email: string): Promise<void> {
+    await this.request<unknown>("/api/auth/request-password-reset", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
+  }
+
+  /** Sets a new password with the token from the reset email. Signs out every other session. */
+  async resetPassword(token: string, newPassword: string): Promise<void> {
+    await this.request<unknown>("/api/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({ token, newPassword }),
+    });
+  }
+
+  /** Re-sends the verification link to the signed-in user's email. */
+  async sendVerificationEmail(email: string): Promise<void> {
+    await this.request<unknown>("/api/auth/send-verification-email", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
+  }
+
+  /** What has to be resolved before the account can be deleted (empty when nothing). */
+  async getAccountDeletionBlockers(): Promise<{ blockers: AccountDeletionBlockerDto[] }> {
+    return this.request<{ blockers: AccountDeletionBlockerDto[] }>("/api/v1/me/deletion-blockers");
+  }
+
+  /**
+   * Permanently deletes the signed-in account (password required for email accounts),
+   * then drops the local session. Throws ApiError with code "invalid_password" or a
+   * blocker code ("owns_community", "paid_event_has_sales", "has_upcoming_tickets").
+   */
+  async deleteAccount(password: string): Promise<void> {
+    await this.request<void>("/api/v1/me", {
+      method: "DELETE",
+      body: JSON.stringify({ password }),
+    });
+    if (this.tokenStore) await this.tokenStore.clearTokens();
   }
 
   async updateProfile(input: UpdateProfileInput): Promise<{ user: AuthUser }> {
