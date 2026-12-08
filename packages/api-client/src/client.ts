@@ -79,7 +79,13 @@ import type {
   RemoveContentInput,
   SuspendUserInput,
   UpdateReportInput,
+  AdminMetricsDays,
+  AdminMetricsDto,
+  AnalyticsEventInput,
+  AnalyticsPlatform,
 } from "@festita/shared";
+
+const ANALYTICS_EVENTS_PATH = "/api/v1/analytics/events";
 
 export class ApiError extends Error {
   constructor(
@@ -108,6 +114,11 @@ export interface FestitaClientOptions {
   fetchImpl?: typeof fetch;
   credentials?: RequestCredentials;
   getAnonId?: () => string | null | Promise<string | null>;
+  /**
+   * Sent as `X-Festita-Platform` on every request, so events the API records (sign-ups,
+   * RSVPs) are attributed to the right app. Leave unset on web (the API defaults to "web").
+   */
+  platform?: AnalyticsPlatform;
 }
 
 export class FestitaClient {
@@ -116,6 +127,7 @@ export class FestitaClient {
   private readonly fetchImpl: typeof fetch;
   private readonly credentials?: RequestCredentials;
   private readonly getAnonId?: () => string | null | Promise<string | null>;
+  private readonly platform?: AnalyticsPlatform;
 
   constructor(options: FestitaClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
@@ -123,6 +135,7 @@ export class FestitaClient {
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
     this.credentials = options.credentials;
     this.getAnonId = options.getAnonId;
+    this.platform = options.platform;
   }
 
   getBaseUrl(): string {
@@ -155,7 +168,12 @@ export class FestitaClient {
       headers.set("Cookie", cookieHeader);
     }
 
-    const anonId = this.getAnonId ? await this.getAnonId() : null;
+    if (this.platform && !headers.has("x-festita-platform")) {
+      headers.set("x-festita-platform", this.platform);
+    }
+
+    // Product analytics is cookieless: never attach the long-lived anon id to it.
+    const anonId = this.getAnonId && path !== ANALYTICS_EVENTS_PATH ? await this.getAnonId() : null;
     if (anonId && !headers.has("x-festita-anon-id")) {
       headers.set("x-festita-anon-id", anonId);
     }
@@ -414,6 +432,23 @@ export class FestitaClient {
       method: "PUT",
       body: JSON.stringify(input),
     });
+  }
+
+  /** Product analytics batch (≤ 20 events). Prefer AnalyticsQueue over calling this directly. */
+  async sendAnalyticsEvents(
+    events: AnalyticsEventInput[],
+    options?: { keepalive?: boolean },
+  ): Promise<{ recorded: number }> {
+    return this.request<{ recorded: number }>(ANALYTICS_EVENTS_PATH, {
+      method: "POST",
+      body: JSON.stringify({ events }),
+      keepalive: options?.keepalive,
+    });
+  }
+
+  /** Platform admins only. */
+  async getAdminMetrics(days: AdminMetricsDays = 7, options?: { signal?: AbortSignal }): Promise<AdminMetricsDto> {
+    return this.request(`/api/v1/admin/metrics?days=${days}`, { signal: options?.signal });
   }
 
   async trackSignals(

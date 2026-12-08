@@ -71,6 +71,25 @@ describe("versioned migrations", { timeout: 30_000 }, () => {
     expect(history.every((r) => /^[0-9a-f]{64}$/.test(r.checksum))).toBe(true);
   });
 
+  it("0005 creates the cookieless analytics tables", async () => {
+    const db = await emptyDb();
+    await migrate(db, { log: silent });
+
+    expect(MIGRATIONS.find((m) => m.id === 5)?.name).toBe("analytics");
+    expect(await tableExists(db, "analytics_events")).toBe(true);
+    expect(await tableExists(db, "analytics_salts")).toBe(true);
+    const columns = await rows<{ column_name: string }>(
+      db,
+      `SELECT column_name FROM information_schema.columns WHERE table_name = 'analytics_events' ORDER BY column_name`,
+    );
+    const names = columns.map((c) => c.column_name);
+    expect(names).toEqual(
+      expect.arrayContaining(["name", "path", "props", "platform", "signed_in", "visitor_hash", "occurred_at"]),
+    );
+    // Nothing that could identify a person.
+    for (const forbidden of ["user_id", "email", "ip", "user_agent", "query"]) expect(names).not.toContain(forbidden);
+  });
+
   it("is a no-op when re-run", async () => {
     const db = await emptyDb();
     await migrate(db, { log: silent });

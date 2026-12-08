@@ -76,6 +76,8 @@ export class TicketingService {
     private readonly hooks: {
       /** Called whenever attendance for an event changes (for realtime updates). */
       onEventChanged: (slug: string) => void;
+      /** Called once when a paid ticket is confirmed (for product analytics). */
+      onTicketPurchased?: (info: { method: string }) => Promise<void> | void;
     },
   ) {
     payments.registerHandler("ticket_order", {
@@ -695,6 +697,7 @@ export class TicketingService {
     if (!order) return;
     const [evt] = order.eventId ? await this.db.select().from(events).where(eq(events.id, order.eventId)).limit(1) : [];
 
+    let confirmed = false;
     const refundReason = await (async (): Promise<string | null> => {
       if (order.status === "paid" || order.status === "refund_pending" || order.status === "refunded") {
         // A second payment for the same order (e.g. Pix paid after a card succeeded).
@@ -710,9 +713,14 @@ export class TicketingService {
           if (seats.available !== null && seats.available < 1) return "seat_unavailable";
         }
         await this.confirmOrder(order, evt, payment);
+        confirmed = true;
         return null;
       });
     })();
+
+    if (confirmed) {
+      await this.hooks.onTicketPurchased?.({ method: payment.method });
+    }
 
     if (refundReason) {
       if (refundReason !== "duplicate_payment") {

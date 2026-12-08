@@ -237,6 +237,7 @@ describe("festitaRateLimitPolicies", () => {
     ["GET", "/api/v1/geo/search", ["geo", "global"]],
     ["GET", "/api/v1/geo/reverse", ["geo", "global"]],
     ["POST", "/api/v1/signals", ["global", "signals"]],
+    ["POST", "/api/v1/analytics/events", ["analytics", "global"]],
     ["GET", "/api/v1/events", ["global"]],
     ["POST", "/api/v1/payments/webhooks/stripe", []],
     ["GET", "/health", []],
@@ -248,6 +249,7 @@ describe("festitaRateLimitPolicies", () => {
   it("keys auth and geo limits by IP", () => {
     expect(policies.find((p) => p.name === "auth")!.keyBy).toBe("ip");
     expect(policies.find((p) => p.name === "geo")!.keyBy).toBe("ip");
+    expect(policies.find((p) => p.name === "analytics")!.keyBy).toBe("ip");
   });
 
   it("keys the global limit by IP on Better Auth routes and by user elsewhere", () => {
