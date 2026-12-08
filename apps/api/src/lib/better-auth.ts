@@ -27,6 +27,11 @@ export interface BetterAuthConfig {
   /** Better Auth's built-in per-IP limiter (off in tests). */
   rateLimitEnabled?: boolean;
   mailer: Mailer;
+  /**
+   * Called once after an account is created from a client request (not from server-side
+   * calls such as seeding). Must not throw.
+   */
+  onUserCreated?: (info: { headers: Headers; method: "email" | "social" | "other" }) => Promise<void>;
 }
 
 export interface FestitaAuthSession {
@@ -244,6 +249,13 @@ export function createBetterAuth(config: BetterAuthConfig): FestitaAuth {
       },
       user: {
         create: {
+          after: async (_user, ctx) => {
+            const headers = ctx?.request?.headers ?? ctx?.headers;
+            if (!config.onUserCreated || !headers) return;
+            const path = ctx?.path ?? "";
+            const method = path.includes("/sign-up/email") ? "email" : path.includes("/callback") ? "social" : "other";
+            await config.onUserCreated({ headers, method });
+          },
           before: async (user) => {
             const rawDisplayName =
               typeof user.displayName === "string" && user.displayName.trim().length > 0

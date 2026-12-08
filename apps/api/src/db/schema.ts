@@ -1,9 +1,12 @@
 import {
   type AnyPgColumn,
+  bigserial,
   boolean,
+  date,
   doublePrecision,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -992,3 +995,32 @@ export const userBlocks = pgTable(
   },
   (t) => [primaryKey({ columns: [t.blockerId, t.blockedId] }), index("idx_user_blocks_blocked").on(t.blockedId)],
 );
+
+// --- Product analytics (cookieless; see migrations/0005_analytics.ts) ---
+
+export const analyticsEvents = pgTable(
+  "analytics_events",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    name: text("name").notNull(),
+    /** Normalized route path ("/e/:slug"), never a query string or a private slug. */
+    path: text("path"),
+    props: jsonb("props").$type<Record<string, string | number | boolean>>().notNull().default({}),
+    platform: text("platform").notNull().default("web"), // web | ios | android | unknown
+    signedIn: boolean("signed_in").notNull().default(false),
+    /** sha256(daily salt + IP + user agent), truncated; null when there was no client request. */
+    visitorHash: text("visitor_hash"),
+    origin: text("origin").notNull().default("client"), // client | server
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("idx_analytics_events_occurred").on(t.occurredAt),
+    index("idx_analytics_events_name_occurred").on(t.name, t.occurredAt),
+  ],
+);
+
+export const analyticsSalts = pgTable("analytics_salts", {
+  day: date("day", { mode: "string" }).primaryKey(),
+  salt: text("salt").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
