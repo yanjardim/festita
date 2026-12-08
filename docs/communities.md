@@ -4,7 +4,7 @@ A community is a lasting group (a run club, a book club, a collective) that host
 has its own discussions and polls between them. People join a community once and see everything it
 does in one place.
 
-Status: product rules agreed 2026-12-07. Design (plan + mockups) comes next, then implementation.
+Status: product rules agreed 2026-12-07. Implemented on API, web and mobile (2026-12-08).
 
 ## Product rules
 
