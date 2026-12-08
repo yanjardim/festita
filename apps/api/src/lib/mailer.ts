@@ -111,5 +111,9 @@ export function createMailerFromEnv(env: Record<string, string | undefined> = pr
   if (apiKey && from) return createResendMailer({ apiKey, from });
   // Test runs keep mail in memory instead of flooding the output.
   if (env.NODE_ENV === "test") return createMemoryMailer();
+  if (env.NODE_ENV === "production") {
+    // Nobody receives reset/verification emails, and their single-use links end up in the logs.
+    console.warn("[festita-mail] RESEND_API_KEY / MAIL_FROM not set: emails are only logged to the console.");
+  }
   return createConsoleMailer();
 }
