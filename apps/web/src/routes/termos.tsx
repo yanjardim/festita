@@ -99,7 +99,16 @@ function buildSections(
     id: "cancelamentos",
     title: "Cancelamentos e alterações",
     body: [
-      "Quem organiza pode alterar ou cancelar um evento. Nesse caso, a página passa a indicar o cancelamento ou a nova informação, e quem confirmou presença é avisado. Eventos gratuitos não geram cobrança; combinados financeiros entre quem organiza e quem participa ficam fora do Festita e sob responsabilidade das partes.",
+      "Quem organiza pode alterar ou cancelar um evento. Nesse caso, a página passa a indicar o cancelamento ou a nova informação, e quem confirmou presença é avisado. Eventos gratuitos não geram cobrança. Fora dos ingressos vendidos pelo Festita, combinados financeiros entre quem organiza e quem participa ficam fora do Festita e sob responsabilidade das partes.",
+    ],
+  },
+  {
+    id: "ingressos",
+    title: "Ingressos pagos",
+    body: [
+      "Quem organiza pode vender ingressos pelo Festita depois de cadastrar uma conta de recebimento no nosso provedor de pagamentos. O pagamento é feito por cartão (à vista ou parcelado, com juros do parcelamento pagos por quem compra) ou Pix, e o valor vai direto para quem organiza pelo provedor, já descontadas a taxa do Festita e a taxa de processamento. O Festita não guarda o dinheiro de quem organiza nem os dados completos do seu cartão.",
+      "Cada evento pago mostra a sua política de reembolso antes da compra: sem reembolso, reembolso até 7 dias antes ou reembolso até 48 horas antes do evento. Dentro do prazo, cancelar o ingresso devolve 100% do valor pago. Se quem organiza cancelar ou excluir o evento, ou se o Festita remover o evento por violar estes Termos, todos os ingressos são reembolsados integralmente. Os reembolsos voltam pelo mesmo meio de pagamento, no prazo do provedor.",
+      "Quem organiza é responsável por realizar o evento como anunciado. Em caso de problema com um ingresso, fale com a gente pela página de contato.",
     ],
   },
   {
