@@ -4,6 +4,7 @@ import {
   ANALYTICS_EVENTS,
   ANALYTICS_EVENT_OWNER,
   ANALYTICS_PLATFORMS,
+  findPiiShapedAnalyticsProp,
   type AdminMetricsDays,
   type AdminMetricsDto,
   type AnalyticsBatchInput,
@@ -131,21 +132,8 @@ export function isBotUserAgent(userAgent: string | null | undefined): boolean {
   return BOT_UA.test(ua);
 }
 
-const EMAIL_LIKE = /[^\s@]+@[^\s@]+\.[^\s@]+/;
-const URL_LIKE = /https?:\/\/|www\./i;
-
-/**
- * Props are already bounded by the shared schema; this catches values that still look like
- * personal data (emails, phone numbers, CPFs, URLs). Returns the offending key.
- */
-export function findPiiShapedProp(props: AnalyticsProps | undefined): string | null {
-  if (!props) return null;
-  for (const [key, value] of Object.entries(props)) {
-    if (typeof value !== "string") continue;
-    if (EMAIL_LIKE.test(value) || URL_LIKE.test(value) || value.replace(/\D/g, "").length >= 8) return key;
-  }
-  return null;
-}
+/** Values that look like personal data; see the shared definition. */
+export const findPiiShapedProp = findPiiShapedAnalyticsProp;
 
 export function parsePlatformHeader(value: string | null | undefined): AnalyticsPlatform {
   const platform = value?.trim().toLowerCase();

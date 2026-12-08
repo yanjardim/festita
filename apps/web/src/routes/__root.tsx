@@ -16,6 +16,7 @@ import appCss from "@/styles/app.css?url";
 import { Header } from "@/components/Header";
 import { MobileBottomNav, isFullScreenChatPath } from "@/components/MobileBottomNav";
 import { FestitaLogo } from "@/components/FestitaLogo";
+import { AnalyticsPageViews } from "@/components/AnalyticsPageViews";
 import { getBrowserPublicApiUrl, getPublicApiUrl } from "@/lib/api";
 import { MediaOriginProvider, deriveMediaOriginFromRequest } from "@/lib/media";
 import { AuthProvider, SESSION_COOKIE_NAMES, hasSessionCookieInHeader } from "@/lib/auth";
@@ -302,6 +303,7 @@ function RootDocument({ queryClient }: { queryClient: QueryClient }) {
             </WebI18nProvider>
           </QueryClientProvider>
         </MediaOriginProvider>
+        <AnalyticsPageViews />
         <Scripts />
       </body>
     </html>

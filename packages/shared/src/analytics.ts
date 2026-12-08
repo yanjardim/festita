@@ -10,7 +10,7 @@ import { z } from "zod";
 export const ANALYTICS_EVENTS = [
   /** A page or screen was shown. `path` is required. */
   "page_view",
-  /** Landing page call to action. props: source */
+  /** Landing page call to action. props: source, channel (which CTA: "signup" | "explore" | "host") */
   "landing_cta_clicked",
   /** An account was created. props: method ("email") */
   "sign_up_completed",
@@ -131,3 +131,20 @@ export function isClientAnalyticsEvent(name: AnalyticsEventName): boolean {
 export const ANALYTICS_PLATFORMS = ["web", "ios", "android"] as const;
 export type AnalyticsPlatform = (typeof ANALYTICS_PLATFORMS)[number];
 export const ANALYTICS_PLATFORM_HEADER = "X-Festita-Platform";
+
+const EMAIL_LIKE = /[^\s@]+@[^\s@]+\.[^\s@]+/;
+const URL_LIKE = /https?:\/\/|www\./i;
+
+/**
+ * Props are bounded by {@link analyticsPropsSchema}; this also catches values that still look
+ * like personal data (emails, phone numbers, CPFs, URLs). Returns the offending key, or null.
+ * The API rejects a batch containing one, so clients drop such events before sending.
+ */
+export function findPiiShapedAnalyticsProp(props: AnalyticsProps | undefined): string | null {
+  if (!props) return null;
+  for (const [key, value] of Object.entries(props)) {
+    if (typeof value !== "string") continue;
+    if (EMAIL_LIKE.test(value) || URL_LIKE.test(value) || value.replace(/\D/g, "").length >= 8) return key;
+  }
+  return null;
+}

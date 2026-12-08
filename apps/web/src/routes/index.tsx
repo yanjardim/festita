@@ -27,6 +27,7 @@ import {
   type InitialLocationSnapshot,
 } from "@/lib/location";
 import { trackWebEventClick, trackWebImpressions } from "@/lib/signals";
+import { track } from "@/lib/analytics";
 import {
   buildFaqJsonLd,
   buildItemListJsonLd,
@@ -303,7 +304,12 @@ function PublicLanding() {
 
               <div className="mt-8 flex flex-wrap items-center gap-3">
                 <Button asChild size="lg" className="h-12 px-6 text-sm">
-                  <Link to="/auth">{t("landing.createAccountCta")}</Link>
+                  <Link
+                    to="/auth"
+                    onClick={() => track("landing_cta_clicked", { source: "landing_hero", channel: "signup" })}
+                  >
+                    {t("landing.createAccountCta")}
+                  </Link>
                 </Button>
                 <Button
                   asChild
@@ -311,7 +317,10 @@ function PublicLanding() {
                   variant="outline"
                   className="h-12 border-white/22 bg-white/8 px-6 text-sm text-white hover:bg-white/16 hover:text-white"
                 >
-                  <Link to="/discover">
+                  <Link
+                    to="/discover"
+                    onClick={() => track("landing_cta_clicked", { source: "landing_hero", channel: "explore" })}
+                  >
                     <Compass className="h-4 w-4" />
                     {t("landing.exploreCta")}
                   </Link>
@@ -539,7 +548,11 @@ function PublicLanding() {
 
           <div className="flex flex-wrap items-center gap-3">
             <Button asChild size="lg" className="h-12 px-6">
-              <Link to="/auth" search={{ redirect: "/create" }}>
+              <Link
+                to="/auth"
+                search={{ redirect: "/create" }}
+                onClick={() => track("landing_cta_clicked", { source: "landing_footer", channel: "host" })}
+              >
                 <Plus className="h-4 w-4" />
                 {t("landing.hostFirstCta")}
               </Link>
@@ -550,7 +563,12 @@ function PublicLanding() {
               variant="outline"
               className="h-12 border-white/22 bg-white/8 px-6 text-white hover:bg-white/16 hover:text-white"
             >
-              <Link to="/auth">{t("landing.createAccountCta")}</Link>
+              <Link
+                to="/auth"
+                onClick={() => track("landing_cta_clicked", { source: "landing_footer", channel: "signup" })}
+              >
+                {t("landing.createAccountCta")}
+              </Link>
             </Button>
           </div>
         </div>
