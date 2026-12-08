@@ -15,6 +15,7 @@ import {
   buildOutlookCalendarUrl,
   type EventDetailDto,
   type FriendshipDto,
+  type RsvpStatus,
 } from "@festita/shared";
 import { useTranslation } from "@festita/i18n";
 import { TicketCard, TicketDivider } from "./ui/card";
@@ -44,6 +45,10 @@ export interface TicketRsvpDockProps {
   guestEmail: string;
   onGuestEmailSaved: (email: string) => void;
   onEventUpdated: (event: EventDetailDto) => void;
+  /** Called after an RSVP is saved, with the status the server recorded. */
+  onRsvpSaved?: (status: RsvpStatus) => void;
+  /** Rendered right under the RSVP ticket (e.g. the "host your own plan" prompt). */
+  afterTicket?: React.ReactNode;
 }
 
 export function TicketRsvpDock({
@@ -51,6 +56,8 @@ export function TicketRsvpDock({
   guestEmail,
   onGuestEmailSaved,
   onEventUpdated,
+  onRsvpSaved,
+  afterTicket,
 }: TicketRsvpDockProps) {
   const { t } = useTranslation();
   const { user, toast } = useAuth();
@@ -140,6 +147,7 @@ export function TicketRsvpDock({
       }
       onEventUpdated(res.event);
       setGuestModalOpen(false);
+      onRsvpSaved?.(res.rsvp.status);
       if (res.rsvp.status === "waitlisted") {
         toast(
           t("attendance.toastWaitlist", { position: res.rsvp.waitlistPosition ?? 1 }),
@@ -421,6 +429,8 @@ export function TicketRsvpDock({
           )}
         </div>
       </TicketCard>
+
+      {afterTicket}
 
       {/* Guest List Summary */}
       <div className="rounded-[var(--radius-poster)] border border-[var(--border)] bg-[var(--card)] p-4">

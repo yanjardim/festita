@@ -38,7 +38,7 @@ import {
   Users,
 } from "lucide-react-native";
 import { ApiError } from "@festita/api-client";
-import type { CommunityBadgeDto } from "@festita/shared";
+import { getHostCtaVisibility, type CommunityBadgeDto } from "@festita/shared";
 import { festitaColors, festitaRadii } from "@festita/design-tokens";
 import {
   formatShortDate,
@@ -60,6 +60,8 @@ import { EventConversation } from "@/components/ui/EventConversation";
 import { MobileCommunityPennant } from "@/components/communities/MobileCommunityPennant";
 import { useEventStream } from "@/lib/event-stream";
 import { useMobileSafety } from "@/components/safety/MobileSafety";
+import { HostCtaFooterPrompt, HostCtaRsvpPrompt } from "@/components/HostCtaPrompt";
+import { dismissMobileHostCta, readMobileHostCtaDismissedAt } from "@/lib/host-cta";
 
 const C = festitaColors.light;
 const HERO_HEIGHT = 286;
@@ -69,7 +71,7 @@ export default function MobileEventDetailScreen() {
   const locale = normalizeLocale(i18n.language);
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const router = useRouter();
-  const { user } = useMobileAuth();
+  const { user, loading: authLoading } = useMobileAuth();
   const insets = useSafeAreaInsets();
 
   const scrollY = useSharedValue(0);
@@ -87,6 +89,38 @@ export default function MobileEventDetailScreen() {
   const [pollOptionsText, setPollOptionsText] = React.useState("");
   const [showBringForm, setShowBringForm] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
+  // "Host your own plan" prompt: shown after this visitor saves an RSVP, hidden for 30 days once dismissed.
+  const [justRsvped, setJustRsvped] = React.useState(false);
+  const [hostCtaDismissal, setHostCtaDismissal] = React.useState<{
+    ready: boolean;
+    at: number | null;
+  }>({ ready: false, at: null });
+
+  React.useEffect(() => {
+    setJustRsvped(false);
+  }, [slug]);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    void readMobileHostCtaDismissedAt().then((at) => {
+      if (!cancelled) setHostCtaDismissal({ ready: true, at });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleHostCtaDismiss = React.useCallback(() => {
+    const now = Date.now();
+    setHostCtaDismissal({ ready: true, at: now });
+    void dismissMobileHostCta(now);
+  }, []);
+
+  const handleHostCtaCreate = React.useCallback(() => {
+    if (user) router.push("/(tabs)/create");
+    // Signed-out guests sign up first, then land on Create.
+    else router.push({ pathname: "/(tabs)/profile", params: { next: "create" } });
+  }, [user, router]);
 
   const { data, refetch, isLoading, error } = useQuery({
     queryKey: ["mobile-event", slug, guestEmail],
@@ -171,6 +205,7 @@ export default function MobileEventDetailScreen() {
         guestEmail: user ? undefined : guestEmail.trim(),
       });
       await refetch();
+      setJustRsvped(res.rsvp.status !== "cant_go");
       if (res.rsvp.status === "waitlisted") {
         Alert.alert(
           t("attendance.waitlistedBadge"),
@@ -293,6 +328,16 @@ export default function MobileEventDetailScreen() {
   const hasBring = event.bringItems.length > 0;
   const showPolls = hasPolls || showPollForm;
   const showBring = hasBring || showBringForm;
+  const hostCta =
+    hostCtaDismissal.ready && !authLoading
+      ? getHostCtaVisibility({
+          event,
+          viewerId: user?.id ?? null,
+          justRsvped,
+          dismissedAt: hostCtaDismissal.at,
+        })
+      : { rsvpConfirmation: false, footer: false };
+
   const canStartPoll = Boolean(user) && !showPolls;
   const canStartBring = Boolean(user) && !showBring;
 
@@ -555,6 +600,10 @@ export default function MobileEventDetailScreen() {
               </View>
             </View>
           </TicketCard>
+
+          {hostCta.rsvpConfirmation ? (
+            <HostCtaRsvpPrompt onCreate={handleHostCtaCreate} onDismiss={handleHostCtaDismiss} />
+          ) : null}
 
           {/* Who's going attendee facepile */}
           {event.attendees.filter((a) => a.status === "going" || a.status === "maybe").length >
@@ -953,6 +1002,10 @@ export default function MobileEventDetailScreen() {
               )}
             </View>
           )}
+
+          {hostCta.footer ? (
+            <HostCtaFooterPrompt onCreate={handleHostCtaCreate} onDismiss={handleHostCtaDismiss} />
+          ) : null}
         </View>
       </KeyboardFormScrollView>
 

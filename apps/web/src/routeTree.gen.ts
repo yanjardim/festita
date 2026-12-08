@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CalendarRouteImport } from './routes/calendar'
 import { Route as ComunidadesRouteImport } from './routes/comunidades'
+import { Route as ContatoRouteImport } from './routes/contato'
 import { Route as CreateRouteImport } from './routes/create'
 import { Route as DiscoverRouteImport } from './routes/discover'
 import { Route as FriendsRouteImport } from './routes/friends'
@@ -56,6 +57,11 @@ const CalendarRoute = CalendarRouteImport.update({
 const ComunidadesRoute = ComunidadesRouteImport.update({
   id: '/comunidades',
   path: '/comunidades',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ContatoRoute = ContatoRouteImport.update({
+  id: '/contato',
+  path: '/contato',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CreateRoute = CreateRouteImport.update({
@@ -184,6 +190,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/calendar': typeof CalendarRoute
   '/comunidades': typeof ComunidadesRoute
+  '/contato': typeof ContatoRoute
   '/create': typeof CreateRoute
   '/discover': typeof DiscoverRoute
   '/friends': typeof FriendsRoute
@@ -214,6 +221,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/calendar': typeof CalendarRoute
   '/comunidades': typeof ComunidadesRoute
+  '/contato': typeof ContatoRoute
   '/create': typeof CreateRoute
   '/discover': typeof DiscoverRoute
   '/friends': typeof FriendsRoute
@@ -245,6 +253,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/calendar': typeof CalendarRoute
   '/comunidades': typeof ComunidadesRoute
+  '/contato': typeof ContatoRoute
   '/create': typeof CreateRoute
   '/discover': typeof DiscoverRoute
   '/friends': typeof FriendsRoute
@@ -277,6 +286,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/calendar'
     | '/comunidades'
+    | '/contato'
     | '/create'
     | '/discover'
     | '/friends'
@@ -307,6 +317,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/calendar'
     | '/comunidades'
+    | '/contato'
     | '/create'
     | '/discover'
     | '/friends'
@@ -337,6 +348,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/calendar'
     | '/comunidades'
+    | '/contato'
     | '/create'
     | '/discover'
     | '/friends'
@@ -368,6 +380,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   CalendarRoute: typeof CalendarRoute
   ComunidadesRoute: typeof ComunidadesRoute
+  ContatoRoute: typeof ContatoRoute
   CreateRoute: typeof CreateRoute
   DiscoverRoute: typeof DiscoverRoute
   FriendsRoute: typeof FriendsRoute
@@ -422,6 +435,13 @@ declare module '@tanstack/react-router' {
       path: '/comunidades'
       fullPath: '/comunidades'
       preLoaderRoute: typeof ComunidadesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/contato': {
+      id: '/contato'
+      path: '/contato'
+      fullPath: '/contato'
+      preLoaderRoute: typeof ContatoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/create': {
@@ -600,6 +620,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   CalendarRoute: CalendarRoute,
   ComunidadesRoute: ComunidadesRoute,
+  ContatoRoute: ContatoRoute,
   CreateRoute: CreateRoute,
   DiscoverRoute: DiscoverRoute,
   FriendsRoute: FriendsRoute,

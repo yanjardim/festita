@@ -233,3 +233,25 @@
     animation: none;
   }
 }
+
+/* The "host your own plan" stub sliding out from under the RSVP ticket after an RSVP. */
+@keyframes festita-stub-in {
+  0% {
+    transform: translateY(-10px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.festita-stub-in {
+  animation: festita-stub-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .festita-stub-in {
+    animation: none;
+  }
+}

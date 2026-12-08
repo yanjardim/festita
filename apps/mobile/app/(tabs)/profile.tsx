@@ -20,6 +20,7 @@ import {
   ChevronRight,
   Eye,
   Globe,
+  LifeBuoy,
   LogOut,
   Navigation,
   Pencil,
@@ -76,15 +77,23 @@ export default function ProfileScreen() {
   const { user, login, register, logout, updateProfile, uploadAvatar } = useMobileAuth();
   const [savingInterests, setSavingInterests] = React.useState(false);
   // Arriving from an event chat's sign-in prompt: return to that chat once signed in.
-  const { chat: returnToChat } = useLocalSearchParams<{ chat?: string }>();
+  // Arriving from "host your own plan" (next=create): go to Create once signed up.
+  const { chat: returnToChat, next } = useLocalSearchParams<{ chat?: string; next?: string }>();
   React.useEffect(() => {
     if (!user || !returnToChat) return;
     router.setParams({ chat: undefined });
     router.push({ pathname: "/chat/[slug]", params: { slug: returnToChat } });
   }, [user, returnToChat, router]);
+  React.useEffect(() => {
+    if (!user || next !== "create") return;
+    router.setParams({ next: undefined });
+    router.push("/(tabs)/create");
+  }, [user, next, router]);
 
   // Auth form state
-  const [mode, setMode] = React.useState<"signin" | "register">("signin");
+  const [mode, setMode] = React.useState<"signin" | "register">(() =>
+    next === "create" ? "register" : "signin",
+  );
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [displayName, setDisplayName] = React.useState("");
@@ -325,6 +334,23 @@ export default function ProfileScreen() {
     </View>
   );
 
+  const helpContactRow = (
+    <Pressable
+      onPress={() => void Linking.openURL(`${resolveMobileWebUrl()}/contato`)}
+      accessibilityRole="link"
+      style={styles.settingRow}
+    >
+      <View style={[styles.settingIcon, { backgroundColor: C.surfaceMuted }]}>
+        <LifeBuoy size={16} color={C.ink} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.settingTitle}>{t("profile.helpContactTitle")}</Text>
+        <Text style={styles.settingSub}>{t("profile.helpContactSub")}</Text>
+      </View>
+      <ChevronRight size={17} color={C.graphite} />
+    </Pressable>
+  );
+
   return (
     <SafeAreaView style={styles.screen} edges={["top"]}>
       {/* Unified Pine-Teal Top Stage */}
@@ -465,6 +491,8 @@ export default function ProfileScreen() {
               {languageSwitchRow}
               <View style={styles.divider} />
               {distanceUnitSwitchRow}
+              <View style={styles.divider} />
+              {helpContactRow}
             </View>
           </KeyboardFormScrollView>
         ) : (
@@ -829,6 +857,10 @@ export default function ProfileScreen() {
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>{t("profile.accountTitle")}</Text>
               <View style={styles.settingsCard}>
+                {helpContactRow}
+
+                <View style={styles.divider} />
+
                 <View style={styles.settingRow}>
                   <View style={[styles.settingIcon, { backgroundColor: C.surfaceMuted }]}>
                     <ShieldCheck size={16} color={C.ink} />

@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getPublicApiUrl } from "@/lib/api";
+import { SITEMAP_STATIC_PATHS } from "@/lib/crawl-rules";
 import { getCoreProgrammaticPaths } from "@/lib/seo-catalog";
 import { getPublicWebUrl, toAbsoluteUrl } from "@/lib/seo";
 
-const STATIC_PATHS = ["/", "/discover", "/comunidades", "/sobre", "/privacidade", "/termos"];
 const API_TIMEOUT_MS = 4000;
 
 interface SitemapEntry {
@@ -79,7 +79,7 @@ async function buildSitemapXml(siteUrl: string = getPublicWebUrl()): Promise<str
     entries.push(entry);
   };
 
-  for (const path of [...STATIC_PATHS, ...getCoreProgrammaticPaths()]) {
+  for (const path of [...SITEMAP_STATIC_PATHS, ...getCoreProgrammaticPaths()]) {
     push({ loc: toAbsoluteUrl(path, siteUrl) });
   }
 
