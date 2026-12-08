@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-festita}
       POSTGRES_USER: ${POSTGRES_USER:-festita}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-festita_change_me}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD to a strong database password}
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
@@ -26,12 +26,25 @@ services:
     environment:
       NODE_ENV: production
       PORT: 4000
-      DATABASE_URL: postgres://${POSTGRES_USER:-festita}:${POSTGRES_PASSWORD:-festita_change_me}@postgres:5432/${POSTGRES_DB:-festita}
-      JWT_SECRET: ${JWT_SECRET:-replace-with-a-64-char-random-secret}
+      DATABASE_URL: postgres://${POSTGRES_USER:-festita}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD to a strong database password}@postgres:5432/${POSTGRES_DB:-festita}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET to a random secret of at least 32 characters (openssl rand -hex 32)}
       PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:3000}
       PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:4000}
-      AUTO_SEED: ${AUTO_SEED:-true}
+      # Demo accounts share a public password; only seed a throwaway/staging database.
+      AUTO_SEED: ${AUTO_SEED:-false}
       UPLOADS_DIR: /app/uploads
+      # Dokploy routes traffic through Traefik, so trust one X-Forwarded-For hop for client IPs.
+      TRUST_PROXY: ${TRUST_PROXY:-true}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      RATE_LIMIT_GLOBAL: ${RATE_LIMIT_GLOBAL:-}
+      RATE_LIMIT_AUTH: ${RATE_LIMIT_AUTH:-}
+      RATE_LIMIT_UPLOADS: ${RATE_LIMIT_UPLOADS:-}
+      RATE_LIMIT_CONTENT: ${RATE_LIMIT_CONTENT:-}
+      RATE_LIMIT_GEO: ${RATE_LIMIT_GEO:-}
+      RATE_LIMIT_SIGNALS: ${RATE_LIMIT_SIGNALS:-}
+      NOMINATIM_URL: ${NOMINATIM_URL:-https://nominatim.openstreetmap.org}
+      PHOTON_URL: ${PHOTON_URL:-https://photon.komoot.io}
+      GEOCODING_CONTACT: ${GEOCODING_CONTACT:-https://festita.com}
     volumes:
       - uploads_data:/app/uploads
     ports:
