@@ -10,7 +10,8 @@ import type {
   PayoutAccountDto,
   TicketOrderDto,
 } from "@festita/shared";
-import { createDatabase, ensureSchema, type DatabaseBundle } from "../src/db/client.js";
+import { createDatabase, type DatabaseBundle } from "../src/db/client.js";
+import { migrate } from "../src/db/migrations/runner.js";
 import { createApp } from "../src/app.js";
 
 const FUTURE_START = "2027-06-15T12:00:00.000Z";
@@ -566,7 +567,7 @@ describe("Communities, feed, polls, moderation, payouts & notifications", () => 
     });
     expect(sub.status).toBe(303);
 
-    // Owner also connects a personal payout account; re-running ensureSchema on restart must succeed!
+    // Owner also connects a personal payout account; re-running migrations on restart must be a no-op!
     const { account: personalOnb } = await json<{ account: PayoutAccountDto }>(
       await req("/api/v1/payouts/account/onboarding", {
         method: "POST",
@@ -576,7 +577,7 @@ describe("Communities, feed, polls, moderation, payouts & notifications", () => 
       200,
     );
     expect(personalOnb.id).not.toBe(onb.id);
-    await expect(ensureSchema(bundle.db)).resolves.toBeUndefined();
+    await expect(migrate(bundle.db, { log: () => {} })).resolves.toEqual({ applied: [] });
 
     // Admin CAN view payout account status & create a paid community event!
     const { account: activeAcct } = await json<{ account: PayoutAccountDto }>(

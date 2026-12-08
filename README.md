@@ -74,6 +74,19 @@ pnpm build       # Full production build including TanStack Start + Nitro SSR bu
 
 ---
 
+## Database Migrations
+
+The API schema is managed by versioned migrations in `apps/api/src/db/migrations/`. They are applied automatically on boot (set `MIGRATE_ON_BOOT=false` to run them as a separate release step instead).
+
+```bash
+pnpm --filter @festita/api db:migrate          # apply pending migrations
+pnpm --filter @festita/api db:migrate:status   # show applied / pending
+```
+
+To change the schema, add a new numbered migration. Never edit one that has shipped. See [`docs/database.md`](docs/database.md).
+
+---
+
 ## Deploying to Dokploy (5 Minutes)
 
 Festita ships with a production multi-stage **`docker-compose.yml`** (`postgis/postgis:17-3.5-alpine` + `apps/api/Dockerfile` + `apps/web/Dockerfile`).
