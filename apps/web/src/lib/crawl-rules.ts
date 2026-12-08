@@ -23,6 +23,8 @@ export const ROBOTS_ALLOW_PATHS = [
 ];
 
 export const ROBOTS_DISALLOW_PATHS = [
+  // Team-only pages (reports queue, metrics); also noindex in their heads.
+  "/admin",
   "/auth",
   "/calendar",
   "/friends",

@@ -1,4 +1,5 @@
 import { safetyPtBR } from "./safety.pt-BR";
+import { metricsPtBR } from "./metrics.pt-BR";
 
 export const ptBR = {
   common: {
@@ -1355,6 +1356,7 @@ export const ptBR = {
   },
 
   safety: safetyPtBR,
+  metrics: metricsPtBR,
 } as const;
 
 type DeepString<T> = {
