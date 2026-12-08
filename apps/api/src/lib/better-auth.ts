@@ -7,6 +7,7 @@ import { sanitizeHandle } from "@festita/shared";
 import type { AppDb } from "../db/client.js";
 import { accounts, sessions, users, verifications } from "../db/schema.js";
 import { generateOpaqueToken } from "./auth.js";
+import { CLIENT_IP_HEADER } from "./rate-limit.js";
 import { isDevelopmentOrigin, isNativeAppOrigin } from "./origins.js";
 import { claimGuestRecordsForUser } from "../services/events.js";
 
@@ -16,6 +17,8 @@ export interface BetterAuthConfig {
   publicApiUrl: string;
   publicWebUrl: string;
   allowedOrigins?: Iterable<string>;
+  /** Better Auth's built-in per-IP limiter (off in tests). */
+  rateLimitEnabled?: boolean;
 }
 
 export interface FestitaAuthSession {
@@ -66,10 +69,32 @@ export function createBetterAuth(config: BetterAuthConfig): FestitaAuth {
       expiresIn: 60 * 60 * 24 * 30,
       updateAge: 60 * 60 * 24,
     },
+    // Second line of defence behind the API's own limiter (lib/rate-limit.ts), slightly looser
+    // so the API's JSON 429 is what clients normally see.
+    rateLimit: {
+      enabled: config.rateLimitEnabled ?? process.env.NODE_ENV !== "test",
+      storage: "memory",
+      window: 60,
+      max: 200,
+      customRules: {
+        "/sign-in/*": { window: 60, max: 20 },
+        "/sign-up/*": { window: 60, max: 20 },
+        "/request-password-reset": { window: 300, max: 10 },
+        "/forget-password": { window: 300, max: 10 },
+        "/forget-password/*": { window: 300, max: 10 },
+        "/reset-password": { window: 300, max: 10 },
+        "/reset-password/*": { window: 300, max: 10 },
+        "/send-verification-email": { window: 300, max: 10 },
+      },
+    },
     advanced: {
       defaultCookieAttributes: {
         sameSite: "lax",
         secure: isProd,
+      },
+      // Set by app.ts from the socket address (or trusted X-Forwarded-For); clients cannot spoof it.
+      ipAddress: {
+        ipAddressHeaders: [CLIENT_IP_HEADER],
       },
     },
     trustedOrigins: (request) => {
