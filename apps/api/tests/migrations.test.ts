@@ -43,7 +43,8 @@ async function probeLog(db: AppDb): Promise<number[]> {
   return log.map((r) => Number(r.migration_id));
 }
 
-describe("versioned migrations", () => {
+// Every test boots its own PGlite (~2s idle, much more on a loaded machine).
+describe("versioned migrations", { timeout: 30_000 }, () => {
   let bundle: DatabaseBundle | undefined;
 
   afterEach(async () => {
