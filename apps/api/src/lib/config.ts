@@ -46,7 +46,8 @@ function databasePassword(databaseUrl: string): string | null {
 
 /** Auth cookies are `Secure` in production and emails link to these URLs, so they must be real https origins. */
 function publicUrlProblem(name: string, value: string | undefined): string | null {
-  if (!value) return `${name} is not set. Set it to the public https:// URL (e.g. https://festita.com).`;
+  const example = name === "PUBLIC_API_URL" ? "https://api.festita.com" : "https://festita.com";
+  if (!value) return `${name} is not set. Set it to the public https:// URL (e.g. ${example}).`;
   let url: URL;
   try {
     url = new URL(value);
