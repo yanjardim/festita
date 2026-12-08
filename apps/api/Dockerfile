@@ -19,6 +19,11 @@ ENV PORT=4000
 ENV UPLOADS_DIR=/app/uploads
 
 COPY packages/shared ./packages/shared
+# Brand palette, poster presets and the logo paths for generated link-preview images.
+COPY packages/design-tokens ./packages/design-tokens
+# Includes apps/api/assets/fonts (Roboto, OFL): link-preview cards never fetch fonts at runtime.
+# @resvg/resvg-js ships a prebuilt glibc binary (@resvg/resvg-js-linux-x64-gnu / -arm64-gnu)
+# that pnpm installs above, so node:22-slim needs no build tools.
 COPY apps/api ./apps/api
 RUN mkdir -p /app/uploads
 

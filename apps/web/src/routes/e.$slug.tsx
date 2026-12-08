@@ -26,7 +26,8 @@ import {
   useTranslation,
 } from "@festita/i18n";
 import { getApiClient } from "@/lib/api";
-import { buildBreadcrumbJsonLd, buildEventJsonLd, buildSeoHead, truncateMeta } from "@/lib/seo";
+import { buildSeoHead } from "@/lib/seo";
+import { buildEventPageHead } from "@/lib/event-seo";
 import { findSeoCategoryById } from "@/lib/seo-catalog";
 import { trackWebEventSignal } from "@/lib/signals";
 import { useAuth } from "@/lib/auth";
@@ -89,37 +90,7 @@ export const Route = createFileRoute("/e/$slug")({
         omitCanonical: true,
       });
     }
-    const isPrivate = evt.visibility !== "public";
-    const catEntry = findSeoCategoryById(evt.category);
-    const when = formatDateRange(evt.startsAt, evt.endsAt, DEFAULT_LOCALE);
-    const title = `${evt.title} em ${evt.neighborhood} — Festita`;
-    const confirmedLabel = festitaI18n.t("common.goingCount", {
-      count: evt.goingCount,
-      lng: DEFAULT_LOCALE,
-    });
-    const fallbackDesc = `${when} em ${evt.neighborhood} (${confirmedLabel}). Veja detalhes e confirme presença no Festita.`;
-    const description = evt.description?.trim()
-      ? truncateMeta(`${evt.description.trim()} · ${when}, ${evt.neighborhood}.`, 160)
-      : fallbackDesc;
-
-    const breadcrumbItems = [
-      { name: "Explorar", path: "/discover" },
-      ...(catEntry ? [{ name: catEntry.labelPt, path: `/eventos/${catEntry.slug}` }] : []),
-      { name: evt.title, path: `/e/${evt.slug}` },
-    ];
-
-    return buildSeoHead({
-      title,
-      description,
-      canonicalUrl: `/e/${evt.slug}`,
-      image: evt.coverUrl,
-      imageAlt: evt.title,
-      noindex: isPrivate,
-      nofollow: isPrivate,
-      jsonLd: isPrivate
-        ? undefined
-        : [buildEventJsonLd(evt), buildBreadcrumbJsonLd(breadcrumbItems)],
-    });
+    return buildEventPageHead(evt);
   },
   component: EventDetailPage,
 });
