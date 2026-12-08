@@ -28,7 +28,6 @@ import {
   CalendarPlus,
   Check,
   Clock,
-  Flag,
   ImagePlus,
   Landmark,
   Link2,
@@ -37,6 +36,7 @@ import {
   MapPin,
   Megaphone,
   MessageSquare,
+  MoreHorizontal,
   Pin,
   Plus,
   Send,
@@ -57,6 +57,7 @@ import {
   type CommunityPostType,
   type CommunityPostingMode,
   type CommunityVisibility,
+  type UserSummary,
 } from "@festita/shared";
 import { festitaColors, getCommunityAccent } from "@festita/design-tokens";
 import {
@@ -75,6 +76,7 @@ import { EventPosterArt } from "@/components/ui/FestitaMark";
 import { AvatarStack, UserAvatar } from "@/components/ui/UserAvatar";
 import { MobileCommunityPennant } from "@/components/communities/MobileCommunityPennant";
 import { MobileRichText } from "@/components/communities/MobileRichText";
+import { useMobileSafety, type MobileReportTarget } from "@/components/safety/MobileSafety";
 
 const C = festitaColors.light;
 
@@ -88,6 +90,7 @@ function MobilePostItem({
   isMember,
   isArchived,
   onChanged,
+  onSafetyMenu,
 }: {
   slug: string;
   communityName: string;
@@ -96,6 +99,8 @@ function MobilePostItem({
   isMember: boolean;
   isArchived: boolean;
   onChanged: () => void;
+  /** Report the post or a reply to Festita (and the community's moderators), or block its author. */
+  onSafetyMenu: (target: MobileReportTarget, blockPerson: UserSummary) => void;
 }) {
   const { t, i18n } = useTranslation();
   const locale = normalizeLocale(i18n.language);
@@ -169,21 +174,19 @@ function MobilePostItem({
     }
   };
 
-  const promptReport = () => {
-    Alert.alert(t("communities.feed.report"), t("communities.feed.reportReasonPlaceholder"), [
-      { text: t("common.cancel"), style: "cancel" },
+  const openPostSafety = () =>
+    onSafetyMenu(
       {
-        text: t("communities.feed.report"),
-        style: "destructive",
-        onPress: () => {
-          void mobileApi
-            .reportCommunityPost(slug, post.id, { reason: "Reported from mobile app" })
-            .then(() => Alert.alert(t("communities.feed.reportSent")))
-            .catch(() => {});
-        },
+        type: "community_post",
+        id: post.id,
+        person: post.author,
+        // Members can also put it in the community's own moderation queue.
+        moderators: isMember
+          ? { communityName, send: (reason) => mobileApi.reportCommunityPost(slug, post.id, { reason }) }
+          : null,
       },
-    ]);
-  };
+      post.author,
+    );
 
   const isAnnouncement = post.type === "announcement";
   const replies = detailQuery.data?.replies ?? [];
@@ -225,11 +228,16 @@ function MobilePostItem({
               <Pin size={15} color={post.pinned ? palette.accent : C.graphite} />
             </Pressable>
           )}
-          {isMember && !isArchived && user && post.author.id !== user.id && (
-            <Pressable onPress={promptReport} hitSlop={8}>
-              <Flag size={14} color={C.graphite} />
+          {user && post.author.id !== user.id ? (
+            <Pressable
+              onPress={openPostSafety}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={t("safety.moreActions")}
+            >
+              <MoreHorizontal size={16} color={C.graphite} />
             </Pressable>
-          )}
+          ) : null}
           {post.canDelete && !isArchived && (
             <Pressable onPress={() => deleteMutation.mutate()} hitSlop={8}>
               <Trash2 size={14} color={C.crimson} />
@@ -351,6 +359,19 @@ function MobilePostItem({
                   <UserAvatar name={rep.author.displayName} avatarUrl={rep.author.avatarUrl} size={20} />
                   <Text style={[styles.authorName, { fontSize: 12.5 }]}>{rep.author.displayName}</Text>
                   <Text style={styles.postTime}>{formatChatTime(rep.createdAt, locale)}</Text>
+                  {user && rep.author.id !== user.id ? (
+                    <Pressable
+                      onPress={() =>
+                        onSafetyMenu({ type: "community_reply", id: rep.id, person: rep.author }, rep.author)
+                      }
+                      hitSlop={8}
+                      style={{ marginLeft: "auto" }}
+                      accessibilityRole="button"
+                      accessibilityLabel={t("safety.moreActions")}
+                    >
+                      <MoreHorizontal size={14} color={C.graphite} />
+                    </Pressable>
+                  ) : null}
                 </View>
                 <MobileRichText text={rep.body} accentInk={palette.ink} style={styles.replyBody} />
                 {rep.imageUrl && resolveMobileMediaUrl(rep.imageUrl) && (
@@ -451,6 +472,7 @@ export default function CommunityDetailScreen() {
     void queryClient.invalidateQueries({ queryKey: ["mobile-community-members", slug] });
     void queryClient.invalidateQueries({ queryKey: ["mobile-my-communities"] });
   }, [queryClient, slug]);
+  const safety = useMobileSafety({ onBlocked: refreshAll });
 
   // Only spins on a real pull; background refetches must not move the scroll view.
   const pullToRefresh = usePullToRefresh(
@@ -547,8 +569,13 @@ export default function CommunityDetailScreen() {
   });
 
   const openMemberActions = (member: CommunityMemberDto) => {
-    if (!community || !community.canModerate || isArchived) return;
-    if (member.role === "owner" || member.user.id === user?.id) return;
+    if (!community || !user || member.user.id === user.id) return;
+    const personTarget: MobileReportTarget = { type: "user", id: member.user.id, person: member.user };
+    // Everyone can report or block a person; moderation choices come on top for moderators.
+    if (!community.canModerate || isArchived || member.role === "owner") {
+      safety.openMenu(personTarget, member.user);
+      return;
+    }
     const buttons: Array<{ text: string; style?: "cancel" | "destructive"; onPress?: () => void }> = [];
     if (community.canAdmin) {
       if (member.role !== "admin") {
@@ -599,6 +626,10 @@ export default function CommunityDetailScreen() {
           .banCommunityMember(community.slug, member.user.id)
           .then(refreshAll)
           .catch((err) => Alert.alert(t("common.tryAgain"), err instanceof Error ? err.message : "")),
+    });
+    buttons.push({
+      text: t("safety.reportPerson", { name: member.user.displayName }),
+      onPress: () => safety.report(personTarget),
     });
     buttons.push({ text: t("common.cancel"), style: "cancel" });
     Alert.alert(member.user.displayName, `@${member.user.handle}`, buttons);
@@ -865,6 +896,17 @@ export default function CommunityDetailScreen() {
                   <Share2 size={18} color={C.stageInk} />
                 </Pressable>
               )}
+              {user && !community.canAdmin ? (
+                <Pressable
+                  onPress={() => safety.openMenu({ type: "community", id: community.id }, null)}
+                  style={styles.backBtn}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("safety.moreActions")}
+                >
+                  <MoreHorizontal size={18} color={C.stageInk} />
+                </Pressable>
+              ) : null}
             </View>
           </View>
 
@@ -1181,6 +1223,7 @@ export default function CommunityDetailScreen() {
                         isMember={isMember}
                         isArchived={isArchived}
                         onChanged={refreshAll}
+                        onSafetyMenu={safety.openMenu}
                       />
                     ))
                   )}
@@ -1349,11 +1392,8 @@ export default function CommunityDetailScreen() {
               )}
 
               {(membersQuery.data?.members ?? []).map((m) => {
-                const canAct =
-                  community.canModerate &&
-                  !isArchived &&
-                  m.role !== "owner" &&
-                  m.user.id !== user?.id;
+                // Moderators get role actions; everyone signed in can report or block someone else.
+                const canAct = Boolean(user) && m.user.id !== user?.id;
                 return (
                   <Pressable
                     key={m.user.id}

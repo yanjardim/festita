@@ -41,6 +41,7 @@ import {
   formatShortDate,
   formatTime24,
   normalizeLocale,
+  Trans,
   useTranslation,
 } from "@festita/i18n";
 import { mobileApi, useMobileAuth } from "@/lib/auth";
@@ -57,6 +58,7 @@ import { Badge, Input, TicketCard, TicketDivider } from "@/components/ui/card";
 import { KeyboardFormScrollView } from "@/components/ui/keyboard";
 import { EventPosterArt, FestitaWordmark } from "@/components/ui/FestitaMark";
 import { UserAvatar } from "@/components/ui/UserAvatar";
+import { MobileBlockedUsers } from "@/components/safety/MobileSafety";
 
 const C = festitaColors.light;
 
@@ -401,6 +403,29 @@ export default function ProfileScreen() {
                 value={password}
                 onChangeText={setPassword}
               />
+              {mode === "register" ? (
+                <Text style={styles.consent}>
+                  <Trans
+                    i18nKey="safety.consent"
+                    components={{
+                      terms: (
+                        <Text
+                          style={styles.consentLink}
+                          accessibilityRole="link"
+                          onPress={() => void Linking.openURL("https://festita.com/termos")}
+                        />
+                      ),
+                      privacy: (
+                        <Text
+                          style={styles.consentLink}
+                          accessibilityRole="link"
+                          onPress={() => void Linking.openURL("https://festita.com/privacidade")}
+                        />
+                      ),
+                    }}
+                  />
+                </Text>
+              ) : null}
               <Button
                 label={mode === "signin" ? t("auth.signInBtn") : t("auth.createAccountBtn")}
                 disabled={busy}
@@ -780,6 +805,10 @@ export default function ProfileScreen() {
               </View>
             </View>
 
+            <View style={styles.section}>
+              <MobileBlockedUsers />
+            </View>
+
             {/* Account Section */}
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>{t("profile.accountTitle")}</Text>
@@ -952,6 +981,8 @@ const styles = StyleSheet.create({
   },
   manageEventPillText: { fontSize: 11, fontWeight: "700", color: "#FFFFFF" },
   fullDivider: { height: 1, backgroundColor: C.hairline },
+  consent: { fontSize: 12.5, lineHeight: 18, color: C.graphite },
+  consentLink: { color: C.ink, fontWeight: "700", textDecorationLine: "underline" },
   settingsCard: {
     backgroundColor: C.surface,
     borderRadius: festitaRadii.poster,
