@@ -21,7 +21,9 @@ export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
 
 /** Browsers and crawlers revalidate after 5 min; CDNs keep a day and may serve stale for a week. */
-export const OG_CACHE_CONTROL = "public, max-age=300, s-maxage=86400, stale-while-revalidate=604800";
+// Short shared cache: edits change the ?v= URL anyway, and a taken-down event must not
+// keep previewing from a CDN for days (there is no purge hook).
+export const OG_CACHE_CONTROL = "public, max-age=300, s-maxage=3600, stale-while-revalidate=3600";
 
 /** Events created without a real zone are stored as "UTC"; Festita is Brazil-first. */
 export const OG_FALLBACK_TIMEZONE = "America/Sao_Paulo";

@@ -271,7 +271,7 @@ describe("GET /api/v1/og/events/:slug.png", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/png");
     expect(res.headers.get("cache-control")).toBe(OG_CACHE_CONTROL);
-    expect(OG_CACHE_CONTROL).toBe("public, max-age=300, s-maxage=86400, stale-while-revalidate=604800");
+    expect(OG_CACHE_CONTROL).toBe("public, max-age=300, s-maxage=3600, stale-while-revalidate=3600");
     expect(res.headers.get("etag")).toMatch(/^"og-[0-9a-f]+"$/);
     const bytes = new Uint8Array(await res.arrayBuffer());
     expect(pngSize(bytes)).toEqual({ width: 1200, height: 630 });
