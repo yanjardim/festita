@@ -8,6 +8,11 @@ WORKDIR /app
 FROM base AS builder
 ARG VITE_PUBLIC_API_URL=http://localhost:4000
 ENV VITE_PUBLIC_API_URL=$VITE_PUBLIC_API_URL
+# Public contact addresses baked into the browser bundle (the server also reads PUBLIC_* at runtime).
+ARG VITE_PUBLIC_SUPPORT_EMAIL=suporte@festita.com
+ENV VITE_PUBLIC_SUPPORT_EMAIL=$VITE_PUBLIC_SUPPORT_EMAIL
+ARG VITE_PUBLIC_PRIVACY_EMAIL=privacidade@festita.com
+ENV VITE_PUBLIC_PRIVACY_EMAIL=$VITE_PUBLIC_PRIVACY_EMAIL
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages/design-tokens/package.json ./packages/design-tokens/

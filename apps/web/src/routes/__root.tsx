@@ -147,6 +147,7 @@ const FOOTER_LABELS: Record<
     eventsWeekend: string;
     company: string;
     about: string;
+    contact: string;
     privacy: string;
     terms: string;
   }
@@ -158,6 +159,7 @@ const FOOTER_LABELS: Record<
     eventsWeekend: "Eventos no fim de semana",
     company: "Festita",
     about: "Sobre",
+    contact: "Ajuda e contato",
     privacy: "Privacidade",
     terms: "Termos de uso",
   },
@@ -168,6 +170,7 @@ const FOOTER_LABELS: Record<
     eventsWeekend: "Events this weekend",
     company: "Festita",
     about: "About",
+    contact: "Help & contact",
     privacy: "Privacy",
     terms: "Terms of use",
   },
@@ -245,6 +248,11 @@ function Footer() {
               <li>
                 <Link to="/sobre" className={FOOTER_LINK}>
                   {labels.about}
+                </Link>
+              </li>
+              <li>
+                <Link to="/contato" className={FOOTER_LINK}>
+                  {labels.contact}
                 </Link>
               </li>
               <li>
