@@ -46,6 +46,7 @@ import {
   useTranslation,
 } from "@festita/i18n";
 import { mobileApi, useMobileAuth } from "@/lib/auth";
+import { track } from "@/lib/analytics";
 import { useMobileLocale } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { DistanceUnitToggle } from "@/components/ui/DistancePill";
@@ -832,7 +833,10 @@ export default function ProfileScreen() {
                   <>
                     <View style={styles.divider} />
                     <Pressable
-                      onPress={() => void Linking.openURL(scheduleQuery.data!.webcalUrl)}
+                      onPress={() => {
+                        track("calendar_added", { channel: "webcal" });
+                        void Linking.openURL(scheduleQuery.data!.webcalUrl);
+                      }}
                       style={styles.settingRow}
                     >
                       <View style={[styles.settingIcon, { backgroundColor: "#E0F2FE" }]}>
