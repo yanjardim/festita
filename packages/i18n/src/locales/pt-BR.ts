@@ -170,6 +170,15 @@ export const ptBR = {
     hostAnEvent: "Criar um evento",
   },
 
+  hostCta: {
+    rsvpTitle: "Sua vez de juntar a galera?",
+    rsvpBody: "Crie um plano em 30 segundos e mande um link só. Quem recebe confirma em dois toques.",
+    footerText: "Tem um plano em mente? Crie o seu em 30 segundos e mande um link só.",
+    cta: "Criar meu plano",
+    dismiss: "Agora não",
+    dismissLabel: "Esconder este convite por 30 dias",
+  },
+
   landing: {
     title: "Festita | Eventos perto de você",
     metaDescription: "Shows, jantares, festas em casa e corridas abertos perto de você. Veja quem vai, confirme em dois toques e receba o endereço.",
@@ -640,6 +649,8 @@ export const ptBR = {
     signedOutToast: "Você saiu da conta",
     nameRequired: "Informe seu nome de exibição.",
     photoAccessAvatarSub: "Permita acesso à galeria para atualizar sua foto de perfil.",
+    helpContactTitle: "Ajuda e contato",
+    helpContactSub: "Dúvidas, privacidade e denúncias",
   },
 
   auth: {
