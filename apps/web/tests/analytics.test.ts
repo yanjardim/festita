@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createWebAnalytics, isTrackingAllowed, track } from "../src/lib/analytics";
+import { createWebAnalytics, isTrackingAllowed, track, trackPageView } from "../src/lib/analytics";
 
 function fakeEnv(overrides: { dnt?: string | null; gpc?: boolean; beacon?: boolean; token?: string | null } = {}) {
   const listeners = new Map<string, Array<() => void>>();
@@ -54,13 +54,24 @@ function fakeEnv(overrides: { dnt?: string | null; gpc?: boolean; beacon?: boole
 }
 
 describe("web analytics", () => {
-  it("is a no-op on the server", () => {
+  it("is a no-op on the server: nothing is queued, scheduled or sent", () => {
     expect(typeof window).toBe("undefined");
-    expect(() => track("event_shared", { channel: "copy" })).not.toThrow();
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(null));
+    const timerSpy = vi.spyOn(globalThis, "setTimeout");
+    try {
+      expect(() => track("event_shared", { channel: "copy" })).not.toThrow();
+      expect(() => trackPageView("/e/festa-k9")).not.toThrow();
+      expect(timerSpy).not.toHaveBeenCalled();
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+      timerSpy.mockRestore();
+    }
   });
 
-  it.each([
+  it.each<[{ dnt?: string; gpc?: boolean }, boolean]>([
     [{ dnt: "1" }, false],
+    [{ dnt: "yes" }, false],
     [{ gpc: true }, false],
     [{}, true],
     [{ dnt: "0" }, true],
@@ -68,8 +79,8 @@ describe("web analytics", () => {
     expect(isTrackingAllowed({ doNotTrack: env.dnt ?? null, globalPrivacyControl: env.gpc ?? false })).toBe(allowed);
   });
 
-  it("sends nothing when the browser opts out", () => {
-    const env = fakeEnv({ gpc: true });
+  it.each([{ gpc: true }, { dnt: "1" }])("sends nothing when the browser opts out %j", (optOut) => {
+    const env = fakeEnv(optOut);
     env.analytics.track("event_shared", { channel: "copy" });
     env.analytics.pageView("/");
     env.tick();
