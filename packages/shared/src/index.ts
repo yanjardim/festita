@@ -8,3 +8,4 @@ export * from "./chat";
 export * from "./event-form";
 export * from "./community";
 export * from "./safety";
+export * from "./analytics";
