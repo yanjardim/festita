@@ -59,8 +59,9 @@ community can be muted.
 
 ## Technical defaults
 
-* Tables are added as hand-written `SCHEMA_STATEMENTS` in `apps/api/src/db/client.ts`, like the
-  rest of the schema.
+* Tables were added as hand-written statements, which now live in the baseline migration
+  (`apps/api/src/db/migrations/0001_baseline.ts`). New schema changes go in new migrations; see
+  [`docs/database.md`](database.md).
 * Live updates: `GET /api/v1/communities/:slug/stream` uses the same SSE refetch-on-ping pattern as
   the event chat (`apps/api/src/lib/sse.ts`).
 * Images use the existing upload pipeline (`apps/api/src/lib/storage.ts`).
