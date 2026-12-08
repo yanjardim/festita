@@ -17,6 +17,7 @@ import {
   users,
 } from "../db/schema.js";
 import { toUserSummary } from "./events.js";
+import { notBlockedByViewer } from "./safety.js";
 
 type EventRow = typeof events.$inferSelect;
 
@@ -40,7 +41,9 @@ export async function listChatMessages(
 ): Promise<{ messages: ChatMessageDto[]; count: number }> {
   if (!evt.discussionEnabled) return { messages: [], count: 0 };
 
-  const live = and(eq(eventComments.eventId, evt.id), isNull(eventComments.deletedAt));
+  // People the viewer blocked are left out, so their quotes read as removed too.
+  const hiddenAuthors = notBlockedByViewer(viewerUserId, eventComments.authorId);
+  const live = and(eq(eventComments.eventId, evt.id), isNull(eventComments.deletedAt), hiddenAuthors);
   const [countRow] = await db.select({ n: sql<number>`count(*)::int` }).from(eventComments).where(live);
   const count = Number(countRow?.n ?? 0);
   if (count === 0) return { messages: [], count };
@@ -54,7 +57,7 @@ export async function listChatMessages(
   const missingQuoteIds = [...new Set(rows.map((r) => r.parentId).filter((id): id is string => !!id && !byId.has(id)))];
   const quotedRows =
     missingQuoteIds.length > 0
-      ? await db.select().from(eventComments).where(inArray(eventComments.id, missingQuoteIds))
+      ? await db.select().from(eventComments).where(and(inArray(eventComments.id, missingQuoteIds), hiddenAuthors))
       : [];
   for (const q of quotedRows) byId.set(q.id, q);
 

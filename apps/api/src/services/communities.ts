@@ -70,6 +70,7 @@ import { generateOpaqueToken, newId } from "../lib/auth.js";
 import type { EventRealtimeHub } from "../lib/sse.js";
 import type { TicketingService } from "./ticketing.js";
 import { buildEventCards, getAcceptedFriendIds, toUserSummary } from "./events.js";
+import { getBlockedPeerIds, notBlockedByViewer } from "./safety.js";
 import { createNotification, createNotificationsForUsers } from "./notifications.js";
 
 export type CommunityRow = typeof communities.$inferSelect;
@@ -134,7 +135,12 @@ export async function resolveCommunityBySlug(
   const slug = rawSlug.trim().toLowerCase();
   if (!slug) return null;
 
-  const [direct] = await db.select().from(communities).where(eq(communities.slug, slug)).limit(1);
+  // Communities taken down by a platform admin resolve nowhere.
+  const [direct] = await db
+    .select()
+    .from(communities)
+    .where(and(eq(communities.slug, slug), isNull(communities.removedAt)))
+    .limit(1);
   if (direct) return { community: direct, redirectedFromSlug: null };
 
   const [redir] = await db
@@ -147,7 +153,7 @@ export async function resolveCommunityBySlug(
   const [target] = await db
     .select()
     .from(communities)
-    .where(eq(communities.id, redir.communityId))
+    .where(and(eq(communities.id, redir.communityId), isNull(communities.removedAt)))
     .limit(1);
   if (!target) return null;
   return { community: target, redirectedFromSlug: slug };
@@ -238,6 +244,7 @@ async function hydrateCommunityCards(
         and(
           inArray(events.communityId, ids),
           eq(events.status, "published"),
+          isNull(events.removedAt),
           gte(events.startsAt, liveFloor),
         ),
       )
@@ -620,7 +627,7 @@ export async function getCommunityDetailBySlug(
     db
       .select()
       .from(events)
-      .where(and(eq(events.communityId, community.id), eq(events.status, "published")))
+      .where(and(eq(events.communityId, community.id), eq(events.status, "published"), isNull(events.removedAt)))
       .orderBy(asc(events.startsAt)),
     isStaff
       ? db
@@ -1719,6 +1726,8 @@ export async function sendCommunityDirectInvites(
     for (const u of matched) targetIds.add(u.id);
   }
   targetIds.delete(actorUserId);
+  // No direct invites to or from people with a block between them.
+  for (const id of await getBlockedPeerIds(db, actorUserId)) targetIds.delete(id);
   if (targetIds.size === 0) return { sentCount: 0 };
 
   const targetList = [...targetIds];
@@ -1856,7 +1865,13 @@ async function hydratePosts(
         createdAt: communityPostReplies.createdAt,
       })
       .from(communityPostReplies)
-      .where(and(inArray(communityPostReplies.postId, postIds), isNull(communityPostReplies.deletedAt)))
+      .where(
+        and(
+          inArray(communityPostReplies.postId, postIds),
+          isNull(communityPostReplies.deletedAt),
+          notBlockedByViewer(viewerUserId, communityPostReplies.authorId),
+        ),
+      )
       .orderBy(desc(communityPostReplies.createdAt)),
     pollPostIds.length > 0
       ? db
@@ -2018,7 +2033,13 @@ export async function listCommunityPosts(
   const rows = await db
     .select()
     .from(communityPosts)
-    .where(and(eq(communityPosts.communityId, community.id), isNull(communityPosts.deletedAt)))
+    .where(
+      and(
+        eq(communityPosts.communityId, community.id),
+        isNull(communityPosts.deletedAt),
+        notBlockedByViewer(viewerUserId, communityPosts.authorId),
+      ),
+    )
     .orderBy(desc(communityPosts.pinned), desc(communityPosts.lastActivityAt))
     .limit(Math.min(Math.max(limit, 1), 100));
 
@@ -2040,6 +2061,7 @@ export async function getCommunityPostDetail(
         eq(communityPosts.id, postId),
         eq(communityPosts.communityId, community.id),
         isNull(communityPosts.deletedAt),
+        notBlockedByViewer(viewerUserId, communityPosts.authorId),
       ),
     )
     .limit(1);
@@ -2049,7 +2071,13 @@ export async function getCommunityPostDetail(
   const replyRows = await db
     .select()
     .from(communityPostReplies)
-    .where(and(eq(communityPostReplies.postId, postRow.id), isNull(communityPostReplies.deletedAt)))
+    .where(
+      and(
+        eq(communityPostReplies.postId, postRow.id),
+        isNull(communityPostReplies.deletedAt),
+        notBlockedByViewer(viewerUserId, communityPostReplies.authorId),
+      ),
+    )
     .orderBy(asc(communityPostReplies.createdAt));
 
   const replyAuthorIds = [...new Set(replyRows.map((r) => r.authorId))];

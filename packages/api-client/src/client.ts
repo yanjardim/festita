@@ -69,6 +69,15 @@ import type {
   SendCommunityDirectInviteInput,
   UpdateCommunityInput,
   UpdateCommunityPostModerationInput,
+  AdminReportDto,
+  AdminReportsQuery,
+  AdminReportsResponse,
+  BlockedUserDto,
+  CreateReportInput,
+  CreateReportResponse,
+  RemoveContentInput,
+  SuspendUserInput,
+  UpdateReportInput,
 } from "@festita/shared";
 
 export class ApiError extends Error {
@@ -1199,6 +1208,69 @@ export class FestitaClient {
     return this.request(`/api/v1/events/${encodeURIComponent(slug)}/check-in`, {
       method: "POST",
       body: JSON.stringify({ token: tokenOrRsvpId }),
+    });
+  }
+
+  // --- Trust & Safety: reports and blocking ---
+  /** Reports content or a person to the Festita team. Repeats while a report is open are deduped. */
+  async createReport(input: CreateReportInput): Promise<CreateReportResponse> {
+    return this.request("/api/v1/reports", { method: "POST", body: JSON.stringify(input) });
+  }
+
+  async listBlockedUsers(): Promise<{ blocks: BlockedUserDto[] }> {
+    return this.request("/api/v1/blocks");
+  }
+
+  async blockUser(userId: string): Promise<{ block: BlockedUserDto }> {
+    return this.request(`/api/v1/blocks/${encodeURIComponent(userId)}`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  }
+
+  async unblockUser(userId: string): Promise<void> {
+    return this.request(`/api/v1/blocks/${encodeURIComponent(userId)}`, { method: "DELETE" });
+  }
+
+  // --- Platform admin (moderation) ---
+  async getAdminStatus(): Promise<{ isAdmin: boolean }> {
+    return this.request("/api/v1/admin/me");
+  }
+
+  async listAdminReports(query: AdminReportsQuery = {}, options?: { signal?: AbortSignal }): Promise<AdminReportsResponse> {
+    const qs = new URLSearchParams();
+    if (query.status) qs.set("status", query.status);
+    if (query.targetType) qs.set("targetType", query.targetType);
+    if (query.limit) qs.set("limit", String(query.limit));
+    const suffix = qs.size > 0 ? `?${qs.toString()}` : "";
+    return this.request(`/api/v1/admin/reports${suffix}`, { signal: options?.signal });
+  }
+
+  async updateAdminReport(reportId: string, input: UpdateReportInput): Promise<{ report: AdminReportDto }> {
+    return this.request(`/api/v1/admin/reports/${encodeURIComponent(reportId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async removeReportedContent(input: RemoveContentInput): Promise<{ removed: boolean; resolvedReports: number }> {
+    return this.request("/api/v1/admin/content/remove", { method: "POST", body: JSON.stringify(input) });
+  }
+
+  async suspendUser(
+    userId: string,
+    input: SuspendUserInput = {},
+  ): Promise<{ userId: string; suspendedAt: string; resolvedReports: number }> {
+    return this.request(`/api/v1/admin/users/${encodeURIComponent(userId)}/suspend`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async unsuspendUser(userId: string): Promise<{ userId: string }> {
+    return this.request(`/api/v1/admin/users/${encodeURIComponent(userId)}/unsuspend`, {
+      method: "POST",
+      body: JSON.stringify({}),
     });
   }
 }

@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { bearer } from "better-auth/plugins";
 import { expo } from "@better-auth/expo";
@@ -143,9 +144,33 @@ export function createBetterAuth(config: BetterAuthConfig): FestitaAuth {
           required: false,
           input: false,
         },
+        // Set only by platform admins; `input: false` keeps people from clearing it themselves.
+        suspendedAt: {
+          type: "date",
+          required: false,
+          input: false,
+        },
       },
     },
     databaseHooks: {
+      session: {
+        create: {
+          // Suspended accounts can't start a session (sign-in, sign-up auto sign-in, social).
+          before: async (session) => {
+            const [owner] = await db
+              .select({ suspendedAt: users.suspendedAt })
+              .from(users)
+              .where(eq(users.id, session.userId))
+              .limit(1);
+            if (owner?.suspendedAt) {
+              throw new APIError("FORBIDDEN", {
+                message: "This account is suspended for breaking the Festita Terms.",
+                code: "ACCOUNT_SUSPENDED",
+              });
+            }
+          },
+        },
+      },
       user: {
         create: {
           before: async (user) => {
