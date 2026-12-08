@@ -28,6 +28,7 @@ import { Route as TermosRouteImport } from './routes/termos'
 import { Route as TicketsRouteImport } from './routes/tickets'
 import { Route as VerificarEmailRouteImport } from './routes/verificar-email'
 import { Route as AdminDenunciasRouteImport } from './routes/admin.denuncias'
+import { Route as AdminMetricasRouteImport } from './routes/admin.metricas'
 import { Route as CSlugRouteImport } from './routes/c.$slug'
 import { Route as CNewRouteImport } from './routes/c.new'
 import { Route as ESlugRouteImport } from './routes/e.$slug'
@@ -134,6 +135,11 @@ const AdminDenunciasRoute = AdminDenunciasRouteImport.update({
   path: '/admin/denuncias',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminMetricasRoute = AdminMetricasRouteImport.update({
+  id: '/admin/metricas',
+  path: '/admin/metricas',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CSlugRoute = CSlugRouteImport.update({
   id: '/c/$slug',
   path: '/c/$slug',
@@ -205,6 +211,7 @@ export interface FileRoutesByFullPath {
   '/tickets': typeof TicketsRoute
   '/verificar-email': typeof VerificarEmailRoute
   '/admin/denuncias': typeof AdminDenunciasRoute
+  '/admin/metricas': typeof AdminMetricasRoute
   '/c/$slug': typeof CSlugRoute
   '/c/new': typeof CNewRoute
   '/e/$slug': typeof ESlugRoute
@@ -236,6 +243,7 @@ export interface FileRoutesByTo {
   '/tickets': typeof TicketsRoute
   '/verificar-email': typeof VerificarEmailRoute
   '/admin/denuncias': typeof AdminDenunciasRoute
+  '/admin/metricas': typeof AdminMetricasRoute
   '/c/$slug': typeof CSlugRoute
   '/c/new': typeof CNewRoute
   '/e/$slug': typeof ESlugRoute
@@ -268,6 +276,7 @@ export interface FileRoutesById {
   '/tickets': typeof TicketsRoute
   '/verificar-email': typeof VerificarEmailRoute
   '/admin/denuncias': typeof AdminDenunciasRoute
+  '/admin/metricas': typeof AdminMetricasRoute
   '/c/$slug': typeof CSlugRoute
   '/c/new': typeof CNewRoute
   '/e/$slug': typeof ESlugRoute
@@ -301,6 +310,7 @@ export interface FileRouteTypes {
     | '/tickets'
     | '/verificar-email'
     | '/admin/denuncias'
+    | '/admin/metricas'
     | '/c/$slug'
     | '/c/new'
     | '/e/$slug'
@@ -332,6 +342,7 @@ export interface FileRouteTypes {
     | '/tickets'
     | '/verificar-email'
     | '/admin/denuncias'
+    | '/admin/metricas'
     | '/c/$slug'
     | '/c/new'
     | '/e/$slug'
@@ -363,6 +374,7 @@ export interface FileRouteTypes {
     | '/tickets'
     | '/verificar-email'
     | '/admin/denuncias'
+    | '/admin/metricas'
     | '/c/$slug'
     | '/c/new'
     | '/e/$slug'
@@ -395,6 +407,7 @@ export interface RootRouteChildren {
   TicketsRoute: typeof TicketsRoute
   VerificarEmailRoute: typeof VerificarEmailRoute
   AdminDenunciasRoute: typeof AdminDenunciasRoute
+  AdminMetricasRoute: typeof AdminMetricasRoute
   CSlugRoute: typeof CSlugRoute
   CNewRoute: typeof CNewRoute
   ESlugRoute: typeof ESlugRoute
@@ -542,6 +555,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminDenunciasRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/metricas': {
+      id: '/admin/metricas'
+      path: '/admin/metricas'
+      fullPath: '/admin/metricas'
+      preLoaderRoute: typeof AdminMetricasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/c/$slug': {
       id: '/c/$slug'
       path: '/c/$slug'
@@ -635,6 +655,7 @@ const rootRouteChildren: RootRouteChildren = {
   TicketsRoute: TicketsRoute,
   VerificarEmailRoute: VerificarEmailRoute,
   AdminDenunciasRoute: AdminDenunciasRoute,
+  AdminMetricasRoute: AdminMetricasRoute,
   CSlugRoute: CSlugRoute,
   CNewRoute: CNewRoute,
   ESlugRoute: ESlugRoute,

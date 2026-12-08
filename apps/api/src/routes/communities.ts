@@ -92,6 +92,11 @@ export interface CommunityRouteDeps {
   resolveSession: (c: Context) => Promise<SessionInfo | null>;
   requireSession: (c: Context) => Promise<SessionInfo | null>;
   isAllowedReturnUrl: (url: string) => boolean;
+  /**
+   * Records a server-owned analytics event. Pass the request of the person it is about, or
+   * null when someone else's request caused it (a moderator approving a join request).
+   */
+  recordAnalytics?: (c: Context | null, name: "community_created" | "community_joined") => Promise<void>;
 }
 
 function communityErrorResponse(c: Context, err: unknown) {
@@ -105,6 +110,8 @@ function communityErrorResponse(c: Context, err: unknown) {
 export function registerCommunityRoutes(app: Hono, deps: CommunityRouteDeps) {
   const { db, sseHub, payments, ticketing, publicWebUrl, resolveSession, requireSession, isAllowedReturnUrl } =
     deps;
+  const record = (c: Context | null, name: "community_created" | "community_joined") =>
+    deps.recordAnalytics?.(c, name) ?? Promise.resolve();
 
   const communityPublicUrl = (slug: string) => `${publicWebUrl.replace(/\/+$/, "")}/c/${slug}`;
 
@@ -160,6 +167,7 @@ export function registerCommunityRoutes(app: Hono, deps: CommunityRouteDeps) {
     }
     try {
       const community = await createCommunity(db, session.userId, parsed.data);
+      await record(c, "community_created");
       if (community.visibility === "public" || community.visibility === "approval") {
         void notifyIndexNow([communityPublicUrl(community.slug)], publicWebUrl);
       }
@@ -179,7 +187,9 @@ export function registerCommunityRoutes(app: Hono, deps: CommunityRouteDeps) {
     const session = await requireSession(c);
     if (!session) return c.json({ error: "Sign in to accept this invite." }, 401);
     try {
-      const community = await redeemCommunityInviteLink(db, c.req.param("token"), session.userId, sseHub);
+      const community = await redeemCommunityInviteLink(db, c.req.param("token"), session.userId, sseHub, () =>
+        record(c, "community_joined"),
+      );
       return c.json({ community });
     } catch (err) {
       return communityErrorResponse(c, err);
@@ -198,6 +208,7 @@ export function registerCommunityRoutes(app: Hono, deps: CommunityRouteDeps) {
         session.userId,
         parsed.data.action,
         sseHub,
+        () => record(c, "community_joined"),
       );
       return c.json(res);
     } catch (err) {
@@ -290,7 +301,9 @@ export function registerCommunityRoutes(app: Hono, deps: CommunityRouteDeps) {
     const session = await requireSession(c);
     if (!session) return c.json({ error: "Sign in to join this community." }, 401);
     try {
-      const result = await joinCommunity(db, c.req.param("slug"), session.userId, sseHub);
+      const result = await joinCommunity(db, c.req.param("slug"), session.userId, sseHub, () =>
+        record(c, "community_joined"),
+      );
       return c.json(result);
     } catch (err) {
       return communityErrorResponse(c, err);
@@ -602,6 +615,7 @@ export function registerCommunityRoutes(app: Hono, deps: CommunityRouteDeps) {
         session.userId,
         parsed.data.action,
         sseHub,
+        () => record(null, "community_joined"),
       );
       return c.json({ ok: true });
     } catch (err) {

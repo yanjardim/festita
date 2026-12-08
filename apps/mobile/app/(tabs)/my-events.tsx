@@ -27,6 +27,7 @@ import {
   useTranslation,
 } from "@festita/i18n";
 import { mobileApi, useMobileAuth } from "@/lib/auth";
+import { track } from "@/lib/analytics";
 import { saveEventToDeviceCalendar } from "@/lib/calendar";
 import { useMobileLocation } from "@/lib/user-location";
 import { AvatarStack } from "@/components/ui/UserAvatar";
@@ -221,7 +222,10 @@ export default function CalendarScreen() {
           </View>
           {scheduleQuery.data?.webcalUrl && (
             <Pressable
-              onPress={() => void Linking.openURL(scheduleQuery.data!.webcalUrl)}
+              onPress={() => {
+                track("calendar_added", { channel: "webcal" });
+                void Linking.openURL(scheduleQuery.data!.webcalUrl);
+              }}
               style={styles.syncPill}
               accessibilityLabel={t("calendar.syncToDevice")}
             >
@@ -474,6 +478,8 @@ function AgendaTicket({
       endsAt: event.endsAt,
       location: venue,
     });
+    // Without calendar permission it falls back to opening Google Calendar.
+    track("calendar_added", { channel: res.savedNatively ? "native" : "google" });
     if (res.savedNatively) {
       Alert.alert(
         t("calendar.savedToPhoneTitle"),

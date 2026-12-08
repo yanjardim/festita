@@ -50,6 +50,7 @@ export function HostCtaRsvpPrompt({ onDismiss }: { onDismiss: () => void }) {
       <div className="mt-3.5 flex items-center gap-2 pl-8">
         <Link
           to="/create"
+          search={{ source: "rsvp_confirmation" }}
           onClick={() => track("host_cta_clicked", { source: "rsvp_confirmation" })}
           className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--primary)] px-4 text-sm font-bold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary)]/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
         >
@@ -91,6 +92,7 @@ export function HostCtaFooterPrompt({
         {t("hostCta.footerText")}{" "}
         <Link
           to="/create"
+          search={{ source: "event_footer" }}
           onClick={() => track("host_cta_clicked", { source: "event_footer" })}
           className="whitespace-nowrap font-bold text-[var(--primary)] underline-offset-2 hover:underline focus-visible:underline"
         >

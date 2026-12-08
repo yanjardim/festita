@@ -38,7 +38,7 @@ import {
   Users,
 } from "lucide-react-native";
 import { ApiError } from "@festita/api-client";
-import { getHostCtaVisibility, type CommunityBadgeDto } from "@festita/shared";
+import { buildEventViewedProps, getHostCtaVisibility, type CommunityBadgeDto, type HostCtaSource } from "@festita/shared";
 import { festitaColors, festitaRadii } from "@festita/design-tokens";
 import {
   formatShortDate,
@@ -48,6 +48,7 @@ import {
 } from "@festita/i18n";
 import { mobileApi, useMobileAuth } from "@/lib/auth";
 import { saveEventToDeviceCalendar } from "@/lib/calendar";
+import { track } from "@/lib/analytics";
 import { trackMobileEventSignal } from "@/lib/signals";
 import { Button } from "@/components/ui/button";
 import { Badge, Input, TicketCard, TicketDivider } from "@/components/ui/card";
@@ -116,8 +117,8 @@ export default function MobileEventDetailScreen() {
     void dismissMobileHostCta(now);
   }, []);
 
-  const handleHostCtaCreate = React.useCallback(() => {
-    if (user) router.push("/(tabs)/create");
+  const handleHostCtaCreate = React.useCallback((source: HostCtaSource) => {
+    if (user) router.push({ pathname: "/(tabs)/create", params: { source } });
     // Signed-out guests sign up first, then land on Create.
     else router.push({ pathname: "/(tabs)/profile", params: { next: "create" } });
   }, [user, router]);
@@ -135,6 +136,14 @@ export default function MobileEventDetailScreen() {
     error instanceof ApiError && error.code === "community_members_only" ? error : null;
   const lockedCommunity =
     (membersOnlyError?.details as { community?: CommunityBadgeDto } | null)?.community ?? null;
+
+  // Once per event per visit, after auth settles so host/guest are known.
+  const viewedEventIdRef = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (!event || authLoading || viewedEventIdRef.current === event.id) return;
+    viewedEventIdRef.current = event.id;
+    track("event_viewed", buildEventViewedProps(event, user?.id ?? null));
+  }, [event, authLoading, user?.id]);
 
   // Live: RSVPs, polls, bring list and chat changes from other people refresh the screen.
   useEventStream(slug, () => void refetch());
@@ -225,7 +234,7 @@ export default function MobileEventDetailScreen() {
   const handleShare = async () => {
     if (!event) return;
     const shareUrl = `https://festita.com/e/${event.slug}`;
-    await Share.share({
+    const result = await Share.share({
       title: event.title,
       message: t("eventDetail.shareMessage", {
         title: event.title,
@@ -235,6 +244,8 @@ export default function MobileEventDetailScreen() {
       }),
       url: shareUrl,
     });
+    // iOS reports a dismissed sheet; Android always reports sharedAction.
+    if (result.action === Share.sharedAction) track("event_shared", { channel: "native" });
   };
 
   const handleSaveCalendar = async () => {
@@ -252,6 +263,8 @@ export default function MobileEventDetailScreen() {
       location,
       url: `https://festita.com/e/${event.slug}`,
     });
+    // Without calendar permission it falls back to opening Google Calendar.
+    track("calendar_added", { channel: res.savedNatively ? "native" : "google" });
     if (res.savedNatively) {
       Alert.alert(t("calendar.savedToPhoneTitle"), t("calendar.savedReminderMsg"));
     }

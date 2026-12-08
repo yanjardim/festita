@@ -25,6 +25,7 @@ import {
   useTranslation,
 } from "@festita/i18n";
 import { getApiClient } from "@/lib/api";
+import { track } from "@/lib/analytics";
 import { hasSessionCookieInHeader, useAuth } from "@/lib/auth";
 import { useUserLocation } from "@/lib/location";
 import { RequireAuth } from "@/components/RequireAuth";
@@ -259,7 +260,7 @@ function CalendarPage() {
             <div className="flex flex-wrap items-center gap-2.5">
               {scheduleQuery.data?.webcalUrl && (
                 <Button asChild size="sm" variant="outline">
-                  <a href={scheduleQuery.data.webcalUrl}>
+                  <a href={scheduleQuery.data.webcalUrl} onClick={() => track("calendar_added", { channel: "webcal" })}>
                     <CalendarPlus className="h-4 w-4 text-[var(--primary)]" />
                     {t("calendar.syncToDevice")}
                   </a>
@@ -448,7 +449,7 @@ function CalendarPage() {
                     </div>
                     <div className="mt-2.5">
                       <Button asChild size="sm" variant="going" className="w-full">
-                        <a href={scheduleQuery.data.webcalUrl}>
+                        <a href={scheduleQuery.data.webcalUrl} onClick={() => track("calendar_added", { channel: "webcal" })}>
                           <ExternalLink className="h-3.5 w-3.5" />
                           {t("calendar.openInCalendarApp")}
                         </a>

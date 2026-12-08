@@ -1,5 +1,6 @@
 import type { TranslationResources } from "./pt-BR";
 import { safetyEn } from "./safety.en";
+import { metricsEn } from "./metrics.en";
 
 export const en: TranslationResources = {
   common: {
@@ -1356,4 +1357,5 @@ export const en: TranslationResources = {
   },
 
   safety: safetyEn,
+  metrics: metricsEn,
 };

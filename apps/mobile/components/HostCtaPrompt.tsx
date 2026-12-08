@@ -20,7 +20,8 @@ function useTrackHostCtaView(source: HostCtaSource) {
 
 interface HostCtaPromptProps {
   /** Opens the create flow (or sign-up first, for signed-out guests). */
-  onCreate: () => void;
+  /** Opens Create; `source` is passed on so the create screen can attribute event_create_started. */
+  onCreate: (source: HostCtaSource) => void;
   onDismiss: () => void;
 }
 
@@ -44,7 +45,7 @@ export function HostCtaRsvpPrompt({ onCreate, onDismiss }: HostCtaPromptProps) {
         <Pressable
           onPress={() => {
             track("host_cta_clicked", { source: "rsvp_confirmation" });
-            onCreate();
+            onCreate("rsvp_confirmation");
           }}
           accessibilityRole="button"
           style={({ pressed }) => [styles.ctaPill, pressed && { opacity: 0.85 }]}
@@ -80,7 +81,7 @@ export function HostCtaFooterPrompt({ onCreate, onDismiss }: HostCtaPromptProps)
           accessibilityRole="link"
           onPress={() => {
             track("host_cta_clicked", { source: "event_footer" });
-            onCreate();
+            onCreate("event_footer");
           }}
         >
           {t("hostCta.cta")}

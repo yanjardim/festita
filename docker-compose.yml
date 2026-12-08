@@ -43,6 +43,7 @@ services:
       RATE_LIMIT_GEO: ${RATE_LIMIT_GEO:-}
       RATE_LIMIT_SIGNALS: ${RATE_LIMIT_SIGNALS:-}
       RATE_LIMIT_OG: ${RATE_LIMIT_OG:-}
+      RATE_LIMIT_ANALYTICS: ${RATE_LIMIT_ANALYTICS:-}
       NOMINATIM_URL: ${NOMINATIM_URL:-https://nominatim.openstreetmap.org}
       PHOTON_URL: ${PHOTON_URL:-https://photon.komoot.io}
       GEOCODING_CONTACT: ${GEOCODING_CONTACT:-https://festita.com}

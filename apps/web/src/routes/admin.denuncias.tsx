@@ -14,6 +14,7 @@ import { getApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { buildSeoHead } from "@/lib/seo";
 import { cn } from "@/lib/utils";
+import { AdminNav } from "@/components/AdminNav";
 import { RequireAuth } from "@/components/RequireAuth";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Button } from "@/components/ui/button";
@@ -98,11 +99,14 @@ function AdminReportsPage() {
   return (
     <div className="min-h-screen bg-[var(--background)]">
       <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 lg:py-10">
-        <header>
-          <h1 className="font-display text-[32px] font-extrabold leading-tight tracking-[-0.03em] text-[var(--foreground)]">
-            {t("safety.admin.title")}
-          </h1>
-          <p className="mt-1 max-w-[60ch] text-sm text-[var(--muted-foreground)]">{t("safety.admin.subtitle")}</p>
+        <header className="flex flex-col-reverse gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <h1 className="font-display text-[32px] font-extrabold leading-tight tracking-[-0.03em] text-[var(--foreground)]">
+              {t("safety.admin.title")}
+            </h1>
+            <p className="mt-1 max-w-[60ch] text-sm text-[var(--muted-foreground)]">{t("safety.admin.subtitle")}</p>
+          </div>
+          <AdminNav current="/admin/denuncias" />
         </header>
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3">

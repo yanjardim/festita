@@ -92,6 +92,8 @@ import { createAccountService } from "./services/accounts.js";
 import { createMailerFromEnv, type Mailer } from "./lib/mailer.js";
 import { registerSafetyRoutes } from "./routes/safety.js";
 import { registerOgRoutes } from "./routes/og.js";
+import { registerAnalyticsRoutes } from "./routes/analytics.js";
+import { AnalyticsService, parsePlatformHeader, type AnalyticsRequestContext } from "./services/analytics.js";
 import { createPlatformAdminPolicy } from "./lib/platform-admin.js";
 import { getBlockedPeerIds, isBlockedEitherWay, noBlockBetween } from "./services/safety.js";
 import { PaymentsService } from "./payments/service.js";
@@ -151,6 +153,10 @@ export interface AppConfig {
   };
   /** Platform admin emails (defaults to PLATFORM_ADMIN_EMAILS, comma-separated). */
   platformAdminEmails?: string[];
+  analytics?: {
+    /** Clock override for tests (visitor-hash salt rotation, metrics windows). */
+    now?: () => Date;
+  };
 }
 
 const PUBLIC_SHORT_CACHE = "public, max-age=15, stale-while-revalidate=60";
@@ -187,8 +193,12 @@ export function createApp(config: AppConfig) {
     config.payments?.platformFeeBps ?? (Number(process.env.PLATFORM_FEE_BPS) || DEFAULT_PLATFORM_FEE_BPS);
   const payments = new PaymentsService(db, paymentProviders, { platformFeeBps, publicApiUrl });
   sandbox.setWebhookDeliverer((input) => payments.handleWebhook(sandbox.id, input).then(() => undefined));
+  const analytics = new AnalyticsService(db, { now: config.analytics?.now });
   const ticketing = new TicketingService(db, payments, {
     onEventChanged: (slug) => sseHub.publish(slug, "rsvp_updated"),
+    // Confirmed by the payment provider, not by a client request: no visitor hash.
+    onTicketPurchased: ({ method }) =>
+      analytics.recordServer("ticket_purchased", { props: { method }, ctx: null, signedIn: true }),
   });
 
   async function loadEventDetail(slug: string, viewerUserId: string | null, guestEmail?: string | null) {
@@ -223,6 +233,17 @@ export function createApp(config: AppConfig) {
     allowedOrigins,
     rateLimitEnabled,
     mailer,
+    // The handler below forwards the trusted client IP in CLIENT_IP_HEADER.
+    onUserCreated: ({ headers, method }) =>
+      analytics.recordServer("sign_up_completed", {
+        props: { method },
+        ctx: {
+          ip: headers.get(CLIENT_IP_HEADER),
+          userAgent: headers.get("user-agent"),
+          platform: parsePlatformHeader(headers.get("x-festita-platform")),
+          signedIn: true,
+        },
+      }),
   });
   const app = new Hono();
   installErrorHandling(app, { isProduction: process.env.NODE_ENV === "production" });
@@ -274,6 +295,7 @@ export function createApp(config: AppConfig) {
         "expo-origin",
         "x-skip-oauth-proxy",
         "x-festita-anon-id",
+        "x-festita-platform",
       ],
       exposeHeaders: ["set-auth-token", "set-cookie", "Retry-After", "X-Request-Id"],
       allowMethods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
@@ -333,6 +355,17 @@ export function createApp(config: AppConfig) {
     return session;
   }
 
+  /** What analytics may know about this request (hashed, never stored as is). */
+  async function analyticsContext(c: Context, signedIn?: boolean): Promise<AnalyticsRequestContext> {
+    const hasCredentials = Boolean(c.req.header("authorization") || c.req.header("cookie"));
+    return {
+      ip: getClientIp(c, trustProxyHops),
+      userAgent: c.req.header("user-agent") ?? null,
+      platform: parsePlatformHeader(c.req.header("x-festita-platform")),
+      signedIn: signedIn ?? (hasCredentials && (await resolveSession(c)) !== null),
+    };
+  }
+
   function isAnonymousRequest(c: Context, session: unknown): boolean {
     return (
       !session &&
@@ -374,11 +407,19 @@ export function createApp(config: AppConfig) {
   });
 
   registerOgRoutes(app, { db });
+  const adminPolicy = createPlatformAdminPolicy({ emails: config.platformAdminEmails });
+  registerAnalyticsRoutes(app, {
+    db,
+    analytics,
+    adminPolicy,
+    requireSession,
+    requestContext: (c) => analyticsContext(c),
+  });
 
   registerSafetyRoutes(app, {
     db,
     sseHub,
-    adminPolicy: createPlatformAdminPolicy({ emails: config.platformAdminEmails }),
+    adminPolicy,
     requireSession,
     takedownHooks: {
       // A taken-down event is gone for everyone, so ticket buyers get their money back
@@ -420,6 +461,8 @@ export function createApp(config: AppConfig) {
     resolveSession,
     requireSession,
     isAllowedReturnUrl,
+    recordAnalytics: async (c, name) =>
+      analytics.recordServer(name, { ctx: c ? await analyticsContext(c, true) : null, signedIn: true }),
   });
 
   registerAccountRoutes(app, { db, auth, accounts: accountService, requireSession });
@@ -935,6 +978,11 @@ export function createApp(config: AppConfig) {
       void notifyIndexNow([eventPublicUrl(slug)], publicWebUrl);
     }
 
+    await analytics.recordServer("event_created", {
+      props: { category: d.category, ticketing: d.ticketing ? "paid" : "free", community: Boolean(hostingCommunity) },
+      ctx: await analyticsContext(c, true),
+    });
+
     const detail = await loadEventDetail(slug, session.userId);
     return c.json({ event: detail }, 201);
   });
@@ -1203,6 +1251,12 @@ export function createApp(config: AppConfig) {
       void notifyIndexNow([eventPublicUrl(newSlug)], publicWebUrl);
     }
 
+    // A run-back is published as a new free event (ticketing isn't cloned).
+    await analytics.recordServer("event_created", {
+      props: { category: evt.category, ticketing: "free", community: false },
+      ctx: await analyticsContext(c, true),
+    });
+
     const detail = await loadEventDetail(newSlug, session.userId);
     return c.json({ event: detail }, 201);
   });
@@ -1351,6 +1405,14 @@ export function createApp(config: AppConfig) {
     const rsvpViewerKey = session?.userId ?? resolveAnonId(c) ?? normalizedGuestEmail ?? rsvpId;
     if (finalStatus === "going" || finalStatus === "maybe" || finalStatus === "waitlisted") {
       await attributeRsvpToActiveCampaign(db, evt.id, rsvpViewerKey);
+    }
+
+    // Count new answers and changes of mind, not re-saves of the same answer (e.g. a note edit).
+    if (existing?.status !== finalStatus) {
+      await analytics.recordServer("rsvp_submitted", {
+        props: { status: finalStatus, isGuest: !session },
+        ctx: await analyticsContext(c, Boolean(session)),
+      });
     }
 
     sseHub.publish(slug, "rsvp_updated");
@@ -2430,5 +2492,5 @@ export function createApp(config: AppConfig) {
     });
   });
 
-  return Object.assign(app, { services: { payments, ticketing, sandbox, accounts: accountService, mailer } });
+  return Object.assign(app, { services: { payments, ticketing, sandbox, accounts: accountService, mailer, analytics } });
 }

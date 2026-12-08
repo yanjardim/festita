@@ -9,6 +9,7 @@ import { MobileI18nProvider } from "@/lib/i18n";
 import { MobileAuthProvider } from "@/lib/auth";
 import { DiscoverySearchProvider } from "@/lib/discovery-search";
 import { MobileLocationProvider } from "@/lib/user-location";
+import { AnalyticsScreenViews } from "@/components/AnalyticsScreenViews";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -26,6 +27,7 @@ export default function RootLayout() {
               <MobileLocationProvider>
                 <DiscoverySearchProvider>
                   <StatusBar style="light" />
+                  <AnalyticsScreenViews />
                   <Stack
                     screenOptions={{
                       headerStyle: { backgroundColor: festitaColors.light.stage },

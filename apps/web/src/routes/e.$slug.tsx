@@ -14,7 +14,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
 } from "lucide-react";
-import { getHostCtaVisibility, type EventCardDto, type EventDetailDto } from "@festita/shared";
+import { buildEventViewedProps, getHostCtaVisibility, type EventCardDto, type EventDetailDto } from "@festita/shared";
 import {
   DEFAULT_LOCALE,
   festitaI18n,
@@ -31,6 +31,7 @@ import { buildEventPageHead } from "@/lib/event-seo";
 import { findSeoCategoryById } from "@/lib/seo-catalog";
 import { trackWebEventSignal } from "@/lib/signals";
 import { useAuth } from "@/lib/auth";
+import { track } from "@/lib/analytics";
 import { dismissHostCta, getBrowserStorage, readHostCtaDismissedAt } from "@/lib/host-cta";
 import { HostCtaFooterPrompt, HostCtaRsvpPrompt } from "@/components/HostCtaPrompt";
 import { EventPosterArt } from "@/components/EventPosterArt";
@@ -236,6 +237,14 @@ function EventDetailPage() {
       event.promotion?.campaignId,
     );
   }, [event?.id]);
+
+  // Once per event per visit, after auth settles so host/guest are known (the guest funnel's middle step).
+  const viewedEventIdRef = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (!event || authLoading || viewedEventIdRef.current === event.id) return;
+    viewedEventIdRef.current = event.id;
+    track("event_viewed", buildEventViewedProps(event, user?.id ?? null));
+  }, [event, authLoading, user?.id]);
 
   const handleRefresh = React.useCallback(() => {
     void refetch();

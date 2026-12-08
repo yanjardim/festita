@@ -37,6 +37,7 @@ import {
 } from "./ui/dropdown-menu";
 import { getApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { track } from "@/lib/analytics";
 import { UserAvatar } from "./UserAvatar";
 import { PaidAdmission } from "./payments/PaidAdmission";
 
@@ -168,6 +169,7 @@ export function TicketRsvpDock({
   };
 
   const handleCopyLink = async () => {
+    track("event_shared", { channel: "copy" });
     try {
       await navigator.clipboard.writeText(shareUrl);
       toast(t("eventDetail.linkCopiedToast"), "success");
@@ -386,17 +388,31 @@ export function TicketRsvpDock({
             </DropdownMenuTrigger>
             <DropdownMenuContent className="w-60">
               <DropdownMenuItem asChild>
-                <a href={googleCalUrl} target="_blank" rel="noreferrer">
+                <a
+                  href={googleCalUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={() => track("calendar_added", { channel: "google" })}
+                >
                   {t("eventDetail.googleCalendar")}
                 </a>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
-                <a href={icsUrl} download={`${event.slug}.ics`}>
+                <a
+                  href={icsUrl}
+                  download={`${event.slug}.ics`}
+                  onClick={() => track("calendar_added", { channel: "ics" })}
+                >
                   {t("eventDetail.appleOutlookIcs")}
                 </a>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
-                <a href={outlookCalUrl} target="_blank" rel="noreferrer">
+                <a
+                  href={outlookCalUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={() => track("calendar_added", { channel: "outlook" })}
+                >
                   {t("eventDetail.outlookWeb")}
                 </a>
               </DropdownMenuItem>
@@ -408,7 +424,15 @@ export function TicketRsvpDock({
               <Copy className="h-4 w-4" />
               {t("eventDetail.copyLink")}
             </Button>
-            <Button variant="secondary" onClick={() => setShareOpen(true)} className="w-full">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                // The dialog leads with the QR code; copy and WhatsApp inside it are tracked on their own.
+                track("event_shared", { channel: "qr" });
+                setShareOpen(true);
+              }}
+              className="w-full"
+            >
               <QrCode className="h-4 w-4" />
               {t("eventDetail.shareAndQr")}
             </Button>
@@ -555,6 +579,7 @@ export function TicketRsvpDock({
               target="_blank"
               rel="noreferrer"
               className="w-full"
+              onClick={() => track("event_shared", { channel: "whatsapp" })}
             >
               <Button type="button" variant="going" className="w-full">
                 <Share2 className="h-4 w-4" />

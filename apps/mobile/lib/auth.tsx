@@ -1,8 +1,10 @@
 import * as React from "react";
 import * as SecureStore from "expo-secure-store";
+import { Platform } from "react-native";
 import { FestitaClient, type TokenStore } from "@festita/api-client";
 import type { AuthUser, LoginInput, RegisterInput, UpdateProfileInput } from "@festita/shared";
 import { resolveMobileApiUrl } from "./config";
+import { analyticsPlatformFromOs } from "./analytics-platform";
 import { mobileAuthClient, MOBILE_SESSION_TOKEN_KEY } from "./auth-client";
 
 const LEGACY_ACCESS_KEY = "festita_mobile_access";
@@ -57,6 +59,9 @@ export const mobileApi = new FestitaClient({
   baseUrl: resolveMobileApiUrl(),
   tokenStore: mobileTokenStore,
   getAnonId: resolveStoredMobileAnonId,
+  // X-Festita-Platform on every request, so analytics (client batches and the events the API
+  // records itself, like sign-ups and RSVPs) are attributed to iOS or Android.
+  platform: analyticsPlatformFromOs(Platform.OS),
 });
 
 type MobileUploadPayload =

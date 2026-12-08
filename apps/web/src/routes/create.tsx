@@ -22,6 +22,8 @@ import {
 } from "lucide-react";
 import {
   EVENT_CATEGORIES,
+  parseAnalyticsSource,
+  type AnalyticsSource,
   canManageCommunityEvents,
   createEventFormSchema,
   defaultEventVisibilityForCommunity,
@@ -58,11 +60,14 @@ import {
   useStartPayoutOnboarding,
 } from "@/lib/payments";
 import { buildSeoHead } from "@/lib/seo";
+import { track } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/create")({
-  validateSearch: (raw: Record<string, unknown>): { community?: string } => ({
+  validateSearch: (raw: Record<string, unknown>): { community?: string; source?: AnalyticsSource } => ({
     community: typeof raw.community === "string" && raw.community.trim() ? raw.community.trim() : undefined,
+    // Where the create flow was opened from, for analytics only; unknown values are dropped.
+    source: parseAnalyticsSource(raw.source),
   }),
   head: () =>
     buildSeoHead({
@@ -175,6 +180,14 @@ function CreateEventPage() {
     () => (myCommunitiesQuery.data?.communities ?? []).filter((c) => canManageCommunityEvents(c.myRole)),
     [myCommunitiesQuery.data],
   );
+
+  // Once per visit to the form: the start of the host funnel (event_created is recorded by the API).
+  const createStartTracked = React.useRef(false);
+  React.useEffect(() => {
+    if (createStartTracked.current) return;
+    createStartTracked.current = true;
+    track("event_create_started", search.source ? { source: search.source } : undefined);
+  }, [search.source]);
 
   const titleInputRef = React.useRef<HTMLTextAreaElement>(null);
   const didPickPresetRef = React.useRef(false);
