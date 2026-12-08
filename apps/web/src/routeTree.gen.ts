@@ -19,11 +19,13 @@ import { Route as FriendsRouteImport } from './routes/friends'
 import { Route as IndexnowKeyDottxtRouteImport } from './routes/indexnow-key[.]txt'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as RedefinirSenhaRouteImport } from './routes/redefinir-senha'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as SobreRouteImport } from './routes/sobre'
 import { Route as TermosRouteImport } from './routes/termos'
 import { Route as TicketsRouteImport } from './routes/tickets'
+import { Route as VerificarEmailRouteImport } from './routes/verificar-email'
 import { Route as CSlugRouteImport } from './routes/c.$slug'
 import { Route as CNewRouteImport } from './routes/c.new'
 import { Route as ESlugRouteImport } from './routes/e.$slug'
@@ -85,6 +87,11 @@ const ProfileRoute = ProfileRouteImport.update({
   path: '/profile',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RedefinirSenhaRoute = RedefinirSenhaRouteImport.update({
+  id: '/redefinir-senha',
+  path: '/redefinir-senha',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
   id: '/robots.txt',
   path: '/robots.txt',
@@ -108,6 +115,11 @@ const TermosRoute = TermosRouteImport.update({
 const TicketsRoute = TicketsRouteImport.update({
   id: '/tickets',
   path: '/tickets',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VerificarEmailRoute = VerificarEmailRouteImport.update({
+  id: '/verificar-email',
+  path: '/verificar-email',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CSlugRoute = CSlugRouteImport.update({
@@ -172,11 +184,13 @@ export interface FileRoutesByFullPath {
   '/indexnow-key.txt': typeof IndexnowKeyDottxtRoute
   '/privacidade': typeof PrivacidadeRoute
   '/profile': typeof ProfileRoute
+  '/redefinir-senha': typeof RedefinirSenhaRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/sobre': typeof SobreRoute
   '/termos': typeof TermosRoute
   '/tickets': typeof TicketsRoute
+  '/verificar-email': typeof VerificarEmailRoute
   '/c/$slug': typeof CSlugRoute
   '/c/new': typeof CNewRoute
   '/e/$slug': typeof ESlugRoute
@@ -199,11 +213,13 @@ export interface FileRoutesByTo {
   '/indexnow-key.txt': typeof IndexnowKeyDottxtRoute
   '/privacidade': typeof PrivacidadeRoute
   '/profile': typeof ProfileRoute
+  '/redefinir-senha': typeof RedefinirSenhaRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/sobre': typeof SobreRoute
   '/termos': typeof TermosRoute
   '/tickets': typeof TicketsRoute
+  '/verificar-email': typeof VerificarEmailRoute
   '/c/$slug': typeof CSlugRoute
   '/c/new': typeof CNewRoute
   '/e/$slug': typeof ESlugRoute
@@ -227,11 +243,13 @@ export interface FileRoutesById {
   '/indexnow-key.txt': typeof IndexnowKeyDottxtRoute
   '/privacidade': typeof PrivacidadeRoute
   '/profile': typeof ProfileRoute
+  '/redefinir-senha': typeof RedefinirSenhaRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/sobre': typeof SobreRoute
   '/termos': typeof TermosRoute
   '/tickets': typeof TicketsRoute
+  '/verificar-email': typeof VerificarEmailRoute
   '/c/$slug': typeof CSlugRoute
   '/c/new': typeof CNewRoute
   '/e/$slug': typeof ESlugRoute
@@ -256,11 +274,13 @@ export interface FileRouteTypes {
     | '/indexnow-key.txt'
     | '/privacidade'
     | '/profile'
+    | '/redefinir-senha'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/sobre'
     | '/termos'
     | '/tickets'
+    | '/verificar-email'
     | '/c/$slug'
     | '/c/new'
     | '/e/$slug'
@@ -283,11 +303,13 @@ export interface FileRouteTypes {
     | '/indexnow-key.txt'
     | '/privacidade'
     | '/profile'
+    | '/redefinir-senha'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/sobre'
     | '/termos'
     | '/tickets'
+    | '/verificar-email'
     | '/c/$slug'
     | '/c/new'
     | '/e/$slug'
@@ -310,11 +332,13 @@ export interface FileRouteTypes {
     | '/indexnow-key.txt'
     | '/privacidade'
     | '/profile'
+    | '/redefinir-senha'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/sobre'
     | '/termos'
     | '/tickets'
+    | '/verificar-email'
     | '/c/$slug'
     | '/c/new'
     | '/e/$slug'
@@ -338,11 +362,13 @@ export interface RootRouteChildren {
   IndexnowKeyDottxtRoute: typeof IndexnowKeyDottxtRoute
   PrivacidadeRoute: typeof PrivacidadeRoute
   ProfileRoute: typeof ProfileRoute
+  RedefinirSenhaRoute: typeof RedefinirSenhaRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   SobreRoute: typeof SobreRoute
   TermosRoute: typeof TermosRoute
   TicketsRoute: typeof TicketsRoute
+  VerificarEmailRoute: typeof VerificarEmailRoute
   CSlugRoute: typeof CSlugRoute
   CNewRoute: typeof CNewRoute
   ESlugRoute: typeof ESlugRoute
@@ -427,6 +453,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProfileRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/redefinir-senha': {
+      id: '/redefinir-senha'
+      path: '/redefinir-senha'
+      fullPath: '/redefinir-senha'
+      preLoaderRoute: typeof RedefinirSenhaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/robots.txt': {
       id: '/robots.txt'
       path: '/robots.txt'
@@ -460,6 +493,13 @@ declare module '@tanstack/react-router' {
       path: '/tickets'
       fullPath: '/tickets'
       preLoaderRoute: typeof TicketsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/verificar-email': {
+      id: '/verificar-email'
+      path: '/verificar-email'
+      fullPath: '/verificar-email'
+      preLoaderRoute: typeof VerificarEmailRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/c/$slug': {
@@ -546,11 +586,13 @@ const rootRouteChildren: RootRouteChildren = {
   IndexnowKeyDottxtRoute: IndexnowKeyDottxtRoute,
   PrivacidadeRoute: PrivacidadeRoute,
   ProfileRoute: ProfileRoute,
+  RedefinirSenhaRoute: RedefinirSenhaRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   SobreRoute: SobreRoute,
   TermosRoute: TermosRoute,
   TicketsRoute: TicketsRoute,
+  VerificarEmailRoute: VerificarEmailRoute,
   CSlugRoute: CSlugRoute,
   CNewRoute: CNewRoute,
   ESlugRoute: ESlugRoute,

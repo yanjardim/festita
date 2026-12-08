@@ -57,6 +57,8 @@ import { Badge, Input, TicketCard, TicketDivider } from "@/components/ui/card";
 import { KeyboardFormScrollView } from "@/components/ui/keyboard";
 import { EventPosterArt, FestitaWordmark } from "@/components/ui/FestitaMark";
 import { UserAvatar } from "@/components/ui/UserAvatar";
+import { MobileDeleteAccountSection } from "@/components/account/MobileDeleteAccountSection";
+import { MobileVerifyEmailBanner } from "@/components/account/MobileVerifyEmailBanner";
 
 const C = festitaColors.light;
 
@@ -401,6 +403,18 @@ export default function ProfileScreen() {
                 value={password}
                 onChangeText={setPassword}
               />
+              {mode === "signin" ? (
+                <Pressable
+                  onPress={() =>
+                    router.push({ pathname: "/forgot-password", params: email.trim() ? { email: email.trim() } : {} })
+                  }
+                  accessibilityRole="link"
+                  hitSlop={8}
+                  style={{ alignSelf: "flex-end" }}
+                >
+                  <Text style={styles.forgotLink}>{t("account.forgotPasswordLink")}</Text>
+                </Pressable>
+              ) : null}
               <Button
                 label={mode === "signin" ? t("auth.signInBtn") : t("auth.createAccountBtn")}
                 disabled={busy}
@@ -429,6 +443,7 @@ export default function ProfileScreen() {
           </KeyboardFormScrollView>
         ) : (
           <KeyboardFormScrollView contentContainerStyle={styles.content}>
+            <MobileVerifyEmailBanner />
             {/* Bio + Activity Metrics */}
             <View style={styles.identityCard}>
               {editing ? (
@@ -811,6 +826,8 @@ export default function ProfileScreen() {
                 </Pressable>
               </View>
             </View>
+
+            <MobileDeleteAccountSection />
           </KeyboardFormScrollView>
         )}
       </View>
@@ -867,6 +884,7 @@ const styles = StyleSheet.create({
   },
   content: { padding: 16, gap: 18, paddingBottom: 28 },
   heading: { fontSize: 22, fontWeight: "800", color: C.ink },
+  forgotLink: { fontSize: 13, fontWeight: "700", color: C.fiesta },
   identityCard: {
     backgroundColor: C.surface,
     borderRadius: festitaRadii.ticket,

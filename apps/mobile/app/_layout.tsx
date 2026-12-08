@@ -71,6 +71,13 @@ export default function RootLayout() {
                       }}
                     />
                     <Stack.Screen
+                      name="forgot-password"
+                      options={{
+                        headerShown: false,
+                        contentStyle: { backgroundColor: festitaColors.light.stage },
+                      }}
+                    />
+                    <Stack.Screen
                       name="notifications"
                       options={{
                         headerShown: false,

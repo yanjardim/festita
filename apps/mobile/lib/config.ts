@@ -17,6 +17,11 @@ export function resolveMobileApiUrl(
   return "http://localhost:4000";
 }
 
+/** Public web app (privacy page, password reset links). */
+export function resolveMobileWebUrl(envUrl = process.env.EXPO_PUBLIC_WEB_URL): string {
+  return (envUrl && envUrl.trim().length > 0 ? envUrl : "https://festita.com").replace(/\/+$/, "");
+}
+
 export function resolveMobileMediaUrl(url: string | null | undefined): string | null {
   if (!url) return null;
   if (url.startsWith("/")) {
