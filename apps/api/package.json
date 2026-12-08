@@ -16,13 +16,16 @@
   "dependencies": {
     "@better-auth/expo": "^1.7.29",
     "@electric-sql/pglite": "^0.6.1",
+    "@festita/design-tokens": "workspace:*",
     "@festita/shared": "workspace:*",
     "@hono/node-server": "^2.1.11",
+    "@resvg/resvg-js": "^2.6.2",
     "better-auth": "^1.7.29",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.23",
     "jose": "^6.3.0",
     "postgres": "^4.2.0",
+    "satori": "^0.18.3",
     "sharp": "^0.35.6",
     "tsx": "^4.23.15",
     "zod": "^3.24.2"

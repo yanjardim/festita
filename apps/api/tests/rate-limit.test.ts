@@ -238,6 +238,8 @@ describe("festitaRateLimitPolicies", () => {
     ["GET", "/api/v1/geo/reverse", ["geo", "global"]],
     ["POST", "/api/v1/signals", ["global", "signals"]],
     ["GET", "/api/v1/events", ["global"]],
+    ["GET", "/api/v1/og/events/my-party.png", ["global", "og"]],
+    ["GET", "/api/v1/og/communities/runners.png", ["global", "og"]],
     ["POST", "/api/v1/payments/webhooks/stripe", []],
     ["GET", "/health", []],
     ["GET", "/uploads/cover.webp", []],
@@ -248,6 +250,10 @@ describe("festitaRateLimitPolicies", () => {
   it("keys auth and geo limits by IP", () => {
     expect(policies.find((p) => p.name === "auth")!.keyBy).toBe("ip");
     expect(policies.find((p) => p.name === "geo")!.keyBy).toBe("ip");
+  });
+
+  it("keys the link-preview image limit by IP, since crawlers never sign in", () => {
+    expect(policies.find((p) => p.name === "og")!.keyBy).toBe("ip");
   });
 
   it("keys the global limit by IP on Better Auth routes and by user elsewhere", () => {

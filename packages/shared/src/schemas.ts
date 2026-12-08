@@ -720,6 +720,8 @@ export interface EventDetailDto extends EventCardDto {
   recentMessages: ChatMessageDto[];
   /** Full ticketing state for paid events (null for free events). */
   ticketingDetail: EventTicketingDto | null;
+  /** Last edit to the event itself; versions the generated link-preview image URL. */
+  updatedAt: string;
 }
 
 export interface MyScheduleDto {

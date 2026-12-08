@@ -91,6 +91,7 @@ import { registerAccountRoutes } from "./routes/account.js";
 import { createAccountService } from "./services/accounts.js";
 import { createMailerFromEnv, type Mailer } from "./lib/mailer.js";
 import { registerSafetyRoutes } from "./routes/safety.js";
+import { registerOgRoutes } from "./routes/og.js";
 import { createPlatformAdminPolicy } from "./lib/platform-admin.js";
 import { getBlockedPeerIds, isBlockedEitherWay, noBlockBetween } from "./services/safety.js";
 import { PaymentsService } from "./payments/service.js";
@@ -371,6 +372,8 @@ export function createApp(config: AppConfig) {
     loadEventDetail,
     isAllowedReturnUrl,
   });
+
+  registerOgRoutes(app, { db });
 
   registerSafetyRoutes(app, {
     db,
