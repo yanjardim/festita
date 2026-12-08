@@ -68,6 +68,17 @@ import {
 } from "./db/schema.js";
 import { generateOpaqueToken, newId } from "./lib/auth.js";
 import { createBetterAuth } from "./lib/better-auth.js";
+import { installErrorHandling } from "./lib/http-errors.js";
+import {
+  CLIENT_IP_HEADER,
+  MemoryRateLimitStore,
+  createRateLimiter,
+  festitaRateLimitPolicies,
+  getClientIp,
+  parseTrustProxy,
+  resolveRateLimitRules,
+  type RateLimitRules,
+} from "./lib/rate-limit.js";
 import { isDevelopmentOrigin, originOf } from "./lib/origins.js";
 import { lookupIpLocation, reverseGeocodePoint, searchAddresses } from "./lib/geocoding.js";
 import { EventRealtimeHub } from "./lib/sse.js";
@@ -120,6 +131,14 @@ export interface AppConfig {
     /** Festita's fee in basis points (defaults to PLATFORM_FEE_BPS or 500). */
     platformFeeBps?: number;
     sandboxConfirmDelayMs?: number;
+  };
+  rateLimit?: {
+    /** Defaults to on, except under NODE_ENV=test or with RATE_LIMIT_ENABLED=false. */
+    enabled?: boolean;
+    /** Per-limit overrides; otherwise RATE_LIMIT_<NAME>=max/windowSeconds or the defaults. */
+    rules?: Partial<RateLimitRules>;
+    /** Reverse-proxy hops whose X-Forwarded-For is trusted (defaults to TRUST_PROXY). */
+    trustProxyHops?: number;
   };
 }
 
@@ -178,14 +197,20 @@ export function createApp(config: AppConfig) {
   const allowDevOrigins = process.env.NODE_ENV !== "production";
   const defaultOrigin = originOf(publicWebUrl) ?? publicWebUrl;
 
+  const rateLimitEnabled =
+    config.rateLimit?.enabled ?? (process.env.NODE_ENV !== "test" && process.env.RATE_LIMIT_ENABLED !== "false");
+  const trustProxyHops = config.rateLimit?.trustProxyHops ?? parseTrustProxy(process.env.TRUST_PROXY);
+
   const auth = createBetterAuth({
     db,
     secret: jwtSecret,
     publicApiUrl,
     publicWebUrl,
     allowedOrigins,
+    rateLimitEnabled,
   });
   const app = new Hono();
+  installErrorHandling(app, { isProduction: process.env.NODE_ENV === "production" });
 
   // Lightweight security headers on every response.
   app.use("*", async (c, next) => {
@@ -235,10 +260,27 @@ export function createApp(config: AppConfig) {
         "x-skip-oauth-proxy",
         "x-festita-anon-id",
       ],
-      exposeHeaders: ["set-auth-token", "set-cookie"],
+      exposeHeaders: ["set-auth-token", "set-cookie", "Retry-After", "X-Request-Id"],
       allowMethods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
     }),
   );
+
+  // After CORS so 429s stay readable by browsers and preflights are never counted.
+  if (rateLimitEnabled) {
+    const rateLimitStore = new MemoryRateLimitStore();
+    app.use(
+      "*",
+      createRateLimiter({
+        policies: festitaRateLimitPolicies(resolveRateLimitRules(process.env, config.rateLimit?.rules)),
+        store: rateLimitStore,
+        trustProxyHops,
+        resolveUserId: async (c) => {
+          if (!c.req.header("authorization") && !c.req.header("cookie")) return null;
+          return (await resolveSession(c))?.userId ?? null;
+        },
+      }),
+    );
+  }
 
   function resolveAnonId(c: Context): string | null {
     const raw = c.req.header("x-festita-anon-id")?.trim();
@@ -246,7 +288,18 @@ export function createApp(config: AppConfig) {
     return raw;
   }
 
-  async function resolveSession(c: Context) {
+  // Memoized per request: the rate limiter and the route handler share one session lookup.
+  const sessionLookups = new WeakMap<Request, ReturnType<typeof lookupSession>>();
+  function resolveSession(c: Context) {
+    let lookup = sessionLookups.get(c.req.raw);
+    if (!lookup) {
+      lookup = lookupSession(c);
+      sessionLookups.set(c.req.raw, lookup);
+    }
+    return lookup;
+  }
+
+  async function lookupSession(c: Context) {
     const session = await auth.api.getSession({ headers: c.req.raw.headers });
     if (!session?.user) return null;
     const handle = (session.user as { handle?: string }).handle ?? "";
@@ -318,7 +371,14 @@ export function createApp(config: AppConfig) {
   app.get("/health", (c) => c.json({ ok: true, service: "festita-api", auth: "better-auth", timestamp: new Date().toISOString() }));
 
   // --- Better Auth Handler (/api/auth/*) ---
-  app.on(["POST", "GET"], "/api/auth/*", (c) => auth.handler(c.req.raw));
+  // Better Auth's own limiter reads the client IP from a header we set from the trusted address.
+  app.on(["POST", "GET"], "/api/auth/*", (c) => {
+    const headers = new Headers(c.req.raw.headers);
+    const ip = getClientIp(c, trustProxyHops);
+    if (ip === "unknown") headers.delete(CLIENT_IP_HEADER);
+    else headers.set(CLIENT_IP_HEADER, ip);
+    return auth.handler(new Request(c.req.raw, { headers }));
+  });
 
   // --- Profile Routes (backed by Better Auth session) ---
   app.get("/api/v1/auth/me", async (c) => {

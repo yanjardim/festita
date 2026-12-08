@@ -1,22 +1,26 @@
-import path from "node:path";
 import { serve } from "@hono/node-server";
 import { createDatabase } from "./db/client.js";
 import { ensureDemoBetterAuthAndAvatars, seedIfEmpty } from "./db/seed.js";
 import { createApp } from "./app.js";
+import { ConfigError, loadServerConfig, type ServerConfig } from "./lib/config.js";
 
-const PORT = Number(process.env.PORT ?? 4000);
-const AUTH_SECRET =
-  process.env.BETTER_AUTH_SECRET ??
-  process.env.JWT_SECRET ??
-  "festita-dev-jwt-secret-change-me-in-production-32bytes";
-const PUBLIC_WEB_URL = process.env.PUBLIC_WEB_URL ?? "http://localhost:3000";
-const PUBLIC_API_URL = process.env.PUBLIC_API_URL ?? `http://localhost:${PORT}`;
-const UPLOADS_DIR = process.env.UPLOADS_DIR ?? path.resolve(process.cwd(), "uploads");
+let config: ServerConfig;
+try {
+  config = loadServerConfig();
+} catch (err) {
+  if (err instanceof ConfigError) {
+    console.error(`[festita-api] ${err.message}`);
+    process.exit(1);
+  }
+  throw err;
+}
+const { port: PORT, authSecret: AUTH_SECRET, publicWebUrl: PUBLIC_WEB_URL, publicApiUrl: PUBLIC_API_URL, uploadsDir: UPLOADS_DIR } =
+  config;
 
 const dbBundle = await createDatabase();
 console.log(`[festita-api] Database ready (driver=${dbBundle.driver})`);
 
-if (process.env.AUTO_SEED !== "false") {
+if (config.autoSeed) {
   const seeded = await seedIfEmpty(dbBundle.db);
   if (seeded) {
     console.log("[festita-api] Seeded demo events and accounts (marina@festita.com / festita1234)");

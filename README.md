@@ -44,7 +44,7 @@ pnpm dev
 ```
 
 That starts:
-- **API:** `http://localhost:4000` (auto-creates embedded PGlite PostgreSQL in `apps/api/.data/pgdata` and seeds realistic demo events on first boot)
+- **API:** `http://localhost:4000` (auto-creates embedded PGlite PostgreSQL in `apps/api/.data/pgdata` and seeds realistic demo events on first boot; production never seeds unless `AUTO_SEED=true`)
 - **Web:** `http://localhost:3000`
 
 ### Demo Accounts (Seeded Automatically)
@@ -95,8 +95,11 @@ Festita ships with a production multi-stage **`docker-compose.yml`** (`postgis/p
 2. In **Dokploy**, open your Project → **Create Service → Compose**.
 3. Connect your repository, set Compose Path to `./docker-compose.yml`.
 4. Copy values from [`.env.example`](.env.example) into Dokploy's **Environment** tab:
-   - Set a strong `JWT_SECRET` (`openssl rand -hex 32`) and `POSTGRES_PASSWORD`.
+   - **Required:** `JWT_SECRET` (`openssl rand -hex 32`) and `POSTGRES_PASSWORD` (`openssl rand -hex 24`). Compose refuses to deploy without them, and the API refuses to start in production with a missing, short (< 32 chars) or placeholder secret, or with the example database password.
    - Set `PUBLIC_WEB_URL=https://festita.com`, `PUBLIC_API_URL=https://api.festita.com`, and `VITE_PUBLIC_API_URL=https://api.festita.com`.
+   - Leave `AUTO_SEED=false`: demo accounts use the public password `festita1234`. Set it to `true` only for a throwaway staging database.
+   - Keep `TRUST_PROXY=true` so rate limits see real client IPs through Traefik. If you also publish the API port directly on the host (`API_PORT`), firewall it or set `TRUST_PROXY=false`, since direct clients could otherwise fake `X-Forwarded-For`.
+   - Optional: set `GEOCODING_CONTACT` to an email you read (sent to OpenStreetMap services), tune `RATE_LIMIT_*`, or point `NOMINATIM_URL` / `PHOTON_URL` at self-hosted instances.
 5. Under Dokploy **Domains**:
    - Point `festita.com` → service `web`, container port `3000` (HTTPS auto-enabled via Traefik).
    - Point `api.festita.com` → service `api`, container port `4000` (HTTPS auto-enabled via Traefik).

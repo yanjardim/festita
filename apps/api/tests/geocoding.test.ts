@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { searchAddresses } from "../src/lib/geocoding.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { configureGeocoding, resetGeocoding, searchAddresses } from "../src/lib/geocoding.js";
 
 // Fixtures trimmed from real Nominatim responses. Photon is simulated as unreachable,
-// so ranking must hold up on Nominatim data alone.
+// so ranking must hold up on Nominatim data alone. Search only uses Nominatim when it is
+// self-hosted (the public instance forbids autocomplete), so these tests configure one.
 const NOMINATIM_FIXTURES: Record<string, unknown[]> = {
   pinheiros: [
     {
@@ -99,9 +100,15 @@ function stubNetwork() {
 
 const SAO_PAULO = { lat: -23.562, lng: -46.671 };
 
-describe("discovery geocoding ranking (Photon down, Nominatim only)", () => {
+describe("discovery geocoding ranking (Photon down, self-hosted Nominatim only)", () => {
+  beforeEach(() => {
+    resetGeocoding();
+    configureGeocoding({ nominatimUrl: "https://nominatim.festita.test" });
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
+    resetGeocoding();
   });
 
   it("ranks the nearby neighborhood above a far-away town with the same name", async () => {
