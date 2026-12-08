@@ -12,6 +12,7 @@ import {
   SmilePlus,
   Trash2,
   Unlock,
+  UserX,
   X,
 } from "lucide-react";
 import {
@@ -36,6 +37,7 @@ import {
 import { CommunityPennant } from "./CommunityPennant";
 import { RichText } from "./RichText";
 import { cn } from "@/lib/utils";
+import { useSafetyActions } from "../safety/SafetyDialogs";
 
 export interface CommunityPostCardProps {
   communitySlug: string;
@@ -98,8 +100,6 @@ export function CommunityPostCard({
   const [replyImageUrl, setReplyImageUrl] = React.useState<string | null>(null);
   const [uploadingReplyImg, setUploadingReplyImg] = React.useState(false);
   const [showReactionTray, setShowReactionTray] = React.useState(false);
-  const [reporting, setReporting] = React.useState(false);
-  const [reportReason, setReportReason] = React.useState("");
   const replyFileRef = React.useRef<HTMLInputElement | null>(null);
   const resolvedReplyPreview = useResolveMediaUrl(replyImageUrl);
 
@@ -160,16 +160,22 @@ export function CommunityPostCard({
     onSuccess: () => onChanged(),
   });
 
-  const reportMutation = useMutation({
-    mutationFn: () =>
-      getApiClient().reportCommunityPost(communitySlug, post.id, { reason: reportReason.trim() }),
-    onSuccess: () => {
-      setReporting(false);
-      setReportReason("");
-      toast(t("communities.feed.reportSent"), "success");
+  const safety = useSafetyActions({
+    onBlocked: () => {
+      void queryClient.invalidateQueries({ queryKey: ["community-post", communitySlug, post.id] });
+      onChanged();
     },
-    onError: (err) => toast(err instanceof Error ? err.message : t("common.tryAgain"), "error"),
   });
+  // One report reaches the Festita team and, for members, this community's moderators too.
+  const moderatorQueue = (replyId?: string) =>
+    isMember
+      ? {
+          communityName,
+          send: (reason: string) =>
+            getApiClient().reportCommunityPost(communitySlug, post.id, { reason, replyId }),
+        }
+      : null;
+  const canReport = Boolean(user) && !isArchived;
 
   const handleUploadReplyImage = async (file: File | undefined) => {
     if (!file) return;
@@ -240,7 +246,7 @@ export function CommunityPostCard({
         )}
 
         {/* Context menu (moderation / author delete / report) */}
-        {!isArchived && (post.canModerate || post.canDelete || (isMember && user)) && (
+        {!isArchived && (post.canModerate || post.canDelete || user) && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
@@ -268,11 +274,26 @@ export function CommunityPostCard({
                   </DropdownMenuItem>
                 </>
               )}
-              {isMember && user && post.author.id !== user.id && (
-                <DropdownMenuItem onSelect={() => setReporting(true)}>
-                  <Flag className="h-4 w-4" />
-                  {t("communities.feed.report")}
-                </DropdownMenuItem>
+              {canReport && user && post.author.id !== user.id && (
+                <>
+                  <DropdownMenuItem
+                    onSelect={() =>
+                      safety.report({
+                        type: "community_post",
+                        id: post.id,
+                        person: post.author,
+                        moderators: moderatorQueue(),
+                      })
+                    }
+                  >
+                    <Flag className="h-4 w-4" />
+                    {t("safety.report")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => safety.block(post.author)} className="text-[var(--destructive)]">
+                    <UserX className="h-4 w-4" />
+                    {t("safety.blockPerson", { name: post.author.displayName })}
+                  </DropdownMenuItem>
+                </>
               )}
               {post.canDelete && (
                 <DropdownMenuItem
@@ -459,37 +480,7 @@ export function CommunityPostCard({
         </button>
       </div>
 
-      {/* Inline Report Drawer */}
-      {reporting && (
-        <div className="mt-3 flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] p-3 sm:flex-row">
-          <Input
-            value={reportReason}
-            onChange={(e) => setReportReason(e.target.value)}
-            placeholder={t("communities.feed.reportReasonPlaceholder")}
-            className="h-9 text-xs"
-          />
-          <div className="flex shrink-0 gap-1.5">
-            <Button
-              type="button"
-              size="sm"
-              className="h-9 rounded-full px-3 text-xs"
-              disabled={reportReason.trim().length < 3 || reportMutation.isPending}
-              onClick={() => reportMutation.mutate()}
-            >
-              {t("communities.feed.report")}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-9 rounded-full px-2.5 text-xs"
-              onClick={() => setReporting(false)}
-            >
-              {t("common.cancel")}
-            </Button>
-          </div>
-        </div>
-      )}
+      {safety.dialogs}
 
       {/* 1-level Replies Drawer */}
       {repliesOpen && (
@@ -514,16 +505,53 @@ export function CommunityPostCard({
                       {formatChatTime(reply.createdAt, locale)}
                     </span>
                   </div>
-                  {reply.canDelete && (
-                    <button
-                      type="button"
-                      onClick={() => deleteReplyMutation.mutate(reply.id)}
-                      className="cursor-pointer text-[var(--muted-foreground)] opacity-0 transition-opacity hover:text-[var(--destructive)] group-hover:opacity-100"
-                      aria-label={t("communities.feed.remove")}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  )}
+                  <div className="flex items-center gap-1">
+                    {canReport && user && reply.author.id !== user.id && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[var(--muted-foreground)] opacity-60 transition-opacity hover:bg-black/6 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] group-hover:opacity-100 dark:hover:bg-white/10"
+                            aria-label={t("safety.moreActions")}
+                          >
+                            <MoreHorizontal className="h-3.5 w-3.5" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="min-w-[200px]">
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              safety.report({
+                                type: "community_reply",
+                                id: reply.id,
+                                person: reply.author,
+                                moderators: moderatorQueue(reply.id),
+                              })
+                            }
+                          >
+                            <Flag className="h-4 w-4" />
+                            {t("safety.report")}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => safety.block(reply.author)}
+                            className="text-[var(--destructive)]"
+                          >
+                            <UserX className="h-4 w-4" />
+                            {t("safety.blockPerson", { name: reply.author.displayName })}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                    {reply.canDelete && (
+                      <button
+                        type="button"
+                        onClick={() => deleteReplyMutation.mutate(reply.id)}
+                        className="cursor-pointer text-[var(--muted-foreground)] opacity-0 transition-opacity hover:text-[var(--destructive)] focus-visible:opacity-100 group-hover:opacity-100"
+                        aria-label={t("communities.feed.remove")}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <p className="text-sm leading-relaxed text-[var(--foreground)]/90">
                   <RichText text={reply.body} />

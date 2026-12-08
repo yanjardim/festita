@@ -35,6 +35,7 @@ import { EventHub } from "@/components/EventHub";
 import { ConversationJumpChip } from "@/components/EventConversation";
 import { AvatarStack, UserAvatar } from "@/components/UserAvatar";
 import { CommunityPennant } from "@/components/communities/CommunityPennant";
+import { SafetyMenuButton } from "@/components/safety/SafetyMenuButton";
 import { ApiError } from "@festita/api-client";
 import { Map, MapMarker, useMap } from "@/components/ui/map";
 import { Badge } from "@/components/ui/badge";
@@ -453,13 +454,19 @@ function EventDetailPage() {
               </span>
             </nav>
 
-            {event.canManage && (
+            {event.canManage ? (
               <Button asChild size="sm" variant="outline" className="hidden md:inline-flex">
                 <Link to="/e/$slug/manage" params={{ slug: event.slug }}>
                   <SlidersHorizontal className="h-3.5 w-3.5" />
                   {t("manage.manageEvent")}
                 </Link>
               </Button>
+            ) : (
+              <SafetyMenuButton
+                target={{ type: "event", id: event.id, person: event.host }}
+                blockPerson={event.host}
+                onBlocked={() => void refetch()}
+              />
             )}
           </div>
 

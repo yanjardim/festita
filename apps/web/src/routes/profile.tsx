@@ -40,6 +40,7 @@ import { Button } from "@/components/ui/button";
 import { Card, TicketCard } from "@/components/ui/card";
 import { Input, Textarea } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { BlockedUsersCard } from "@/components/safety/BlockedUsersCard";
 import { buildSeoHead } from "@/lib/seo";
 
 const VISIBILITY_KEYS = ["public", "friends", "invite_only"] as const;
@@ -795,6 +796,8 @@ function ProfilePage() {
                   </a>
                 )}
               </Card>
+
+              <BlockedUsersCard />
 
               <Card className="divide-y divide-[var(--border)] overflow-hidden">
                 <div className="flex items-center gap-3 p-4">

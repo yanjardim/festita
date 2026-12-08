@@ -1,4 +1,5 @@
 import type { TranslationResources } from "./pt-BR";
+import { safetyEn } from "./safety.en";
 
 export const en: TranslationResources = {
   common: {
@@ -1270,4 +1271,6 @@ export const en: TranslationResources = {
     unreadLabel_other: "Notifications, {{count}} unread",
     viewAll: "View all",
   },
+
+  safety: safetyEn,
 };

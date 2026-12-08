@@ -1,3 +1,5 @@
+import { safetyPtBR } from "./safety.pt-BR";
+
 export const ptBR = {
   common: {
     appName: "Festita",
@@ -1268,6 +1270,8 @@ export const ptBR = {
     unreadLabel_other: "Notificações, {{count}} novas",
     viewAll: "Ver todas",
   },
+
+  safety: safetyPtBR,
 } as const;
 
 type DeepString<T> = {

@@ -14,6 +14,7 @@ import { AvatarStack } from "@/components/UserAvatar";
 import { ChatComposer, type ChatComposerHandle } from "@/components/chat/ChatComposer";
 import { ChatTimeline } from "@/components/chat/ChatTimeline";
 import { useEventChat } from "@/components/chat/useEventChat";
+import { useSafetyActions } from "@/components/safety/SafetyDialogs";
 
 export const Route = createFileRoute("/e/$slug_/chat")({
   head: () =>
@@ -50,6 +51,7 @@ function ChatScreen({ slug }: { slug: string }) {
   const event = data?.event;
   const viewerId = useAuth().user?.id ?? null;
   const chat = useEventChat(event);
+  const safety = useSafetyActions({ onBlocked: () => void chat.refetch() });
   const [replyTo, setReplyTo] = React.useState<ChatMessageDto | null>(null);
   const composerRef = React.useRef<ChatComposerHandle>(null);
 
@@ -149,7 +151,14 @@ function ChatScreen({ slug }: { slug: string }) {
                   if (replyTo?.id === m.id) setReplyTo(null);
                   void chat.remove(m);
                 }}
+                onReport={
+                  viewerId
+                    ? (m) => safety.report({ type: "event_chat_message", id: m.id, person: m.author })
+                    : undefined
+                }
+                onBlock={viewerId ? (m) => m.author && safety.block(m.author) : undefined}
               />
+              {safety.dialogs}
             </div>
           )}
         </div>
