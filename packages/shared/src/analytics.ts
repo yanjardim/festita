@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isEventHostOrCohost, type HostCtaEventLike } from "./host-cta";
 
 // --- Product analytics: the launch funnel ------------------------------------
 //
@@ -28,7 +29,7 @@ export const ANALYTICS_EVENTS = [
   "host_cta_viewed",
   /** The "host your own plan" prompt was used. props: source */
   "host_cta_clicked",
-  /** Added to a calendar. props: channel ("google" | "ics" | "webcal" | "native") */
+  /** Added to a calendar. props: channel ("google" | "ics" | "outlook" | "webcal" | "native") */
   "calendar_added",
   /** A community was created. */
   "community_created",
@@ -56,6 +57,29 @@ export const ANALYTICS_SOURCES = [
   "other",
 ] as const;
 export type AnalyticsSource = (typeof ANALYTICS_SOURCES)[number];
+
+/** Reads a `source` from untrusted input (a query string); anything unknown is dropped. */
+export function parseAnalyticsSource(raw: unknown): AnalyticsSource | undefined {
+  if (typeof raw !== "string") return undefined;
+  const value = raw.trim();
+  return (ANALYTICS_SOURCES as readonly string[]).includes(value) ? (value as AnalyticsSource) : undefined;
+}
+
+/** `channel` values for `event_shared`. */
+export const EVENT_SHARE_CHANNELS = ["whatsapp", "copy", "native", "qr", "calendar"] as const;
+export type EventShareChannel = (typeof EVENT_SHARE_CHANNELS)[number];
+
+/** `channel` values for `calendar_added`. */
+export const CALENDAR_ADD_CHANNELS = ["google", "ics", "outlook", "webcal", "native"] as const;
+export type CalendarAddChannel = (typeof CALENDAR_ADD_CHANNELS)[number];
+
+/** Props for `event_viewed`: is the viewer running the event, and are they signed out. */
+export function buildEventViewedProps(
+  event: HostCtaEventLike,
+  viewerId: string | null | undefined,
+): { isHost: boolean; isGuest: boolean } {
+  return { isHost: isEventHostOrCohost(event, viewerId), isGuest: !viewerId };
+}
 
 const propValue = z.union([z.string().trim().max(40), z.number().finite(), z.boolean()]);
 
