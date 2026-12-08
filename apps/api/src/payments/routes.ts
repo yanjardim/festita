@@ -11,6 +11,7 @@ import {
 } from "@festita/shared";
 import type { AppDb } from "../db/client.js";
 import { eventCohosts, events, users } from "../db/schema.js";
+import { canUserManageEvent } from "../services/events.js";
 import type { TicketingService } from "../services/ticketing.js";
 import type { SandboxPaymentProvider } from "./sandbox-provider.js";
 import { PaymentError, toPayoutAccountDto, type PaymentsService } from "./service.js";
@@ -53,9 +54,7 @@ export function registerPaymentRoutes(app: Hono, deps: PaymentRouteDeps) {
   }
 
   async function canManageEvent(evt: typeof events.$inferSelect, userId: string) {
-    if (evt.hostId === userId) return true;
-    const cohosts = await db.select().from(eventCohosts).where(eq(eventCohosts.eventId, evt.id));
-    return cohosts.some((ch) => ch.userId === userId);
+    return canUserManageEvent(db, evt, userId);
   }
 
   async function buyerOf(session: SessionInfo) {

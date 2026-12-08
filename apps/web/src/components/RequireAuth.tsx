@@ -8,7 +8,7 @@ export function RequireAuth({
 }: {
   children: React.ReactNode;
   /** Where to send the user after signing in. Only known app paths. */
-  returnTo?: "/create";
+  returnTo?: "/create" | "/c/new";
 }) {
   const { user, loading } = useAuth();
   if (loading) {

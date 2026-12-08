@@ -55,7 +55,7 @@ const CAROUSEL_CARD_WIDTH = Math.min(SCREEN_WIDTH - 28, 370);
 const CAROUSEL_GAP = 10;
 const CAROUSEL_SNAP = CAROUSEL_CARD_WIDTH + CAROUSEL_GAP;
 
-export default function NearbyMapScreen() {
+export function DiscoverMapView({ onSwitchToList }: { onSwitchToList?: () => void }) {
   const { t, i18n } = useTranslation();
   const locale = normalizeLocale(i18n.language);
   const router = useRouter();
@@ -272,13 +272,34 @@ export default function NearbyMapScreen() {
                 : t("map.eventsNearby", { count: events.length })}
             </Text>
           </View>
-          <Pressable
-            onPress={() => void handleLocate()}
-            style={styles.locateBtn}
-            accessibilityLabel={t("map.centerNearMe")}
-          >
-            <LocateFixed size={18} color={C.stageInk} />
-          </Pressable>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            {onSwitchToList && (
+              <Pressable
+                onPress={onSwitchToList}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 6,
+                  height: 36,
+                  paddingHorizontal: 12,
+                  borderRadius: 999,
+                  backgroundColor: C.stageInk,
+                }}
+              >
+                <List size={15} color={C.stage} />
+                <Text style={{ color: C.stage, fontSize: 12.5, fontWeight: "800" }}>
+                  {t("common.list")}
+                </Text>
+              </Pressable>
+            )}
+            <Pressable
+              onPress={() => void handleLocate()}
+              style={styles.locateBtn}
+              accessibilityLabel={t("map.centerNearMe")}
+            >
+              <LocateFixed size={18} color={C.stageInk} />
+            </Pressable>
+          </View>
         </View>
 
         <DiscoverySearchTrigger onDark onPress={() => setSearchModalOpen(true)} />

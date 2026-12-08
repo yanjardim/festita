@@ -1,5 +1,6 @@
 import * as React from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { useForm, useStore, type AnyFieldApi } from "@tanstack/react-form";
 import {
   AlertCircle,
@@ -21,7 +22,9 @@ import {
 } from "lucide-react";
 import {
   EVENT_CATEGORIES,
+  canManageCommunityEvents,
   createEventFormSchema,
+  defaultEventVisibilityForCommunity,
   formErrorMessage,
   isValidTicketPrice,
   parsePriceInputToCents,
@@ -37,6 +40,7 @@ import { useAuth } from "@/lib/auth";
 import { RequireAuth } from "@/components/RequireAuth";
 import { EventAccessFields } from "@/components/EventAccessFields";
 import { EventPosterArt } from "@/components/EventPosterArt";
+import { CommunityPennant } from "@/components/communities/CommunityPennant";
 import { LocationAddressPicker } from "@/components/LocationAddressPicker";
 import { Button } from "@/components/ui/button";
 import { TicketCard, TicketDivider } from "@/components/ui/card";
@@ -57,6 +61,9 @@ import { buildSeoHead } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/create")({
+  validateSearch: (raw: Record<string, unknown>): { community?: string } => ({
+    community: typeof raw.community === "string" && raw.community.trim() ? raw.community.trim() : undefined,
+  }),
   head: () =>
     buildSeoHead({
       title: "Criar evento — Festita",
@@ -155,8 +162,19 @@ function CreateEventPage() {
   const { locale } = useFestitaLocale();
   const { user, toast } = useAuth();
   const navigate = useNavigate();
+  const search = Route.useSearch();
   const messages = useEventFormMessages();
   const schema = React.useMemo(() => createEventFormSchema(messages), [messages]);
+
+  const myCommunitiesQuery = useQuery({
+    queryKey: ["my-communities"],
+    queryFn: () => getApiClient().listMyCommunities(),
+    enabled: Boolean(user),
+  });
+  const hostableCommunities = React.useMemo(
+    () => (myCommunitiesQuery.data?.communities ?? []).filter((c) => canManageCommunityEvents(c.myRole)),
+    [myCommunitiesQuery.data],
+  );
 
   const titleInputRef = React.useRef<HTMLTextAreaElement>(null);
   const didPickPresetRef = React.useRef(false);
@@ -179,6 +197,7 @@ function CreateEventPage() {
       latitude: -23.5665,
       longitude: -46.6918,
       visibility: "public",
+      communityId: search.community ?? null,
       capacity: "",
       admission: "free",
       price: "40",
@@ -238,13 +257,38 @@ function CreateEventPage() {
     el.style.height = `${el.scrollHeight}px`;
   }, [values.title]);
 
+  const selectedCommunity = React.useMemo(
+    () => hostableCommunities.find((c) => c.id === values.communityId) ?? null,
+    [hostableCommunities, values.communityId],
+  );
+
+  // Sync default visibility when choosing a community from URL param or selector
+  const syncedCommRef = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (!selectedCommunity) return;
+    if (syncedCommRef.current === selectedCommunity.id) return;
+    syncedCommRef.current = selectedCommunity.id;
+    const defVis = defaultEventVisibilityForCommunity(selectedCommunity.visibility);
+    if (values.visibility === "friends" || search.community === selectedCommunity.id) {
+      form.setFieldValue("visibility", defVis);
+    }
+  }, [selectedCommunity, values.visibility, search.community, form]);
+
   const isPaid = values.admission === "paid";
   const priceCents = parsePriceInputToCents(values.price);
   const priceValid = isValidTicketPrice(priceCents);
-  const payoutQuery = usePayoutAccount(Boolean(user) && isPaid);
+  const personalPayoutQuery = usePayoutAccount(Boolean(user) && isPaid && !selectedCommunity);
+  const communityPayoutQuery = useQuery({
+    queryKey: ["community-payout-account", selectedCommunity?.slug],
+    queryFn: () => getApiClient().getCommunityPayoutAccount(selectedCommunity!.slug),
+    enabled: Boolean(user && isPaid && selectedCommunity),
+    refetchOnWindowFocus: true,
+  });
+  const payoutQuery = selectedCommunity ? communityPayoutQuery : personalPayoutQuery;
   const payoutAccount = payoutQuery.data?.account ?? null;
   const payoutsReady = Boolean(payoutAccount?.chargesEnabled);
   const onboarding = useStartPayoutOnboarding();
+  const [startingCommunityOnboarding, setStartingCommunityOnboarding] = React.useState(false);
   const estimate = usePayoutEstimate(isPaid ? priceCents : null);
   const paymentsConfig = usePaymentsConfig();
   const money = useMoney();
@@ -254,7 +298,9 @@ function CreateEventPage() {
     : !priceValid
       ? t("tickets.create.publishBlockedPrice")
       : !payoutsReady
-        ? t("tickets.create.publishBlockedPayouts")
+        ? selectedCommunity && selectedCommunity.myRole !== "owner"
+          ? t("communities.settings.payoutsOwnerOnly")
+          : t("tickets.create.publishBlockedPayouts")
         : null;
 
   const [openRows, setOpenRows] = React.useState<ReadonlySet<RowId>>(() => new Set());
@@ -296,9 +342,27 @@ function CreateEventPage() {
 
   const startOnboarding = async () => {
     try {
+      if (selectedCommunity) {
+        if (selectedCommunity.myRole !== "owner") {
+          toast(t("communities.settings.payoutsOwnerOnly"), "error");
+          return;
+        }
+        setStartingCommunityOnboarding(true);
+        const { account } = await getApiClient().startCommunityPayoutOnboarding(
+          selectedCommunity.slug,
+          `${window.location.origin}/payouts/return`,
+        );
+        if (account.onboardingUrl) {
+          window.open(account.onboardingUrl, "_blank", "noopener");
+        }
+        await communityPayoutQuery.refetch();
+        return;
+      }
       await onboarding.start();
     } catch (err) {
       toast(paymentErrorMessage(err), "error");
+    } finally {
+      setStartingCommunityOnboarding(false);
     }
   };
 
@@ -734,11 +798,67 @@ function CreateEventPage() {
                       {(visibility) => (
                         <form.Field name="capacity">
                           {(capacity) => (
-                            <div id="create-capacity" className="space-y-2">
+                            <div id="create-capacity" className="space-y-4">
+                              {hostableCommunities.length > 0 && (
+                                <div className="space-y-2">
+                                  <label className="block text-xs font-bold text-[var(--foreground)]">
+                                    {t("communities.hosting.hostAs")}
+                                  </label>
+                                  <div className="flex flex-wrap gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        form.setFieldValue("communityId", null);
+                                        if (visibility.state.value === "members_only") {
+                                          visibility.handleChange("public");
+                                        }
+                                      }}
+                                      className={cn(
+                                        "inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border px-3.5 text-xs font-bold transition-colors",
+                                        !values.communityId
+                                          ? "border-[var(--stage)] bg-[var(--stage)] text-[var(--stage-foreground)]"
+                                          : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)]",
+                                      )}
+                                    >
+                                      {t("communities.hosting.personal")}
+                                    </button>
+                                    {hostableCommunities.map((comm) => {
+                                      const active = values.communityId === comm.id;
+                                      return (
+                                        <button
+                                          key={comm.id}
+                                          type="button"
+                                          onClick={() => {
+                                            form.setFieldValue("communityId", comm.id);
+                                            visibility.handleChange(
+                                              defaultEventVisibilityForCommunity(comm.visibility),
+                                            );
+                                          }}
+                                          className={cn(
+                                            "inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border px-3 text-xs font-bold transition-colors",
+                                            active
+                                              ? "border-[var(--stage)] bg-[var(--stage)] text-[var(--stage-foreground)]"
+                                              : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)]",
+                                          )}
+                                        >
+                                          <CommunityPennant
+                                            name={comm.name}
+                                            accent={comm.accent}
+                                            avatarUrl={comm.avatarUrl}
+                                            size="xs"
+                                          />
+                                          <span>{comm.name}</span>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
                               <EventAccessFields
                                 visibility={visibility.state.value}
                                 onVisibilityChange={visibility.handleChange}
                                 capacity={capacity.state.value}
+                                isCommunityEvent={Boolean(selectedCommunity)}
                                 onCapacityChange={(v) => {
                                   capacity.handleChange(v);
                                   capacity.handleBlur();
@@ -782,7 +902,7 @@ function CreateEventPage() {
                                     account={payoutAccount}
                                     accountLoading={payoutQuery.isLoading}
                                     onStartOnboarding={() => void startOnboarding()}
-                                    startingOnboarding={onboarding.starting}
+                                    startingOnboarding={onboarding.starting || startingCommunityOnboarding}
                                     onRefreshAccount={() => void payoutQuery.refetch()}
                                   />
                                   <FieldError error={errorFor(price)} />

@@ -21,7 +21,16 @@ import {
   type UpdateTicketingInput,
 } from "@festita/shared";
 import type { AppDb } from "../db/client.js";
-import { events, eventTicketTypes, payments, rsvps, ticketOrders, users } from "../db/schema.js";
+import {
+  communities,
+  communityMembers,
+  events,
+  eventTicketTypes,
+  payments,
+  rsvps,
+  ticketOrders,
+  users,
+} from "../db/schema.js";
 import { generateOpaqueToken, newId } from "../lib/auth.js";
 import { PaymentError, toPaymentDto, type PaymentRow, type PaymentsService } from "../payments/service.js";
 
@@ -245,15 +254,44 @@ export class TicketingService {
     }
   }
 
+  /** Throws unless `communityId` has an active community payout account and supports `currency`. */
+  async assertCanSellCommunity(communityId: string, currency: string) {
+    let account = await this.payments.getCommunityPayoutAccount(communityId);
+    if (account && !account.chargesEnabled) account = await this.payments.refreshPayoutAccount(account);
+    if (!account?.chargesEnabled) {
+      throw new PaymentError(
+        "The community owner needs to connect a payout account before selling tickets.",
+        "payout_account_required",
+        409,
+      );
+    }
+    if (!this.payments.activeProvider.capabilities.currencies.includes(currency)) {
+      throw new PaymentError(`Tickets in ${currency} aren't available yet.`, "unsupported_currency");
+    }
+  }
+
   async updateTicketing(evt: EventRow, actorUserId: string, input: UpdateTicketingInput) {
-    if (evt.hostId !== actorUserId) {
+    if (evt.communityId) {
+      const [membership] = await this.db
+        .select({ role: communityMembers.role })
+        .from(communityMembers)
+        .where(and(eq(communityMembers.communityId, evt.communityId), eq(communityMembers.userId, actorUserId)))
+        .limit(1);
+      if (!membership || (membership.role !== "owner" && membership.role !== "admin")) {
+        throw new PaymentError("Only community owners and admins can change ticket pricing.", "forbidden", 403);
+      }
+    } else if (evt.hostId !== actorUserId) {
       throw new PaymentError("Only the event host can change ticket pricing.", "forbidden", 403);
     }
 
     if (input.mode === "paid") {
       if (evt.status !== "published") throw new PaymentError("Cancelled events can't sell tickets.", "event_cancelled", 409);
       if (evt.startsAt <= new Date()) throw new PaymentError("This event has already started.", "event_started", 409);
-      await this.assertCanSell(evt.hostId, input.currency);
+      if (evt.communityId) {
+        await this.assertCanSellCommunity(evt.communityId, input.currency);
+      } else {
+        await this.assertCanSell(evt.hostId, input.currency);
+      }
 
       const [existing] = await this.getTicketTypes(evt.id, false);
       if (existing) {
@@ -409,7 +447,25 @@ export class TicketingService {
     if (evt.ticketingMode !== "paid") throw new PaymentError("This event is free. RSVP instead.", "event_is_free", 409);
     if (evt.status !== "published") throw new PaymentError("This event has been cancelled.", "event_cancelled", 409);
     if (evt.startsAt <= new Date()) throw new PaymentError("Ticket sales have closed.", "sales_closed", 409);
-    if (evt.hostId === buyerUserId) throw new PaymentError("You're hosting this event.", "host_cannot_buy", 409);
+    if (!evt.communityId && evt.hostId === buyerUserId) {
+      throw new PaymentError("You're hosting this event.", "host_cannot_buy", 409);
+    }
+    if (evt.communityId) {
+      const [comm] = await this.db.select().from(communities).where(eq(communities.id, evt.communityId)).limit(1);
+      if (comm?.archivedAt) {
+        throw new PaymentError("This community has been archived.", "community_archived", 409);
+      }
+      if (evt.visibility === "members_only") {
+        const [member] = await this.db
+          .select({ role: communityMembers.role })
+          .from(communityMembers)
+          .where(and(eq(communityMembers.communityId, evt.communityId), eq(communityMembers.userId, buyerUserId)))
+          .limit(1);
+        if (!member) {
+          throw new PaymentError("Join the community to buy tickets for this event.", "community_members_only", 403);
+        }
+      }
+    }
 
     const types = await this.getTicketTypes(evt.id);
     const type = ticketTypeId ? types.find((t) => t.id === ticketTypeId) : types[0];
@@ -511,7 +567,9 @@ export class TicketingService {
         if (current?.status === "requires_action") await this.payments.cancelPayment(current.id);
       }
 
-      const payoutAccount = await this.payments.getPayoutAccount(evt.hostId);
+      const payoutAccount = evt.communityId
+        ? await this.payments.getCommunityPayoutAccount(evt.communityId)
+        : await this.payments.getPayoutAccount(evt.hostId);
       if (!payoutAccount?.chargesEnabled) {
         throw new PaymentError("The organizer can't accept payments right now.", "payee_unavailable", 409);
       }

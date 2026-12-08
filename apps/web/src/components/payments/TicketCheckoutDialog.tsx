@@ -4,6 +4,7 @@ import { useTranslation } from "@festita/i18n";
 import type { EventDetailDto, PaymentMethodType, SavedPaymentMethodDto, TicketOrderDto } from "@festita/shared";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { getApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { brandLabel, useCountdown, useMoney, usePaymentErrorMessage, usePaymentsConfig } from "@/lib/payments";
@@ -337,14 +338,16 @@ export function TicketCheckoutDialog({
                         <label htmlFor="installments" className="mb-1 block text-xs font-semibold">
                           {t("tickets.checkout.installments")}
                         </label>
-                        <select
-                          id="installments"
-                          value={installments}
-                          onChange={(e) => setInstallments(Number(e.target.value))}
-                          className="h-10 w-full rounded-[var(--radius-control)] border border-[var(--input)] bg-[var(--card)] px-3 text-sm tabular-nums"
+                        <Select
+                          value={String(installments)}
+                          onValueChange={(v) => setInstallments(Number(v))}
                         >
+                          <SelectTrigger id="installments" className="tabular-nums">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
                           {order.installmentOptions.map((o) => (
-                            <option key={o.count} value={o.count}>
+                            <SelectItem key={o.count} value={String(o.count)} className="tabular-nums">
                               {o.interestCents > 0
                                 ? t("tickets.checkout.installmentInterest", {
                                     count: o.count,
@@ -355,9 +358,10 @@ export function TicketCheckoutDialog({
                                     count: o.count,
                                     amount: money(o.installmentCents, order.currency),
                                   })}
-                            </option>
+                            </SelectItem>
                           ))}
-                        </select>
+                          </SelectContent>
+                        </Select>
                       </div>
                     )}
 

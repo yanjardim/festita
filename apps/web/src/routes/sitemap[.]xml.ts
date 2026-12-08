@@ -3,7 +3,7 @@ import { getPublicApiUrl } from "@/lib/api";
 import { getCoreProgrammaticPaths } from "@/lib/seo-catalog";
 import { getPublicWebUrl, toAbsoluteUrl } from "@/lib/seo";
 
-const STATIC_PATHS = ["/", "/discover", "/sobre", "/privacidade", "/termos"];
+const STATIC_PATHS = ["/", "/discover", "/comunidades", "/sobre", "/privacidade", "/termos"];
 const API_TIMEOUT_MS = 4000;
 
 interface SitemapEntry {
@@ -15,6 +15,11 @@ interface SitemapEventRow {
   slug: string;
   updatedAt?: string | null;
   startsAt?: string | null;
+}
+
+interface SitemapCommunityRow {
+  slug: string;
+  updatedAt?: string | null;
 }
 
 function escapeXml(value: string): string {
@@ -57,6 +62,14 @@ async function loadPublicEvents(): Promise<SitemapEventRow[]> {
   return Array.isArray(fallback?.events) ? fallback.events : [];
 }
 
+async function loadPublicCommunities(): Promise<SitemapCommunityRow[]> {
+  const apiBase = getPublicApiUrl().replace(/\/+$/, "");
+  const feed = await fetchJson<{ communities?: SitemapCommunityRow[] }>(
+    `${apiBase}/api/v1/sitemap/communities`,
+  );
+  return Array.isArray(feed?.communities) ? feed.communities : [];
+}
+
 async function buildSitemapXml(siteUrl: string = getPublicWebUrl()): Promise<string> {
   const entries: SitemapEntry[] = [];
   const seen = new Set<string>();
@@ -75,6 +88,14 @@ async function buildSitemapXml(siteUrl: string = getPublicWebUrl()): Promise<str
     push({
       loc: toAbsoluteUrl(`/e/${encodeURIComponent(evt.slug)}`, siteUrl),
       lastmod: toW3cDate(evt.updatedAt) ?? toW3cDate(evt.startsAt),
+    });
+  }
+
+  for (const comm of await loadPublicCommunities()) {
+    if (!comm?.slug) continue;
+    push({
+      loc: toAbsoluteUrl(`/c/${encodeURIComponent(comm.slug)}`, siteUrl),
+      lastmod: toW3cDate(comm.updatedAt),
     });
   }
 

@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CalendarRouteImport } from './routes/calendar'
+import { Route as ComunidadesRouteImport } from './routes/comunidades'
 import { Route as CreateRouteImport } from './routes/create'
 import { Route as DiscoverRouteImport } from './routes/discover'
 import { Route as FriendsRouteImport } from './routes/friends'
@@ -23,10 +24,13 @@ import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as SobreRouteImport } from './routes/sobre'
 import { Route as TermosRouteImport } from './routes/termos'
 import { Route as TicketsRouteImport } from './routes/tickets'
+import { Route as CSlugRouteImport } from './routes/c.$slug'
+import { Route as CNewRouteImport } from './routes/c.new'
 import { Route as ESlugRouteImport } from './routes/e.$slug'
 import { Route as EventosIndexRouteImport } from './routes/eventos.index'
 import { Route as EventosSegmentRouteImport } from './routes/eventos.$segment'
 import { Route as PayoutsReturnRouteImport } from './routes/payouts.return'
+import { Route as CInviteTokenRouteImport } from './routes/c.invite.$token'
 import { Route as ESlugChatRouteImport } from './routes/e.$slug_.chat'
 import { Route as ESlugManageRouteImport } from './routes/e.$slug_.manage'
 import { Route as EventosCityFilterRouteImport } from './routes/eventos.$city.$filter'
@@ -44,6 +48,11 @@ const AuthRoute = AuthRouteImport.update({
 const CalendarRoute = CalendarRouteImport.update({
   id: '/calendar',
   path: '/calendar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ComunidadesRoute = ComunidadesRouteImport.update({
+  id: '/comunidades',
+  path: '/comunidades',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CreateRoute = CreateRouteImport.update({
@@ -101,6 +110,16 @@ const TicketsRoute = TicketsRouteImport.update({
   path: '/tickets',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CSlugRoute = CSlugRouteImport.update({
+  id: '/c/$slug',
+  path: '/c/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CNewRoute = CNewRouteImport.update({
+  id: '/c/new',
+  path: '/c/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ESlugRoute = ESlugRouteImport.update({
   id: '/e/$slug',
   path: '/e/$slug',
@@ -119,6 +138,11 @@ const EventosSegmentRoute = EventosSegmentRouteImport.update({
 const PayoutsReturnRoute = PayoutsReturnRouteImport.update({
   id: '/payouts/return',
   path: '/payouts/return',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CInviteTokenRoute = CInviteTokenRouteImport.update({
+  id: '/c/invite/$token',
+  path: '/c/invite/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ESlugChatRoute = ESlugChatRouteImport.update({
@@ -141,6 +165,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/calendar': typeof CalendarRoute
+  '/comunidades': typeof ComunidadesRoute
   '/create': typeof CreateRoute
   '/discover': typeof DiscoverRoute
   '/friends': typeof FriendsRoute
@@ -152,10 +177,13 @@ export interface FileRoutesByFullPath {
   '/sobre': typeof SobreRoute
   '/termos': typeof TermosRoute
   '/tickets': typeof TicketsRoute
+  '/c/$slug': typeof CSlugRoute
+  '/c/new': typeof CNewRoute
   '/e/$slug': typeof ESlugRoute
   '/eventos/$segment': typeof EventosSegmentRoute
   '/payouts/return': typeof PayoutsReturnRoute
   '/eventos/': typeof EventosIndexRoute
+  '/c/invite/$token': typeof CInviteTokenRoute
   '/e/$slug/chat': typeof ESlugChatRoute
   '/e/$slug/manage': typeof ESlugManageRoute
   '/eventos/$city/$filter': typeof EventosCityFilterRoute
@@ -164,6 +192,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/calendar': typeof CalendarRoute
+  '/comunidades': typeof ComunidadesRoute
   '/create': typeof CreateRoute
   '/discover': typeof DiscoverRoute
   '/friends': typeof FriendsRoute
@@ -175,10 +204,13 @@ export interface FileRoutesByTo {
   '/sobre': typeof SobreRoute
   '/termos': typeof TermosRoute
   '/tickets': typeof TicketsRoute
+  '/c/$slug': typeof CSlugRoute
+  '/c/new': typeof CNewRoute
   '/e/$slug': typeof ESlugRoute
   '/eventos/$segment': typeof EventosSegmentRoute
   '/payouts/return': typeof PayoutsReturnRoute
   '/eventos': typeof EventosIndexRoute
+  '/c/invite/$token': typeof CInviteTokenRoute
   '/e/$slug/chat': typeof ESlugChatRoute
   '/e/$slug/manage': typeof ESlugManageRoute
   '/eventos/$city/$filter': typeof EventosCityFilterRoute
@@ -188,6 +220,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/calendar': typeof CalendarRoute
+  '/comunidades': typeof ComunidadesRoute
   '/create': typeof CreateRoute
   '/discover': typeof DiscoverRoute
   '/friends': typeof FriendsRoute
@@ -199,10 +232,13 @@ export interface FileRoutesById {
   '/sobre': typeof SobreRoute
   '/termos': typeof TermosRoute
   '/tickets': typeof TicketsRoute
+  '/c/$slug': typeof CSlugRoute
+  '/c/new': typeof CNewRoute
   '/e/$slug': typeof ESlugRoute
   '/eventos/$segment': typeof EventosSegmentRoute
   '/payouts/return': typeof PayoutsReturnRoute
   '/eventos/': typeof EventosIndexRoute
+  '/c/invite/$token': typeof CInviteTokenRoute
   '/e/$slug_/chat': typeof ESlugChatRoute
   '/e/$slug_/manage': typeof ESlugManageRoute
   '/eventos/$city/$filter': typeof EventosCityFilterRoute
@@ -213,6 +249,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/calendar'
+    | '/comunidades'
     | '/create'
     | '/discover'
     | '/friends'
@@ -224,10 +261,13 @@ export interface FileRouteTypes {
     | '/sobre'
     | '/termos'
     | '/tickets'
+    | '/c/$slug'
+    | '/c/new'
     | '/e/$slug'
     | '/eventos/$segment'
     | '/payouts/return'
     | '/eventos/'
+    | '/c/invite/$token'
     | '/e/$slug/chat'
     | '/e/$slug/manage'
     | '/eventos/$city/$filter'
@@ -236,6 +276,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/calendar'
+    | '/comunidades'
     | '/create'
     | '/discover'
     | '/friends'
@@ -247,10 +288,13 @@ export interface FileRouteTypes {
     | '/sobre'
     | '/termos'
     | '/tickets'
+    | '/c/$slug'
+    | '/c/new'
     | '/e/$slug'
     | '/eventos/$segment'
     | '/payouts/return'
     | '/eventos'
+    | '/c/invite/$token'
     | '/e/$slug/chat'
     | '/e/$slug/manage'
     | '/eventos/$city/$filter'
@@ -259,6 +303,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/calendar'
+    | '/comunidades'
     | '/create'
     | '/discover'
     | '/friends'
@@ -270,10 +315,13 @@ export interface FileRouteTypes {
     | '/sobre'
     | '/termos'
     | '/tickets'
+    | '/c/$slug'
+    | '/c/new'
     | '/e/$slug'
     | '/eventos/$segment'
     | '/payouts/return'
     | '/eventos/'
+    | '/c/invite/$token'
     | '/e/$slug_/chat'
     | '/e/$slug_/manage'
     | '/eventos/$city/$filter'
@@ -283,6 +331,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthRoute: typeof AuthRoute
   CalendarRoute: typeof CalendarRoute
+  ComunidadesRoute: typeof ComunidadesRoute
   CreateRoute: typeof CreateRoute
   DiscoverRoute: typeof DiscoverRoute
   FriendsRoute: typeof FriendsRoute
@@ -294,10 +343,13 @@ export interface RootRouteChildren {
   SobreRoute: typeof SobreRoute
   TermosRoute: typeof TermosRoute
   TicketsRoute: typeof TicketsRoute
+  CSlugRoute: typeof CSlugRoute
+  CNewRoute: typeof CNewRoute
   ESlugRoute: typeof ESlugRoute
   EventosSegmentRoute: typeof EventosSegmentRoute
   PayoutsReturnRoute: typeof PayoutsReturnRoute
   EventosIndexRoute: typeof EventosIndexRoute
+  CInviteTokenRoute: typeof CInviteTokenRoute
   ESlugChatRoute: typeof ESlugChatRoute
   ESlugManageRoute: typeof ESlugManageRoute
   EventosCityFilterRoute: typeof EventosCityFilterRoute
@@ -324,6 +376,13 @@ declare module '@tanstack/react-router' {
       path: '/calendar'
       fullPath: '/calendar'
       preLoaderRoute: typeof CalendarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/comunidades': {
+      id: '/comunidades'
+      path: '/comunidades'
+      fullPath: '/comunidades'
+      preLoaderRoute: typeof ComunidadesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/create': {
@@ -403,6 +462,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TicketsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/c/$slug': {
+      id: '/c/$slug'
+      path: '/c/$slug'
+      fullPath: '/c/$slug'
+      preLoaderRoute: typeof CSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/c/new': {
+      id: '/c/new'
+      path: '/c/new'
+      fullPath: '/c/new'
+      preLoaderRoute: typeof CNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/e/$slug': {
       id: '/e/$slug'
       path: '/e/$slug'
@@ -429,6 +502,13 @@ declare module '@tanstack/react-router' {
       path: '/payouts/return'
       fullPath: '/payouts/return'
       preLoaderRoute: typeof PayoutsReturnRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/c/invite/$token': {
+      id: '/c/invite/$token'
+      path: '/c/invite/$token'
+      fullPath: '/c/invite/$token'
+      preLoaderRoute: typeof CInviteTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/e/$slug_/chat': {
@@ -459,6 +539,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthRoute: AuthRoute,
   CalendarRoute: CalendarRoute,
+  ComunidadesRoute: ComunidadesRoute,
   CreateRoute: CreateRoute,
   DiscoverRoute: DiscoverRoute,
   FriendsRoute: FriendsRoute,
@@ -470,10 +551,13 @@ const rootRouteChildren: RootRouteChildren = {
   SobreRoute: SobreRoute,
   TermosRoute: TermosRoute,
   TicketsRoute: TicketsRoute,
+  CSlugRoute: CSlugRoute,
+  CNewRoute: CNewRoute,
   ESlugRoute: ESlugRoute,
   EventosSegmentRoute: EventosSegmentRoute,
   PayoutsReturnRoute: PayoutsReturnRoute,
   EventosIndexRoute: EventosIndexRoute,
+  CInviteTokenRoute: CInviteTokenRoute,
   ESlugChatRoute: ESlugChatRoute,
   ESlugManageRoute: ESlugManageRoute,
   EventosCityFilterRoute: EventosCityFilterRoute,

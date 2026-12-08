@@ -56,6 +56,27 @@ export default function RootLayout() {
                         contentStyle: { backgroundColor: festitaColors.light.stage },
                       }}
                     />
+                    <Stack.Screen
+                      name="community/[slug]"
+                      options={{
+                        headerShown: false,
+                        contentStyle: { backgroundColor: festitaColors.light.canvas },
+                      }}
+                    />
+                    <Stack.Screen
+                      name="community/create"
+                      options={{
+                        headerShown: false,
+                        contentStyle: { backgroundColor: festitaColors.light.canvas },
+                      }}
+                    />
+                    <Stack.Screen
+                      name="notifications"
+                      options={{
+                        headerShown: false,
+                        contentStyle: { backgroundColor: festitaColors.light.canvas },
+                      }}
+                    />
                   </Stack>
                 </DiscoverySearchProvider>
               </MobileLocationProvider>

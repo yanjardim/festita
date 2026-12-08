@@ -3,6 +3,7 @@ import {
   boundingBoxFromCenter,
   buildEventSearchText,
   buildPostgresPrefixTsQuery,
+  canManageCommunityEvents,
   haversineKm,
   isPointInBounds,
   matchCategoriesForQuery,
@@ -11,6 +12,10 @@ import {
   tokenizeSearchQuery,
   type BringItemDto,
   type BroadcastDto,
+  type CommunityAccentKey,
+  type CommunityBadgeDto,
+  type CommunityRole,
+  type CommunityVisibility,
   type DiscoveryMetaDto,
   type DiscoveryQuery,
   type EventCardDto,
@@ -30,6 +35,8 @@ import {
 } from "@festita/shared";
 import type { AppDb } from "../db/client.js";
 import {
+  communities,
+  communityMembers,
   eventBringItems,
   eventBroadcasts,
   eventCohosts,
@@ -64,6 +71,41 @@ export function toUserSummary(row: UserSummaryRow): UserSummary {
   };
 }
 
+export async function canUserManageEvent(
+  db: AppDb,
+  evt: Pick<typeof events.$inferSelect, "id" | "hostId" | "communityId">,
+  userId: string | null,
+): Promise<boolean> {
+  if (!userId) return false;
+  if (evt.communityId) {
+    const [member] = await db
+      .select({ role: communityMembers.role })
+      .from(communityMembers)
+      .where(and(eq(communityMembers.communityId, evt.communityId), eq(communityMembers.userId, userId)))
+      .limit(1);
+    return canManageCommunityEvents(member?.role as CommunityRole | undefined);
+  }
+  if (evt.hostId === userId) return true;
+  const [cohost] = await db
+    .select({ userId: eventCohosts.userId })
+    .from(eventCohosts)
+    .where(and(eq(eventCohosts.eventId, evt.id), eq(eventCohosts.userId, userId)))
+    .limit(1);
+  return Boolean(cohost);
+}
+
+export async function getUserCommunityMembershipIds(
+  db: AppDb,
+  userId: string | null,
+): Promise<Set<string>> {
+  if (!userId) return new Set();
+  const rows = await db
+    .select({ communityId: communityMembers.communityId })
+    .from(communityMembers)
+    .where(eq(communityMembers.userId, userId));
+  return new Set(rows.map((r) => r.communityId));
+}
+
 export async function computeEventSearchTextForHost(
   db: AppDb,
   hostId: string,
@@ -73,6 +115,7 @@ export async function computeEventSearchTextForHost(
     neighborhood: string;
     description: string;
     category: EventCategory;
+    communityId?: string | null;
   },
 ): Promise<string> {
   const [host] = await db
@@ -80,10 +123,20 @@ export async function computeEventSearchTextForHost(
     .from(users)
     .where(eq(users.id, hostId))
     .limit(1);
+  let communityName: string | null = null;
+  if (fields.communityId) {
+    const [comm] = await db
+      .select({ name: communities.name })
+      .from(communities)
+      .where(eq(communities.id, fields.communityId))
+      .limit(1);
+    communityName = comm?.name ?? null;
+  }
   return buildEventSearchText({
     ...fields,
     hostDisplayName: host?.displayName ?? null,
     hostHandle: host?.handle ?? null,
+    communityName,
   });
 }
 
@@ -312,14 +365,43 @@ export async function buildEventCards(
   ]);
 
   const paidEventIds = eventRows.filter((e) => e.ticketingMode === "paid").map((e) => e.id);
-  const ticketTypeRows =
+  const communityIds = [
+    ...new Set(eventRows.map((e) => e.communityId).filter((id): id is string => Boolean(id))),
+  ];
+  const [ticketTypeRows, communityRows, viewerCommunityRoles] = await Promise.all([
     paidEventIds.length > 0
-      ? await db
+      ? db
           .select()
           .from(eventTicketTypes)
           .where(and(inArray(eventTicketTypes.eventId, paidEventIds), eq(eventTicketTypes.isActive, true)))
           .orderBy(asc(eventTicketTypes.sortOrder), asc(eventTicketTypes.priceCents))
-      : [];
+      : Promise.resolve([]),
+    communityIds.length > 0
+      ? db.select().from(communities).where(inArray(communities.id, communityIds))
+      : Promise.resolve([]),
+    viewerUserId && communityIds.length > 0
+      ? db
+          .select({ communityId: communityMembers.communityId, role: communityMembers.role })
+          .from(communityMembers)
+          .where(and(eq(communityMembers.userId, viewerUserId), inArray(communityMembers.communityId, communityIds)))
+      : Promise.resolve([]),
+  ]);
+  const communityMap = new Map<string, CommunityBadgeDto>(
+    communityRows.map((c) => [
+      c.id,
+      {
+        id: c.id,
+        slug: c.slug,
+        name: c.name,
+        accent: c.accent as CommunityAccentKey,
+        avatarUrl: c.avatarUrl,
+        visibility: c.visibility as CommunityVisibility,
+      },
+    ]),
+  );
+  const viewerRoleByCommunity = new Map<string, CommunityRole>(
+    viewerCommunityRoles.map((r) => [r.communityId, r.role as CommunityRole]),
+  );
   const cheapestTicketByEvent = new Map<string, typeof eventTicketTypes.$inferSelect>();
   for (const t of ticketTypeRows) {
     const prev = cheapestTicketByEvent.get(t.eventId);
@@ -413,7 +495,9 @@ export async function buildEventCards(
 
     const isHostOrCohost =
       viewerUserId !== null &&
-      (evt.hostId === viewerUserId || (cohostsByEvent.get(evt.id)?.has(viewerUserId) ?? false));
+      (evt.communityId
+        ? canManageCommunityEvents(viewerRoleByCommunity.get(evt.communityId))
+        : evt.hostId === viewerUserId || (cohostsByEvent.get(evt.id)?.has(viewerUserId) ?? false));
     const canSeeExact = !evt.revealAddressOnRsvp || isHostOrCohost || myRsvpStatus === "going";
     const coords = canSeeExact
       ? { latitude: evt.latitude, longitude: evt.longitude }
@@ -444,6 +528,7 @@ export async function buildEventCards(
       maybeCount,
       waitlistCount,
       host: hostSummary,
+      community: evt.communityId ? (communityMap.get(evt.communityId) ?? null) : null,
       friendsGoing,
       goingPreview,
       myRsvpStatus,
@@ -537,7 +622,7 @@ export async function discoverEventsList(
     );
   }
 
-  const [friendIds, primaryCandidates, viewerInvites, viewerCohosts] = await Promise.all([
+  const [friendIds, primaryCandidates, viewerInvites, viewerCohosts, viewerCommunityIds] = await Promise.all([
     getAcceptedFriendIds(db, viewerUserId),
     db
       .select()
@@ -551,6 +636,7 @@ export async function discoverEventsList(
     viewerUserId
       ? db.select().from(eventCohosts).where(eq(eventCohosts.userId, viewerUserId))
       : Promise.resolve([]),
+    getUserCommunityMembershipIds(db, viewerUserId),
   ]);
 
   let candidateEvents = primaryCandidates;
@@ -587,6 +673,12 @@ export async function discoverEventsList(
       const allowed =
         evt.hostId === viewerUserId ||
         viewerCohostEventIds.has(evt.id) ||
+        viewerInvitedEventIds.has(evt.id);
+      if (!allowed) return false;
+    } else if (evt.visibility === "members_only") {
+      if (!viewerUserId) return false;
+      const allowed =
+        (evt.communityId !== null && viewerCommunityIds.has(evt.communityId)) ||
         viewerInvitedEventIds.has(evt.id);
       if (!allowed) return false;
     } else if (evt.visibility === "friends") {
@@ -644,6 +736,7 @@ export async function discoverEventsList(
         category: card.category,
         hostDisplayName: card.host.displayName,
         hostHandle: card.host.handle,
+        communityName: card.community?.name ?? null,
       });
       if (score <= 0) return false;
       searchScoreById!.set(card.id, score);
@@ -724,6 +817,7 @@ export async function suggestDiscoveryEvents(
     id: events.id,
     slug: events.slug,
     hostId: events.hostId,
+    communityId: events.communityId,
     title: events.title,
     description: events.description,
     category: events.category,
@@ -740,7 +834,7 @@ export async function suggestDiscoveryEvents(
     hostHandle: users.handle,
   };
 
-  const [friendIds, primaryRows, viewerInvites, viewerCohosts, viewerGoingRsvps] = await Promise.all([
+  const [friendIds, primaryRows, viewerInvites, viewerCohosts, viewerGoingRsvps, viewerCommunityIds] = await Promise.all([
     getAcceptedFriendIds(db, viewerUserId),
     tsQuery
       ? db
@@ -768,6 +862,7 @@ export async function suggestDiscoveryEvents(
           .from(rsvps)
           .where(and(eq(rsvps.userId, viewerUserId), eq(rsvps.status, "going")))
       : Promise.resolve([]),
+    getUserCommunityMembershipIds(db, viewerUserId),
   ]);
 
   let rows = primaryRows;
@@ -815,6 +910,11 @@ export async function suggestDiscoveryEvents(
         !viewerCohostIds.has(row.id) &&
         !viewerInvitedIds.has(row.id)
       ) {
+        continue;
+      }
+    } else if (row.visibility === "members_only") {
+      if (!viewerUserId) continue;
+      if ((!row.communityId || !viewerCommunityIds.has(row.communityId)) && !viewerInvitedIds.has(row.id)) {
         continue;
       }
     } else if (row.visibility === "friends") {
@@ -947,26 +1047,43 @@ export async function getEventDetailBySlug(
   if (!evt) return null;
 
   const friendIds = await getAcceptedFriendIds(db, viewerUserId);
-  const [cohostRows, rsvpRows, broadcastRows, pollRows, bringRows, chat] = await Promise.all([
-    db.select().from(eventCohosts).where(eq(eventCohosts.eventId, evt.id)),
-    db.select().from(rsvps).where(eq(rsvps.eventId, evt.id)).orderBy(asc(rsvps.createdAt)),
-    db
-      .select()
-      .from(eventBroadcasts)
-      .where(eq(eventBroadcasts.eventId, evt.id))
-      .orderBy(desc(eventBroadcasts.pinned), desc(eventBroadcasts.createdAt)),
-    db
-      .select()
-      .from(eventPolls)
-      .where(eq(eventPolls.eventId, evt.id))
-      .orderBy(desc(eventPolls.createdAt)),
-    db
-      .select()
-      .from(eventBringItems)
-      .where(eq(eventBringItems.eventId, evt.id))
-      .orderBy(asc(eventBringItems.createdAt)),
-    listChatMessages(db, evt, viewerUserId, RECENT_CHAT_PREVIEW),
-  ]);
+  const [cohostRows, rsvpRows, broadcastRows, pollRows, bringRows, chat, communityRow, viewerMembership] =
+    await Promise.all([
+      db.select().from(eventCohosts).where(eq(eventCohosts.eventId, evt.id)),
+      db.select().from(rsvps).where(eq(rsvps.eventId, evt.id)).orderBy(asc(rsvps.createdAt)),
+      db
+        .select()
+        .from(eventBroadcasts)
+        .where(eq(eventBroadcasts.eventId, evt.id))
+        .orderBy(desc(eventBroadcasts.pinned), desc(eventBroadcasts.createdAt)),
+      db
+        .select()
+        .from(eventPolls)
+        .where(eq(eventPolls.eventId, evt.id))
+        .orderBy(desc(eventPolls.createdAt)),
+      db
+        .select()
+        .from(eventBringItems)
+        .where(eq(eventBringItems.eventId, evt.id))
+        .orderBy(asc(eventBringItems.createdAt)),
+      listChatMessages(db, evt, viewerUserId, RECENT_CHAT_PREVIEW),
+      evt.communityId
+        ? db
+            .select()
+            .from(communities)
+            .where(eq(communities.id, evt.communityId))
+            .limit(1)
+            .then((rows) => rows[0] ?? null)
+        : Promise.resolve(null),
+      evt.communityId && viewerUserId
+        ? db
+            .select({ role: communityMembers.role })
+            .from(communityMembers)
+            .where(and(eq(communityMembers.communityId, evt.communityId), eq(communityMembers.userId, viewerUserId)))
+            .limit(1)
+            .then((rows) => rows[0] ?? null)
+        : Promise.resolve(null),
+    ]);
 
   const [cheapestTicket] =
     evt.ticketingMode === "paid"
@@ -1009,7 +1126,23 @@ export async function getEventDetailBySlug(
     null;
 
   const cohostIds = new Set(cohostRows.map((c) => c.userId));
-  const canManage = viewerUserId !== null && (evt.hostId === viewerUserId || cohostIds.has(viewerUserId));
+  const communityRole = (viewerMembership?.role as CommunityRole | undefined) ?? null;
+  const canManage = evt.communityId
+    ? canManageCommunityEvents(communityRole)
+    : viewerUserId !== null && (evt.hostId === viewerUserId || cohostIds.has(viewerUserId));
+  const canManagePayouts = evt.communityId
+    ? communityRole === "owner"
+    : viewerUserId !== null && evt.hostId === viewerUserId;
+  const communityBadge: CommunityBadgeDto | null = communityRow
+    ? {
+        id: communityRow.id,
+        slug: communityRow.slug,
+        name: communityRow.name,
+        accent: communityRow.accent as CommunityAccentKey,
+        avatarUrl: communityRow.avatarUrl,
+        visibility: communityRow.visibility as CommunityVisibility,
+      }
+    : null;
   const canSeeExactAddress =
     !evt.revealAddressOnRsvp || canManage || myRsvpRow?.status === "going";
 
@@ -1157,10 +1290,13 @@ export async function getEventDetailBySlug(
     maybeCount,
     waitlistCount,
     host: hostSummary,
+    community: communityBadge,
     cohosts,
     friendsGoing,
     goingPreview,
     canManage,
+    communityRole,
+    canManagePayouts,
     myRsvpStatus: myRsvpRow ? (myRsvpRow.status as RsvpStatus) : null,
     myRsvp: myRsvpRow
       ? {

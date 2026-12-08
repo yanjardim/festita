@@ -1,9 +1,10 @@
 import * as React from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { CalendarDays, Camera, Compass, LogOut, Plus, Settings, Ticket, Users } from "lucide-react";
+import { CalendarDays, Camera, Compass, Flag, LogOut, Plus, Settings, Ticket, Users } from "lucide-react";
 import { useTranslation } from "@festita/i18n";
 import { FestitaLogo } from "./FestitaLogo";
 import { UserAvatar } from "./UserAvatar";
+import { NotificationBell } from "./communities/NotificationBell";
 import { Button } from "./ui/button";
 import {
   DropdownMenu,
@@ -37,14 +38,13 @@ export function Header() {
   };
 
   const navItems = [
-    { to: "/discover", label: t("common.discover"), icon: Compass },
-    { to: "/calendar", label: t("common.calendar"), icon: CalendarDays },
-    { to: "/friends", label: t("common.friends"), icon: Users },
+    { to: "/discover", label: t("common.discover"), icon: Compass, public: true },
+    { to: "/comunidades", label: t("common.communities"), icon: Flag, public: true },
+    { to: "/calendar", label: t("common.calendar"), icon: CalendarDays, public: false },
+    { to: "/friends", label: t("common.friends"), icon: Users, public: false },
   ] as const;
   // Schedule and friends are only for signed-in users.
-  const visibleNavItems = user
-    ? navItems
-    : navItems.filter((item) => item.to === "/discover");
+  const visibleNavItems = user ? navItems : navItems.filter((item) => item.public);
 
   return (
     <header className="sticky top-0 z-40 border-b border-white/10 bg-[var(--stage)]/95 text-[var(--stage-foreground)] backdrop-blur-md">
@@ -57,7 +57,10 @@ export function Header() {
           <nav className="hidden items-center gap-1 md:flex" aria-label="Primary">
             {visibleNavItems.map((item) => {
               const Icon = item.icon;
-              const active = pathname.startsWith(item.to);
+              const active =
+                item.to === "/comunidades"
+                  ? pathname.startsWith("/comunidades") || pathname.startsWith("/c/")
+                  : pathname.startsWith(item.to);
               return (
                 <Link
                   key={item.to}
@@ -87,6 +90,7 @@ export function Header() {
 
           {user ? (
             <>
+              <NotificationBell />
               <input
                 ref={fileInputRef}
                 type="file"

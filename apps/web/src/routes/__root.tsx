@@ -13,8 +13,6 @@ import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import type { AuthUser } from "@festita/shared";
 import { useFestitaLocale, useTranslation, type SupportedLocale } from "@festita/i18n";
 import appCss from "@/styles/app.css?url";
-import plusJakartaLatinUrl from "@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2?url";
-import plusJakartaLatinExtUrl from "@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-ext-wght-normal.woff2?url";
 import { Header } from "@/components/Header";
 import { MobileBottomNav, isFullScreenChatPath } from "@/components/MobileBottomNav";
 import { FestitaLogo } from "@/components/FestitaLogo";
@@ -133,21 +131,6 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       links: [
         { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
         { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
-        // Preload the only two font subsets we serve so they beat first paint (font-display: optional).
-        {
-          rel: "preload",
-          as: "font",
-          type: "font/woff2",
-          href: plusJakartaLatinUrl,
-          crossOrigin: "anonymous",
-        },
-        {
-          rel: "preload",
-          as: "font",
-          type: "font/woff2",
-          href: plusJakartaLatinExtUrl,
-          crossOrigin: "anonymous",
-        },
         { rel: "stylesheet", href: appCss },
       ],
     };
@@ -221,6 +204,11 @@ function Footer() {
               <li>
                 <Link to="/discover" className={FOOTER_LINK}>
                   {t("common.discover")}
+                </Link>
+              </li>
+              <li>
+                <Link to="/comunidades" className={FOOTER_LINK}>
+                  {t("common.communities")}
                 </Link>
               </li>
               <li>

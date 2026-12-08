@@ -13,12 +13,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { buildSeoHead } from "@/lib/seo";
 
 export interface AuthSearch {
-  redirect?: "/create";
+  redirect?: string;
   /** Return to this event's chat after signing in. */
   chat?: string;
 }
 
 const SLUG_PATTERN = /^[A-Za-z0-9_-]{1,120}$/;
+const SAFE_REDIRECT_PATTERN = /^\/(?:create|comunidades|c\/new|c\/[a-z0-9-]{2,64}|c\/invite\/[A-Za-z0-9_-]{6,120})$/;
 
 export const Route = createFileRoute("/auth")({
   head: () =>
@@ -31,7 +32,10 @@ export const Route = createFileRoute("/auth")({
     }),
   validateSearch: (raw: Record<string, unknown>): AuthSearch => {
     if (typeof raw.chat === "string" && SLUG_PATTERN.test(raw.chat)) return { chat: raw.chat };
-    return raw.redirect === "/create" ? { redirect: "/create" } : {};
+    if (typeof raw.redirect === "string" && SAFE_REDIRECT_PATTERN.test(raw.redirect)) {
+      return { redirect: raw.redirect };
+    }
+    return {};
   },
   component: AuthPage,
 });
@@ -41,10 +45,21 @@ function AuthPage() {
   const { login, register, toast } = useAuth();
   const navigate = useNavigate();
   const { redirect, chat } = Route.useSearch();
-  const goAfterAuth = () =>
-    chat
-      ? navigate({ to: "/e/$slug/chat", params: { slug: chat } })
-      : navigate({ to: redirect === "/create" ? "/create" : "/discover" });
+  const goAfterAuth = () => {
+    if (chat) return navigate({ to: "/e/$slug/chat", params: { slug: chat } });
+    if (redirect && SAFE_REDIRECT_PATTERN.test(redirect)) {
+      if (redirect === "/create") return navigate({ to: "/create" });
+      if (redirect === "/c/new") return navigate({ to: "/c/new" });
+      if (redirect === "/comunidades") return navigate({ to: "/comunidades" });
+      if (redirect.startsWith("/c/invite/")) {
+        return navigate({ to: "/c/invite/$token", params: { token: redirect.slice("/c/invite/".length) } });
+      }
+      if (redirect.startsWith("/c/")) {
+        return navigate({ to: "/c/$slug", params: { slug: redirect.slice("/c/".length) } });
+      }
+    }
+    return navigate({ to: "/discover" });
+  };
 
   const [loginEmail, setLoginEmail] = React.useState("");
   const [loginPassword, setLoginPassword] = React.useState("");

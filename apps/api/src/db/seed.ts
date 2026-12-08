@@ -1,10 +1,17 @@
 import { and, count, eq } from "drizzle-orm";
-import { buildEventSearchText, type EventCategory } from "@festita/shared";
+import { buildCommunitySearchText, buildEventSearchText, type EventCategory } from "@festita/shared";
 import { hashPassword } from "better-auth/crypto";
 import type { AppDb } from "./client.js";
 import { createDatabase } from "./client.js";
 import {
   accounts,
+  communities,
+  communityMembers,
+  communityPollOptions,
+  communityPollVotes,
+  communityPostReactions,
+  communityPostReplies,
+  communityPosts,
   eventBringItems,
   eventBroadcasts,
   eventCommentReactions,
@@ -76,6 +83,7 @@ export async function ensureDemoBetterAuthAndAvatars(db: AppDb): Promise<void> {
   }
 
   await ensureDemoPromotionsAndInterests(db);
+  await ensureDemoCommunities(db);
 }
 
 export async function ensureDemoPromotionsAndInterests(db: AppDb): Promise<void> {
@@ -795,8 +803,357 @@ export async function seedIfEmpty(db: AppDb): Promise<boolean> {
   ]);
 
   await ensureDemoPromotionsAndInterests(db);
+  await ensureDemoCommunities(db);
 
   return true;
+}
+
+export async function ensureDemoCommunities(db: AppDb): Promise<void> {
+  const existingComms = await db.select({ total: count() }).from(communities);
+  if ((existingComms[0]?.total ?? 0) > 0) return;
+
+  const [marina] = await db.select({ id: users.id }).from(users).where(eq(users.id, "usr_marina")).limit(1);
+  if (!marina) return;
+
+  const demoCommunities = [
+    {
+      id: "com_corre_minhocao",
+      slug: "corre-minhocao",
+      name: "Corre Minhocão",
+      tagline: "Clube de corrida no centro de São Paulo",
+      description:
+        "Corremos juntos pelo centro de São Paulo desde 2019. Todos os ritmos são bem-vindos, ninguém fica pra trás. Treinos toda terça à noite e longões no domingo.",
+      rules:
+        "1. Respeite todos os ritmos e grupos de pace.\n2. Chegue 10 minutos antes para o aquecimento.\n3. Cuide do espaço público e recolha seu lixo.",
+      linksJson: JSON.stringify([
+        { label: "Strava do clube", url: "https://strava.com" },
+        { label: "Instagram", url: "https://instagram.com" },
+      ]),
+      category: "sports",
+      homeCity: "São Paulo",
+      homeLatitude: -23.5453,
+      homeLongitude: -46.6479,
+      visibility: "public",
+      postingMode: "all_members",
+      accent: "anil",
+      coverPreset: "midnight-vinyl",
+      ownerId: "usr_camila",
+    },
+    {
+      id: "com_roda_bixiga",
+      slug: "roda-de-samba-bixiga",
+      name: "Roda de Samba do Bixiga",
+      tagline: "Samba de raiz, partideiros e encontros de sexta",
+      description:
+        "Roda aberta toda sexta na Bela Vista com repertório clássico de samba e choro. Traga seu instrumento ou venha cantar junto.",
+      rules: "1. Respeito na roda e com a vizinhança.\n2. Todos os instrumentos são bem-vindos.",
+      linksJson: JSON.stringify([{ label: "Repertório", url: "https://festita.com" }]),
+      category: "music",
+      homeCity: "São Paulo",
+      homeLatitude: -23.5567,
+      homeLongitude: -46.6458,
+      visibility: "public",
+      postingMode: "all_members",
+      accent: "urucum",
+      coverPreset: "sunset-poster",
+      ownerId: "usr_marina",
+    },
+    {
+      id: "com_clube_livro",
+      slug: "clube-do-livro-vila",
+      name: "Clube do Livro da Vila",
+      tagline: "Leitura coletiva de literatura brasileira contemporânea",
+      description:
+        "Um livro por mês, encontros presenciais em livrarias e cafés de Pinheiros e Vila Madalena. Entrada mediante aprovação para manter as mesas acolhedoras.",
+      rules: "1. Sem spoilers dos capítulos ainda não combinados.\n2. Escuta respeitosa em todas as discussões.",
+      linksJson: JSON.stringify([]),
+      category: "culture",
+      homeCity: "São Paulo",
+      homeLatitude: -23.5579,
+      homeLongitude: -46.6915,
+      visibility: "approval",
+      postingMode: "all_members",
+      accent: "acai",
+      coverPreset: "chalk-gallery",
+      ownerId: "usr_lucas",
+    },
+    {
+      id: "com_pedal_noturno",
+      slug: "pedal-noturno-sp",
+      name: "Pedal Noturno SP",
+      tagline: "Turma fechada de pedal urbano pelas ciclovias de SP",
+      description: "Saídas semanais de bike pela Paulista e Faria Lima com apoio mecânico coletivo.",
+      rules: "Capacete e luzes dianteira/traseira obrigatórios.",
+      linksJson: JSON.stringify([]),
+      category: "sports",
+      homeCity: "São Paulo",
+      homeLatitude: -23.5614,
+      homeLongitude: -46.6559,
+      visibility: "invite_only",
+      postingMode: "all_members",
+      accent: "jade",
+      coverPreset: "lagoon-ticket",
+      ownerId: "usr_rafael",
+    },
+  ];
+
+  for (const c of demoCommunities) {
+    await db
+      .insert(communities)
+      .values({
+        ...c,
+        searchText: buildCommunitySearchText({
+          name: c.name,
+          slug: c.slug,
+          tagline: c.tagline,
+          description: c.description,
+          category: c.category as EventCategory,
+          homeCity: c.homeCity,
+        }),
+      })
+      .onConflictDoNothing({ target: communities.id });
+  }
+
+  const pastSeen = new Date(Date.now() - 48 * 60 * 60 * 1000);
+  const memberSeeds = [
+    // Corre Minhocão
+    { communityId: "com_corre_minhocao", userId: "usr_camila", role: "owner", lastSeenAt: new Date() },
+    { communityId: "com_corre_minhocao", userId: "usr_marina", role: "admin", lastSeenAt: pastSeen },
+    { communityId: "com_corre_minhocao", userId: "usr_rafael", role: "moderator", lastSeenAt: pastSeen },
+    { communityId: "com_corre_minhocao", userId: "usr_lucas", role: "member", lastSeenAt: pastSeen },
+    // Roda de Samba
+    { communityId: "com_roda_bixiga", userId: "usr_marina", role: "owner", lastSeenAt: new Date() },
+    { communityId: "com_roda_bixiga", userId: "usr_lucas", role: "admin", lastSeenAt: pastSeen },
+    { communityId: "com_roda_bixiga", userId: "usr_camila", role: "member", lastSeenAt: pastSeen },
+    // Clube do Livro (approval — marina not a member yet so demo can test request flow)
+    { communityId: "com_clube_livro", userId: "usr_lucas", role: "owner", lastSeenAt: new Date() },
+    { communityId: "com_clube_livro", userId: "usr_camila", role: "moderator", lastSeenAt: pastSeen },
+    // Pedal Noturno (invite-only)
+    { communityId: "com_pedal_noturno", userId: "usr_rafael", role: "owner", lastSeenAt: new Date() },
+    { communityId: "com_pedal_noturno", userId: "usr_camila", role: "member", lastSeenAt: pastSeen },
+  ];
+
+  for (const m of memberSeeds) {
+    await db.insert(communityMembers).values(m).onConflictDoNothing();
+  }
+
+  // Community-hosted upcoming events
+  const demoCommunityEvents = [
+    {
+      id: "evt_com_longao",
+      slug: "longao-de-domingo-15km",
+      hostId: "usr_camila",
+      communityId: "com_corre_minhocao",
+      title: "Longão de domingo, 15 km",
+      description:
+        "Saída pontual da Praça Roosevelt com grupos de pace de 5:00 a 7:00. Hidratação no km 7 e café coletivo na chegada.",
+      category: "sports",
+      coverPreset: "midnight-vinyl",
+      startsAt: offsetFromNow(3, 7, 0),
+      endsAt: offsetFromNow(3, 9, 30),
+      timezone: "America/Sao_Paulo",
+      venueName: "Praça Roosevelt",
+      address: "Praça Franklin Roosevelt, Consolação, São Paulo",
+      neighborhood: "Centro",
+      latitude: -23.5489,
+      longitude: -46.6464,
+      visibility: "public",
+      capacity: 120,
+      status: "published",
+    },
+    {
+      id: "evt_com_tiros",
+      slug: "treino-de-tiros-terca",
+      hostId: "usr_marina",
+      communityId: "com_corre_minhocao",
+      title: "Treino de tiros na Roosevelt",
+      description: "Aquecimento de 2 km + 8x400m com recuperação ativa.",
+      category: "sports",
+      coverPreset: "terrace-wave",
+      startsAt: offsetFromNow(5, 19, 30),
+      endsAt: offsetFromNow(5, 21, 0),
+      timezone: "America/Sao_Paulo",
+      venueName: "Praça Roosevelt",
+      address: "Praça Franklin Roosevelt, Consolação, São Paulo",
+      neighborhood: "Centro",
+      latitude: -23.5489,
+      longitude: -46.6464,
+      visibility: "public",
+      capacity: 80,
+      status: "published",
+    },
+    {
+      id: "evt_com_samba_sexta",
+      slug: "roda-de-sexta-treze-de-maio",
+      hostId: "usr_marina",
+      communityId: "com_roda_bixiga",
+      title: "Roda de sexta na Treze de Maio",
+      description: "Samba de mesa aberto com repertório de fim de ano. Chegue cedo para pegar lugar perto da roda.",
+      category: "music",
+      coverPreset: "sunset-poster",
+      startsAt: offsetFromNow(2, 20, 0),
+      endsAt: offsetFromNow(2, 23, 30),
+      timezone: "America/Sao_Paulo",
+      venueName: "Bar do Zé",
+      address: "Rua Treze de Maio, 412, Bela Vista, São Paulo",
+      neighborhood: "Bela Vista",
+      latitude: -23.5567,
+      longitude: -46.6458,
+      visibility: "public",
+      capacity: 150,
+      status: "published",
+    },
+    {
+      id: "evt_com_torto_arado",
+      slug: "clube-livro-torto-arado",
+      hostId: "usr_lucas",
+      communityId: "com_clube_livro",
+      title: "\"Torto Arado\", últimos capítulos",
+      description: "Encontro aberto para novos leitores conhecerem o clube e debater o desfecho do livro.",
+      category: "culture",
+      coverPreset: "chalk-gallery",
+      startsAt: offsetFromNow(6, 19, 30),
+      endsAt: offsetFromNow(6, 21, 30),
+      timezone: "America/Sao_Paulo",
+      venueName: "Livraria da Vila",
+      address: "Rua Fradique Coutinho, 915, Vila Madalena, São Paulo",
+      neighborhood: "Vila Madalena",
+      latitude: -23.5579,
+      longitude: -46.6915,
+      visibility: "public",
+      capacity: 30,
+      status: "published",
+    },
+  ];
+
+  const commNameMap = new Map(demoCommunities.map((c) => [c.id, c.name]));
+  for (const evt of demoCommunityEvents) {
+    await db
+      .insert(events)
+      .values({
+        ...evt,
+        searchText: buildEventSearchText({
+          title: evt.title,
+          venueName: evt.venueName,
+          neighborhood: evt.neighborhood,
+          description: evt.description,
+          category: evt.category as EventCategory,
+          communityName: commNameMap.get(evt.communityId) ?? null,
+        }),
+      })
+      .onConflictDoNothing({ target: events.id });
+    await db
+      .insert(rsvps)
+      .values({
+        id: `rsvp_${evt.id}_host`,
+        eventId: evt.id,
+        userId: evt.hostId,
+        status: "going",
+        plusOnes: 0,
+        checkInToken: generateOpaqueToken(12),
+      })
+      .onConflictDoNothing({ target: rsvps.id });
+  }
+
+  // Demo community feed posts (announcement, poll, threads)
+  const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000);
+  await db
+    .insert(communityPosts)
+    .values([
+      {
+        id: "cpost_corre_notice",
+        communityId: "com_corre_minhocao",
+        authorId: "usr_camila",
+        type: "announcement",
+        title: "Treino de terça mudou para a Praça Roosevelt",
+        body: "Enquanto o Minhocão estiver em manutenção, a saída das terças é na Praça Roosevelt às 19h30. Mesmo ritmo, mesmos grupos de pace.",
+        pinned: true,
+        locked: false,
+        lastActivityAt: hoursAgo(24),
+        createdAt: hoursAgo(24),
+      },
+      {
+        id: "cpost_corre_poll",
+        communityId: "com_corre_minhocao",
+        authorId: "usr_rafael",
+        type: "poll",
+        title: "Qual distância no longão de dezembro?",
+        body: "Vamos fechar o percurso junto com o pessoal da hidratação.",
+        pinned: false,
+        locked: false,
+        pollAllowMultiple: false,
+        pollClosesAt: offsetFromNow(2, 20, 0),
+        pollHideResults: false,
+        lastActivityAt: hoursAgo(4),
+        createdAt: hoursAgo(5),
+      },
+      {
+        id: "cpost_corre_bike",
+        communityId: "com_corre_minhocao",
+        authorId: "usr_lucas",
+        type: "thread",
+        title: "Alguém vai de bike até a largada de domingo?",
+        body: "Saio da Vila Mariana por volta das 6h15. Dá pra irmos juntos e deixar as bikes no bicicletário da praça. @marina topa?",
+        pinned: false,
+        locked: false,
+        lastActivityAt: hoursAgo(1),
+        createdAt: hoursAgo(2),
+      },
+      {
+        id: "cpost_samba_notice",
+        communityId: "com_roda_bixiga",
+        authorId: "usr_marina",
+        type: "announcement",
+        title: "Repertório de dezembro no ar",
+        body: "Lista com as 32 músicas da roda de fim de ano. Quem toca cavaco, olha os tons novos antes de sexta!",
+        pinned: true,
+        locked: false,
+        lastActivityAt: hoursAgo(12),
+        createdAt: hoursAgo(12),
+      },
+    ])
+    .onConflictDoNothing({ target: communityPosts.id });
+
+  await db
+    .insert(communityPollOptions)
+    .values([
+      { id: "cpopt_10k", postId: "cpost_corre_poll", label: "10 km", sortOrder: 0 },
+      { id: "cpopt_15k", postId: "cpost_corre_poll", label: "15 km", sortOrder: 1 },
+      { id: "cpopt_21k", postId: "cpost_corre_poll", label: "21 km, meia completa", sortOrder: 2 },
+    ])
+    .onConflictDoNothing({ target: communityPollOptions.id });
+
+  await db
+    .insert(communityPollVotes)
+    .values([
+      { postId: "cpost_corre_poll", optionId: "cpopt_15k", userId: "usr_camila" },
+      { postId: "cpost_corre_poll", optionId: "cpopt_15k", userId: "usr_marina" },
+      { postId: "cpost_corre_poll", optionId: "cpopt_21k", userId: "usr_rafael" },
+    ])
+    .onConflictDoNothing();
+
+  await db
+    .insert(communityPostReplies)
+    .values([
+      {
+        id: "crep_corre_1",
+        postId: "cpost_corre_bike",
+        communityId: "com_corre_minhocao",
+        authorId: "usr_marina",
+        body: "Topo demais! Te encontro na esquina da Vergueiro às 6h20.",
+        createdAt: hoursAgo(1),
+      },
+    ])
+    .onConflictDoNothing({ target: communityPostReplies.id });
+
+  await db
+    .insert(communityPostReactions)
+    .values([
+      { postId: "cpost_corre_poll", userId: "usr_marina", emoji: "🔥" },
+      { postId: "cpost_corre_poll", userId: "usr_camila", emoji: "🙌" },
+      { postId: "cpost_corre_bike", userId: "usr_camila", emoji: "👍" },
+    ])
+    .onConflictDoNothing();
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

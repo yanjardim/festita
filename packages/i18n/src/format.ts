@@ -52,14 +52,18 @@ export function formatDateRange(
 export function formatDateSealParts(
   iso: string,
   locale: string = "pt-BR",
-): { weekday: string; day: string } {
+): { weekday: string; day: string; month: string } {
   const date = new Date(iso);
   const raw = new Intl.DateTimeFormat(intlLocale(locale), { weekday: "short" })
+    .format(date)
+    .replace(/\.$/, "");
+  const month = new Intl.DateTimeFormat(intlLocale(locale), { month: "short" })
     .format(date)
     .replace(/\.$/, "");
   return {
     weekday: capitalize(raw.slice(0, 3)),
     day: String(date.getDate()),
+    month,
   };
 }
 

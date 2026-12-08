@@ -135,6 +135,7 @@ export const events = pgTable(
     hostId: text("host_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    communityId: text("community_id").references(() => communities.id, { onDelete: "set null" }),
     title: text("title").notNull(),
     description: text("description").notNull().default(""),
     category: text("category").notNull().default("community"),
@@ -164,6 +165,7 @@ export const events = pgTable(
     index("idx_events_starts_at").on(t.startsAt),
     index("idx_events_geo").on(t.latitude, t.longitude),
     index("idx_events_host").on(t.hostId),
+    index("idx_events_community").on(t.communityId),
   ],
 );
 
@@ -465,6 +467,7 @@ export const payoutAccounts = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    communityId: text("community_id").references(() => communities.id, { onDelete: "cascade" }),
     provider: text("provider").notNull(),
     externalAccountId: text("external_account_id").notNull(),
     status: text("status").notNull().default("onboarding"), // onboarding | pending_review | active | restricted
@@ -475,7 +478,6 @@ export const payoutAccounts = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
-    uniqueIndex("idx_payout_accounts_user_provider").on(t.userId, t.provider),
     uniqueIndex("idx_payout_accounts_external").on(t.provider, t.externalAccountId),
   ],
 );
@@ -648,5 +650,295 @@ export const ticketOrders = pgTable(
   (t) => [
     index("idx_ticket_orders_event_status").on(t.eventId, t.status),
     index("idx_ticket_orders_buyer").on(t.buyerUserId),
+  ],
+);
+
+// --- Communities & In-App Notifications ---
+
+export const communities = pgTable(
+  "communities",
+  {
+    id: text("id").primaryKey(),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    tagline: text("tagline").notNull().default(""),
+    description: text("description").notNull().default(""),
+    rules: text("rules").notNull().default(""),
+    linksJson: text("links_json").notNull().default("[]"),
+    category: text("category").notNull().default("community"),
+    homeCity: text("home_city").notNull().default(""),
+    homeLatitude: doublePrecision("home_latitude"),
+    homeLongitude: doublePrecision("home_longitude"),
+    visibility: text("visibility").notNull().default("public"), // public | approval | invite_only
+    postingMode: text("posting_mode").notNull().default("all_members"), // all_members | staff_only
+    accent: text("accent").notNull().default("hibisco"),
+    coverUrl: text("cover_url"),
+    coverPreset: text("cover_preset").notNull().default("sunset-poster"),
+    avatarUrl: text("avatar_url"),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    searchText: text("search_text").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("idx_communities_owner").on(t.ownerId),
+    index("idx_communities_visibility").on(t.visibility),
+    index("idx_communities_category").on(t.category),
+  ],
+);
+
+export const communitySlugRedirects = pgTable(
+  "community_slug_redirects",
+  {
+    oldSlug: text("old_slug").primaryKey(),
+    communityId: text("community_id")
+      .notNull()
+      .references(() => communities.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("idx_community_slug_redirects_community").on(t.communityId)],
+);
+
+export const communityMembers = pgTable(
+  "community_members",
+  {
+    communityId: text("community_id")
+      .notNull()
+      .references(() => communities.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: text("role").notNull().default("member"), // owner | admin | moderator | member
+    muted: boolean("muted").notNull().default(false),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).defaultNow().notNull(),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.communityId, t.userId] }),
+    index("idx_community_members_user").on(t.userId),
+  ],
+);
+
+export const communityJoinRequests = pgTable(
+  "community_join_requests",
+  {
+    id: text("id").primaryKey(),
+    communityId: text("community_id")
+      .notNull()
+      .references(() => communities.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    status: text("status").notNull().default("pending"), // pending | approved | declined
+    reviewedBy: text("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("idx_community_join_requests_pair").on(t.communityId, t.userId),
+    index("idx_community_join_requests_community_status").on(t.communityId, t.status),
+  ],
+);
+
+export const communityBans = pgTable(
+  "community_bans",
+  {
+    communityId: text("community_id")
+      .notNull()
+      .references(() => communities.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    bannedBy: text("banned_by").references(() => users.id, { onDelete: "set null" }),
+    reason: text("reason"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.communityId, t.userId] })],
+);
+
+export const communityInviteLinks = pgTable(
+  "community_invite_links",
+  {
+    id: text("id").primaryKey(),
+    communityId: text("community_id")
+      .notNull()
+      .references(() => communities.id, { onDelete: "cascade" }),
+    token: text("token").notNull().unique(),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    maxUses: integer("max_uses"),
+    useCount: integer("use_count").notNull().default(0),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("idx_community_invite_links_community").on(t.communityId)],
+);
+
+export const communityInvites = pgTable(
+  "community_invites",
+  {
+    id: text("id").primaryKey(),
+    communityId: text("community_id")
+      .notNull()
+      .references(() => communities.id, { onDelete: "cascade" }),
+    inviterId: text("inviter_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    inviteeUserId: text("invitee_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    status: text("status").notNull().default("pending"), // pending | accepted | declined | revoked
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    respondedAt: timestamp("responded_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("idx_community_invites_community").on(t.communityId),
+    index("idx_community_invites_invitee").on(t.inviteeUserId, t.status),
+  ],
+);
+
+export const communityPosts = pgTable(
+  "community_posts",
+  {
+    id: text("id").primaryKey(),
+    communityId: text("community_id")
+      .notNull()
+      .references(() => communities.id, { onDelete: "cascade" }),
+    authorId: text("author_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: text("type").notNull().default("thread"), // thread | poll | announcement
+    title: text("title").notNull(),
+    body: text("body").notNull().default(""),
+    imagesJson: text("images_json").notNull().default("[]"),
+    pinned: boolean("pinned").notNull().default(false),
+    locked: boolean("locked").notNull().default(false),
+    pollAllowMultiple: boolean("poll_allow_multiple").notNull().default(false),
+    pollClosesAt: timestamp("poll_closes_at", { withTimezone: true }),
+    pollHideResults: boolean("poll_hide_results").notNull().default(false),
+    lastActivityAt: timestamp("last_activity_at", { withTimezone: true }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    deletedBy: text("deleted_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("idx_community_posts_community_activity").on(t.communityId, t.pinned, t.lastActivityAt)],
+);
+
+export const communityPollOptions = pgTable(
+  "community_poll_options",
+  {
+    id: text("id").primaryKey(),
+    postId: text("post_id")
+      .notNull()
+      .references(() => communityPosts.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+  },
+  (t) => [index("idx_community_poll_options_post").on(t.postId)],
+);
+
+export const communityPollVotes = pgTable(
+  "community_poll_votes",
+  {
+    postId: text("post_id")
+      .notNull()
+      .references(() => communityPosts.id, { onDelete: "cascade" }),
+    optionId: text("option_id")
+      .notNull()
+      .references(() => communityPollOptions.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.postId, t.optionId, t.userId] })],
+);
+
+export const communityPostReplies = pgTable(
+  "community_post_replies",
+  {
+    id: text("id").primaryKey(),
+    postId: text("post_id")
+      .notNull()
+      .references(() => communityPosts.id, { onDelete: "cascade" }),
+    communityId: text("community_id")
+      .notNull()
+      .references(() => communities.id, { onDelete: "cascade" }),
+    authorId: text("author_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    imageUrl: text("image_url"),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    deletedBy: text("deleted_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("idx_community_post_replies_post").on(t.postId, t.createdAt)],
+);
+
+export const communityPostReactions = pgTable(
+  "community_post_reactions",
+  {
+    postId: text("post_id")
+      .notNull()
+      .references(() => communityPosts.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    emoji: text("emoji").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.postId, t.userId, t.emoji] })],
+);
+
+export const communityReports = pgTable(
+  "community_reports",
+  {
+    id: text("id").primaryKey(),
+    communityId: text("community_id")
+      .notNull()
+      .references(() => communities.id, { onDelete: "cascade" }),
+    postId: text("post_id").references(() => communityPosts.id, { onDelete: "cascade" }),
+    replyId: text("reply_id").references(() => communityPostReplies.id, { onDelete: "cascade" }),
+    reporterId: text("reporter_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    reason: text("reason").notNull(),
+    status: text("status").notNull().default("open"), // open | resolved | dismissed
+    resolvedBy: text("resolved_by").references(() => users.id, { onDelete: "set null" }),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("idx_community_reports_community").on(t.communityId, t.status)],
+);
+
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: text("type").notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull().default(""),
+    actorId: text("actor_id").references(() => users.id, { onDelete: "set null" }),
+    communityId: text("community_id").references(() => communities.id, { onDelete: "cascade" }),
+    eventId: text("event_id").references(() => events.id, { onDelete: "cascade" }),
+    postId: text("post_id").references(() => communityPosts.id, { onDelete: "cascade" }),
+    linkPath: text("link_path").notNull(),
+    metadataJson: text("metadata_json"),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("idx_notifications_user_created").on(t.userId, t.createdAt),
+    index("idx_notifications_user_unread").on(t.userId, t.readAt),
   ],
 );

@@ -12,14 +12,13 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, MapPin, Megaphone, Search, Sparkles, UserPlus, X } from "lucide-react-native";
+import { Check, Map as MapIcon, MapPin, Megaphone, Navigation, Search, Sparkles, Ticket, UserPlus, X } from "lucide-react-native";
 import {
   DISCOVERY_SORTS,
   EVENT_CATEGORIES,
   dateKeysToIsoBounds,
   resolveEventDistanceKm,
   type DiscoverySort,
-  type EventCardDto,
   type EventCategory,
   type MatchReasonCode,
   type TimeFilter,
@@ -39,7 +38,6 @@ import { useDiscoverySearch } from "@/lib/discovery-search";
 import {
   trackMobileCategoryFilter,
   trackMobileEventClick,
-  trackMobileEventSignal,
   trackMobileImpressions,
 } from "@/lib/signals";
 import { useMobileLocation } from "@/lib/user-location";
@@ -49,11 +47,14 @@ import {
 } from "@/components/ui/DiscoverySearchSheet";
 import { DistancePill } from "@/components/ui/DistancePill";
 import { MobileLocationHeaderPill } from "@/components/ui/HomeLocationPicker";
-import { Badge, Input, TicketCard } from "@/components/ui/card";
+import { Input, TicketCard } from "@/components/ui/card";
 import { KeyboardFormScrollView } from "@/components/ui/keyboard";
 import { Button } from "@/components/ui/button";
 import { EventPosterArt, FestitaWordmark } from "@/components/ui/FestitaMark";
 import { AvatarStack, UserAvatar } from "@/components/ui/UserAvatar";
+import { DiscoverMapView } from "@/components/DiscoverMapView";
+import { MobileCommunityPennant } from "@/components/communities/MobileCommunityPennant";
+import { MobileNotificationBell } from "@/components/communities/MobileNotificationBell";
 
 const C = festitaColors.light;
 
@@ -101,6 +102,7 @@ export default function ExploreScreen() {
   } = useMobileLocation();
 
   const [view, setView] = React.useState<"nearby" | "friends">("nearby");
+  const [displayMode, setDisplayMode] = React.useState<"list" | "map">("list");
   const {
     query: search,
     category,
@@ -117,7 +119,6 @@ export default function ExploreScreen() {
     selectAnywhere,
   } = useDiscoverySearch();
   const [searchModalOpen, setSearchModalOpen] = React.useState(false);
-  const [dismissedIds, setDismissedIds] = React.useState<Set<string>>(() => new Set());
   const isoDateBounds = React.useMemo(
     () => dateKeysToIsoBounds(dateFrom, dateTo),
     [dateFrom, dateTo],
@@ -184,11 +185,7 @@ export default function ExploreScreen() {
     enabled: Boolean(user),
   });
 
-  const rawEvents = data?.events ?? [];
-  const events = React.useMemo(
-    () => rawEvents.filter((e) => !dismissedIds.has(e.id)),
-    [rawEvents, dismissedIds],
-  );
+  const events = data?.events ?? [];
   const allEvents = allUpcomingQuery.data?.events ?? events;
 
   React.useEffect(() => {
@@ -197,19 +194,6 @@ export default function ExploreScreen() {
     }
   }, [events, view]);
 
-  const handleDismiss = React.useCallback((evt: EventCardDto) => {
-    setDismissedIds((prev) => {
-      const next = new Set(prev);
-      next.add(evt.id);
-      return next;
-    });
-    trackMobileEventSignal(
-      "dismiss",
-      { id: evt.id, category: evt.category, neighborhood: evt.neighborhood },
-      "discover",
-      evt.promotion?.campaignId,
-    );
-  }, []);
   const tonightCount = allEvents.filter((e) => isTonight(e.startsAt)).length;
   const friendActivityEvents = allEvents.filter((e) => e.friendsGoing.length > 0);
 
@@ -300,6 +284,10 @@ export default function ExploreScreen() {
     }
   };
 
+  if (view === "nearby" && displayMode === "map") {
+    return <DiscoverMapView onSwitchToList={() => setDisplayMode("list")} />;
+  }
+
   return (
     <SafeAreaView style={styles.screen} edges={["top"]}>
       {/* Unified Pine-Teal Top Stage */}
@@ -307,24 +295,27 @@ export default function ExploreScreen() {
         <View style={styles.stageTopRow}>
           <FestitaWordmark onDark />
 
-          <View style={styles.segmentWrap}>
-            <Pressable
-              onPress={() => setView("nearby")}
-              style={[styles.segmentBtn, view === "nearby" && styles.segmentBtnActive]}
-            >
-              <Text style={[styles.segmentText, view === "nearby" && styles.segmentTextActive]}>
-                {t("discover.nearby")}
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setView("friends")}
-              style={[styles.segmentBtn, view === "friends" && styles.segmentBtnActive]}
-            >
-              <Text style={[styles.segmentText, view === "friends" && styles.segmentTextActive]}>
-                {t("discover.friends")}
-              </Text>
-              {incomingRequests.length > 0 && <View style={styles.notifDot} />}
-            </Pressable>
+          <View style={styles.stageTopRight}>
+            <View style={styles.segmentWrap}>
+              <Pressable
+                onPress={() => setView("nearby")}
+                style={[styles.segmentBtn, view === "nearby" && styles.segmentBtnActive]}
+              >
+                <Text style={[styles.segmentText, view === "nearby" && styles.segmentTextActive]}>
+                  {t("discover.nearby")}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setView("friends")}
+                style={[styles.segmentBtn, view === "friends" && styles.segmentBtnActive]}
+              >
+                <Text style={[styles.segmentText, view === "friends" && styles.segmentTextActive]}>
+                  {t("discover.friends")}
+                </Text>
+                {incomingRequests.length > 0 && <View style={styles.notifDot} />}
+              </Pressable>
+            </View>
+            <MobileNotificationBell onDark />
           </View>
         </View>
 
@@ -341,7 +332,20 @@ export default function ExploreScreen() {
         {view === "nearby" ? (
           <>
             <View style={styles.filters}>
-              <DiscoverySearchTrigger onPress={() => setSearchModalOpen(true)} />
+              <View style={styles.searchFilterRow}>
+                <View style={{ flex: 1 }}>
+                  <DiscoverySearchTrigger onPress={() => setSearchModalOpen(true)} />
+                </View>
+                <Pressable
+                  onPress={() => setDisplayMode("map")}
+                  style={styles.mapToggleBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("common.map")}
+                >
+                  <MapIcon size={15} color={C.stageInk} />
+                  <Text style={styles.mapToggleText}>{t("common.map")}</Text>
+                </Pressable>
+              </View>
 
               <ScrollView
                 horizontal
@@ -446,6 +450,23 @@ export default function ExploreScreen() {
                   { unit: distanceUnit, locale, style: "away", approximate: distanceIsApproximate },
                 );
                 const isPromoted = Boolean(item.promotion);
+                const isPaid = item.ticketing?.priceCents != null;
+                const isSoldOut = Boolean(item.ticketing?.soldOut);
+                const isGoing = item.myRsvpStatus === "going";
+                const formattedPrice =
+                  item.ticketing?.priceCents != null
+                    ? formatMoneyCents(
+                        item.ticketing.priceCents,
+                        item.ticketing.currency ?? "BRL",
+                        locale,
+                      )
+                    : null;
+                const spotsLeft =
+                  item.capacity !== null ? Math.max(0, item.capacity - item.goingCount) : null;
+                const locationText =
+                  item.venueName && item.neighborhood && item.venueName !== item.neighborhood
+                    ? `${item.venueName}, ${item.neighborhood}`
+                    : item.venueName || item.neighborhood;
                 const secondaryReason = item.matchReasons?.find(
                   (r) => r !== "promoted" && r !== "friends_going",
                 );
@@ -455,89 +476,93 @@ export default function ExploreScreen() {
                       trackMobileEventClick(item, "discover");
                       router.push({ pathname: "/event/[slug]", params: { slug: item.slug } });
                     }}
-                    style={[styles.card, isPromoted && styles.cardPromoted]}
+                    style={[
+                      styles.card,
+                      isPaid && styles.cardPaid,
+                      isPromoted && styles.cardPromoted,
+                    ]}
                   >
                     <View style={styles.posterWrap}>
                       <EventPosterArt
                         coverUrl={item.coverUrl}
                         coverPreset={item.coverPreset}
-                        height={164}
+                        height={168}
                       />
-                      {isPromoted && (
-                        <View style={styles.promotedTopBadge}>
-                          <Megaphone size={11} color="#0B1F1E" />
-                          <Text style={styles.promotedTopBadgeText}>
-                            {t("discovery.promotedBadge")}
-                          </Text>
-                        </View>
-                      )}
-                      <View style={styles.posterBadge}>
-                        <Badge label={t(`categories.${item.category}`)} tone="marigold" />
-                        {item.ticketing?.priceCents != null && (
-                          <Badge
-                            label={
-                              item.ticketing.soldOut
-                                ? t("tickets.soldOut")
-                                : formatMoneyCents(
-                                    item.ticketing.priceCents,
-                                    item.ticketing.currency ?? "BRL",
-                                    locale,
-                                  )
-                            }
-                            tone={item.ticketing.soldOut ? "fiesta" : "neutral"}
-                          />
-                        )}
-                      </View>
                     </View>
-                    <View style={styles.cardBody}>
+
+                    <View style={[styles.cardBody, !isPaid && styles.cardBodyFree]}>
                       <View style={styles.cardTopRow}>
-                        <Text style={styles.dateText}>
+                        <Text style={styles.dateText} numberOfLines={1}>
                           {t("common.atTime", {
                             date: formatShortDate(item.startsAt, locale),
                             time: formatTime24(item.startsAt, locale),
                           })}
                         </Text>
                         <View style={styles.cardTopRight}>
-                          {!isPromoted && secondaryReason && (
-                            <View style={styles.reasonPill}>
-                              <Sparkles size={11} color={C.fiesta} />
-                              <Text style={styles.reasonPillText}>
-                                {t(MATCH_REASON_KEYS[secondaryReason] as never)}
+                          {isPromoted && (
+                            <View style={styles.promotedInline}>
+                              <Megaphone size={11} color={C.marigoldInk} />
+                              <Text style={styles.promotedInlineText}>
+                                {t("discovery.promotedBadge")}
                               </Text>
                             </View>
                           )}
-                          <Pressable
-                            onPress={(e) => {
-                              e.stopPropagation();
-                              handleDismiss(item);
-                            }}
-                            hitSlop={8}
-                            style={styles.dismissBtn}
-                            accessibilityLabel={t("discovery.notInterested")}
-                          >
-                            <X size={13} color={C.graphite} />
-                          </Pressable>
+                          <Text style={styles.categoryText} numberOfLines={1}>
+                            {t(`categories.${item.category}`)}
+                          </Text>
                         </View>
                       </View>
+
+                      {item.community ? (
+                        <Pressable
+                          onPress={(e) => {
+                            e.stopPropagation();
+                            router.push({
+                              pathname: "/community/[slug]" as never,
+                              params: { slug: item.community!.slug },
+                            });
+                          }}
+                          style={styles.communityHostRow}
+                        >
+                          <MobileCommunityPennant
+                            name={item.community.name}
+                            accent={item.community.accent}
+                            avatarUrl={item.community.avatarUrl}
+                            size="xs"
+                          />
+                          <Text style={styles.communityHostText} numberOfLines={1}>
+                            {item.community.name}
+                          </Text>
+                        </Pressable>
+                      ) : null}
+
                       <Text style={styles.title} numberOfLines={2}>
                         {item.title}
                       </Text>
+
                       {(item.promotion?.tagline || item.description) ? (
                         <Text style={styles.description} numberOfLines={2}>
                           {item.promotion?.tagline || item.description}
                         </Text>
                       ) : null}
+
                       <View style={styles.locationRow}>
                         <View style={styles.locationPlace}>
-                          <MapPin size={14} color={C.graphite} />
+                          <MapPin size={13} color={C.graphite} />
                           <Text style={styles.metaText} numberOfLines={1}>
-                            {item.venueName}, {item.neighborhood}
+                            {locationText}
                           </Text>
                         </View>
-                        {distanceLabel ? <DistancePill label={distanceLabel} /> : null}
+                        {distanceLabel ? (
+                          <View style={styles.distanceInline}>
+                            <Navigation size={11} color={C.fiesta} />
+                            <Text style={styles.distanceInlineText}>{distanceLabel}</Text>
+                          </View>
+                        ) : null}
                       </View>
-                      <View style={styles.footerRow}>
-                        <View style={styles.metaRow}>
+
+                      {isPaid ? (
+                        <View style={styles.paidSocialRow}>
                           <AvatarStack
                             users={item.goingPreview}
                             totalCount={item.goingCount}
@@ -548,33 +573,133 @@ export default function ExploreScreen() {
                           <Text style={styles.goingText}>
                             {t("common.goingCount", { count: item.goingCount })}
                           </Text>
+                          {item.friendsGoing.length > 0 && (
+                            <Text style={styles.friendsInlineText}>
+                              {t("common.friendCount", { count: item.friendsGoing.length })}
+                            </Text>
+                          )}
+                          {!isSoldOut && spotsLeft !== null && spotsLeft > 0 && spotsLeft <= 10 && (
+                            <Text style={styles.spotsInlineText}>
+                              {t("common.spotsLeft", { count: spotsLeft })}
+                            </Text>
+                          )}
                         </View>
-                        {item.friendsGoing.length > 0 ? (
-                          <Badge
-                            label={t("common.friendCount", { count: item.friendsGoing.length })}
-                            tone="marigold"
-                          />
-                        ) : (
+                      ) : (
+                        <View style={styles.footerRow}>
+                          <View style={styles.metaRow}>
+                            <AvatarStack
+                              users={item.goingPreview}
+                              totalCount={item.goingCount}
+                              max={3}
+                              size={24}
+                              borderColor={C.surface}
+                            />
+                            <Text style={styles.goingText}>
+                              {t("common.goingCount", { count: item.goingCount })}
+                            </Text>
+                            {item.friendsGoing.length > 0 ? (
+                              <Text style={styles.friendsInlineText}>
+                                {t("common.friendCount", { count: item.friendsGoing.length })}
+                              </Text>
+                            ) : !isPromoted && secondaryReason ? (
+                              <View style={styles.reasonInline}>
+                                <Sparkles size={11} color={C.fiesta} />
+                                <Text style={styles.reasonInlineText} numberOfLines={1}>
+                                  {t(MATCH_REASON_KEYS[secondaryReason] as never)}
+                                </Text>
+                              </View>
+                            ) : null}
+                          </View>
+
+                          {isGoing ? (
+                            <View style={styles.goingActionRow}>
+                              <Check size={14} color={C.verdigrisDeep} strokeWidth={2.6} />
+                              <Text style={styles.goingActionText}>
+                                {t("attendance.goingBadge")}
+                              </Text>
+                            </View>
+                          ) : (
+                            <Text style={styles.joinActionText}>{t("attendance.join")}</Text>
+                          )}
+                        </View>
+                      )}
+                    </View>
+
+                    {isPaid && formattedPrice && (
+                      <>
+                        <View style={styles.perforation} pointerEvents="none">
+                          <View style={styles.perforationDash} />
                           <View
                             style={[
-                              styles.rsvpPill,
-                              item.myRsvpStatus === "going" && styles.rsvpPillGoing,
+                              styles.notchLeft,
+                              isPromoted && styles.notchPromoted,
+                            ]}
+                          />
+                          <View
+                            style={[
+                              styles.notchRight,
+                              isPromoted && styles.notchPromoted,
+                            ]}
+                          />
+                        </View>
+
+                        <View style={styles.velvetStub}>
+                          <View style={{ flexShrink: 1 }}>
+                            {isGoing ? (
+                              <View style={styles.stubLabelRow}>
+                                <Check size={12} color="#25D39F" strokeWidth={2.75} />
+                                <Text style={styles.stubGoingLabel}>
+                                  {t("attendance.goingBadge")}
+                                </Text>
+                              </View>
+                            ) : isSoldOut ? (
+                              <View style={styles.stubLabelRow}>
+                                <Ticket size={12} color={C.stageMuted} />
+                                <Text style={styles.stubMutedLabel}>
+                                  {t("tickets.ticketLabel")}{" "}
+                                </Text>
+                                <Text style={styles.stubStrikePrice}>{formattedPrice}</Text>
+                              </View>
+                            ) : (
+                              <View style={styles.stubLabelRow}>
+                                <Ticket size={12} color={C.marigold} />
+                                <Text style={styles.stubMutedLabel}>
+                                  {t("tickets.ticketLabel")}
+                                </Text>
+                              </View>
+                            )}
+
+                            {isSoldOut ? (
+                              <Text style={styles.stubSoldOutTitle}>{t("tickets.soldOut")}</Text>
+                            ) : (
+                              <Text style={styles.stubPrice}>{formattedPrice}</Text>
+                            )}
+                          </View>
+
+                          <View
+                            style={[
+                              styles.stubActionBtn,
+                              isGoing && styles.stubActionBtnGoing,
+                              isSoldOut && !isGoing && styles.stubActionBtnSoldOut,
                             ]}
                           >
                             <Text
                               style={[
-                                styles.rsvpPillText,
-                                item.myRsvpStatus === "going" && styles.rsvpPillGoingText,
+                                styles.stubActionText,
+                                isGoing && styles.stubActionTextGoing,
+                                isSoldOut && !isGoing && styles.stubActionTextSoldOut,
                               ]}
                             >
-                              {item.myRsvpStatus === "going"
-                                ? t("attendance.goingBadge")
-                                : t("attendance.join")}
+                              {isGoing
+                                ? t("tickets.checkout.viewTicket")
+                                : isSoldOut
+                                  ? t("common.waitlistOpen")
+                                  : t("tickets.getTicket")}
                             </Text>
                           </View>
-                        )}
-                      </View>
-                    </View>
+                        </View>
+                      </>
+                    )}
                   </Pressable>
                 );
               }}
@@ -815,7 +940,8 @@ export default function ExploreScreen() {
         onClose={() => setSearchModalOpen(false)}
         currentEvents={events}
         onPickedEvent={() => {
-          router.push("/(tabs)/map");
+          setView("nearby");
+          setDisplayMode("map");
         }}
       />
     </SafeAreaView>
@@ -834,7 +960,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 12,
+    gap: 10,
+  },
+  stageTopRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
   },
   segmentWrap: {
     flexDirection: "row",
@@ -889,6 +1020,38 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   filters: { paddingHorizontal: 16, paddingTop: 14, gap: 8, paddingBottom: 8 },
+  searchFilterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  mapToggleBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    height: 44,
+    paddingHorizontal: 13,
+    borderRadius: festitaRadii.pill,
+    backgroundColor: C.stage,
+  },
+  mapToggleText: {
+    fontSize: 12.5,
+    fontWeight: "800",
+    color: C.stageInk,
+  },
+  communityHostRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    marginTop: 2,
+  },
+  communityHostText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: C.ink,
+    flexShrink: 1,
+  },
   chipRow: { gap: 8, paddingVertical: 2 },
   chip: {
     paddingHorizontal: 14,
@@ -909,39 +1072,35 @@ const styles = StyleSheet.create({
     borderRadius: festitaRadii.ticket,
     borderWidth: 1,
     borderColor: C.hairline,
-    overflow: "hidden",
     shadowColor: "#0B1F1E",
     shadowOpacity: 0.07,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
     elevation: 2,
   },
+  cardPaid: {
+    backgroundColor: C.stage,
+  },
   cardPromoted: {
     borderColor: C.marigold,
     borderWidth: 1.5,
   },
-  posterWrap: { position: "relative" },
-  promotedTopBadge: {
-    position: "absolute",
-    top: 12,
-    left: 12,
-    flexDirection: "row",
-    alignItems: "center",
+  posterWrap: {
+    position: "relative",
+    overflow: "hidden",
+    borderTopLeftRadius: festitaRadii.ticket - 1,
+    borderTopRightRadius: festitaRadii.ticket - 1,
+  },
+  cardBody: {
+    backgroundColor: C.surface,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
     gap: 5,
-    backgroundColor: C.marigold,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: festitaRadii.pill,
-    borderWidth: 1,
-    borderColor: "transparent",
   },
-  promotedTopBadgeText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: C.ink,
+  cardBodyFree: {
+    borderBottomLeftRadius: festitaRadii.ticket - 1,
+    borderBottomRightRadius: festitaRadii.ticket - 1,
   },
-  posterBadge: { position: "absolute", top: 12, right: 12, alignItems: "flex-end", gap: 6 },
-  cardBody: { padding: 14, gap: 5 },
   cardTopRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -951,72 +1110,204 @@ const styles = StyleSheet.create({
   cardTopRight: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 8,
+    flexShrink: 1,
   },
-  reasonPill: {
+  promotedInline: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-    backgroundColor: C.surfaceMuted,
-    borderRadius: festitaRadii.pill,
-    borderWidth: 1,
-    borderColor: C.hairline,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    gap: 4,
   },
-  reasonPillText: {
+  promotedInlineText: {
     fontSize: 11,
     fontWeight: "700",
-    color: C.ink,
+    color: C.marigoldInk,
   },
-  dismissBtn: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: C.canvas,
+  categoryText: {
+    fontSize: 12,
+    fontWeight: "500",
+    color: C.graphite,
   },
-  dateText: { fontSize: 12, fontWeight: "700", color: C.fiesta },
-  title: { fontSize: 18, fontWeight: "800", color: C.ink },
+  dateText: { fontSize: 12.5, fontWeight: "700", color: C.fiesta, fontVariant: ["tabular-nums"] },
+  title: { fontSize: 19, fontWeight: "800", lineHeight: 23, letterSpacing: -0.35, color: C.ink },
   description: { fontSize: 13, lineHeight: 19, color: C.graphite, marginTop: 1 },
-  metaRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 8, flex: 1, minWidth: 0 },
   locationRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 8,
-    marginTop: 2,
+    gap: 10,
+    marginTop: 4,
   },
   locationPlace: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 5,
     flex: 1,
     minWidth: 0,
   },
-  metaText: { fontSize: 13, color: C.graphite, flex: 1 },
-  footerRow: {
+  metaText: { fontSize: 12.5, color: C.graphite, flex: 1 },
+  distanceInline: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    flexShrink: 0,
+  },
+  distanceInlineText: {
+    fontSize: 12,
+    fontWeight: "500",
+    color: C.graphite,
+    fontVariant: ["tabular-nums"],
+  },
+  paidSocialRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 8,
     marginTop: 6,
+  },
+  friendsInlineText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: C.marigoldInk,
+    fontVariant: ["tabular-nums"],
+  },
+  spotsInlineText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: C.fiestaDeep,
+    fontVariant: ["tabular-nums"],
+  },
+  reasonInline: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    flexShrink: 1,
+  },
+  reasonInlineText: {
+    fontSize: 11.5,
+    fontWeight: "500",
+    color: C.graphite,
+  },
+  footerRow: {
+    marginTop: 8,
     paddingTop: 10,
     borderTopWidth: 1,
     borderTopColor: C.hairline,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 10,
   },
-  goingText: { fontSize: 13, fontWeight: "700", color: C.ink },
-  rsvpPill: {
-    backgroundColor: C.surfaceMuted,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: festitaRadii.pill,
+  goingText: { fontSize: 12.5, fontWeight: "600", color: C.ink, fontVariant: ["tabular-nums"] },
+  goingActionRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  goingActionText: { fontSize: 12.5, fontWeight: "700", color: C.verdigrisDeep },
+  joinActionText: { fontSize: 12.5, fontWeight: "700", color: C.fiesta },
+  perforation: { height: 0, justifyContent: "center", zIndex: 2 },
+  perforationDash: {
+    position: "absolute",
+    left: 14,
+    right: 14,
+    top: 0,
+    borderTopWidth: 1,
+    borderStyle: "dashed",
+    borderColor: "rgba(248, 246, 241, 0.25)",
   },
-  rsvpPillGoing: {
-    backgroundColor: C.verdigrisTint,
+  notchLeft: {
+    position: "absolute",
+    left: -1,
+    top: -8,
+    width: 8,
+    height: 16,
+    borderTopRightRadius: 8,
+    borderBottomRightRadius: 8,
+    backgroundColor: C.canvas,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderRightWidth: 1,
+    borderColor: C.hairline,
   },
-  rsvpPillText: { fontSize: 12, fontWeight: "700", color: C.ink },
-  rsvpPillGoingText: { color: C.verdigrisDeep },
+  notchRight: {
+    position: "absolute",
+    right: -1,
+    top: -8,
+    width: 8,
+    height: 16,
+    borderTopLeftRadius: 8,
+    borderBottomLeftRadius: 8,
+    backgroundColor: C.canvas,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderLeftWidth: 1,
+    borderColor: C.hairline,
+  },
+  notchPromoted: {
+    borderColor: C.marigold,
+  },
+  velvetStub: {
+    backgroundColor: C.stage,
+    borderBottomLeftRadius: festitaRadii.ticket - 1,
+    borderBottomRightRadius: festitaRadii.ticket - 1,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  stubLabelRow: { flexDirection: "row", alignItems: "center", gap: 5 },
+  stubMutedLabel: { color: C.stageMuted, fontSize: 11, fontWeight: "600" },
+  stubGoingLabel: { color: "#25D39F", fontSize: 11, fontWeight: "700" },
+  stubStrikePrice: {
+    color: C.stageMuted,
+    fontSize: 11,
+    fontWeight: "600",
+    textDecorationLine: "line-through",
+    fontVariant: ["tabular-nums"],
+  },
+  stubPrice: {
+    color: C.marigold,
+    fontSize: 22,
+    fontWeight: "800",
+    lineHeight: 26,
+    letterSpacing: -0.4,
+    marginTop: 2,
+    fontVariant: ["tabular-nums"],
+  },
+  stubSoldOutTitle: {
+    color: C.stageInk,
+    fontSize: 18,
+    fontWeight: "800",
+    lineHeight: 22,
+    marginTop: 2,
+  },
+  stubActionBtn: {
+    backgroundColor: C.stageInk,
+    borderRadius: festitaRadii.control,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  stubActionBtnGoing: {
+    backgroundColor: "rgba(18, 184, 134, 0.16)",
+    borderWidth: 1,
+    borderColor: "rgba(37, 211, 159, 0.35)",
+  },
+  stubActionBtnSoldOut: {
+    backgroundColor: "rgba(255, 255, 255, 0.06)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.2)",
+  },
+  stubActionText: {
+    color: C.stage,
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  stubActionTextGoing: {
+    color: "#25D39F",
+  },
+  stubActionTextSoldOut: {
+    color: C.stageInk,
+  },
   empty: { paddingVertical: 48, alignItems: "center", paddingHorizontal: 20 },
   emptyTitle: { fontSize: 17, fontWeight: "800", color: C.ink },
   emptySub: { fontSize: 13, color: C.graphite, marginTop: 4, textAlign: "center", lineHeight: 19 },

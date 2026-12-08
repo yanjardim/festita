@@ -59,10 +59,11 @@ export const festitaColors = {
 } as const;
 
 export const festitaTypography = {
-  displayFamily: "Syne",
-  bodyFamily: "Plus Jakarta Sans",
-  displayStack: '"Syne", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif',
-  bodyStack: '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif',
+  // Web and native both use the platform system font (SF Pro / Roboto / Segoe UI).
+  displayFamily: "System",
+  bodyFamily: "System",
+  displayStack: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+  bodyStack: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
   tracking: {
     wordmark: "-0.04em",
     display: "-0.03em",

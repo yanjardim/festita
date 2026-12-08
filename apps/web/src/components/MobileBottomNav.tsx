@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { CalendarDays, Compass, PlusCircle, User, Users } from "lucide-react";
+import { CalendarDays, Compass, Flag, PlusCircle, User } from "lucide-react";
 import { useTranslation } from "@festita/i18n";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -16,9 +16,9 @@ export function MobileBottomNav() {
 
   const allTabs = [
     { to: "/discover", label: t("common.discover"), icon: Compass, signedInOnly: false },
-    { to: "/calendar", label: t("common.calendar"), icon: CalendarDays, signedInOnly: true },
+    { to: "/comunidades", label: t("common.communities"), icon: Flag, signedInOnly: false },
     { to: "/create", label: t("common.create"), icon: PlusCircle, signedInOnly: false },
-    { to: "/friends", label: t("common.friends"), icon: Users, signedInOnly: true },
+    { to: "/calendar", label: t("common.calendar"), icon: CalendarDays, signedInOnly: true },
     { to: "/profile", label: t("common.profile"), icon: User, signedInOnly: false },
   ] as const;
   const tabs = allTabs.filter((tab) => user || !tab.signedInOnly);
@@ -36,7 +36,10 @@ export function MobileBottomNav() {
       >
         {tabs.map((tab) => {
           const Icon = tab.icon;
-          const active = pathname.startsWith(tab.to);
+          const active =
+            tab.to === "/comunidades"
+              ? pathname.startsWith("/comunidades") || pathname.startsWith("/c/")
+              : pathname.startsWith(tab.to);
           return (
             <Link
               key={tab.to}

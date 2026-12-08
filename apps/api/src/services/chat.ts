@@ -8,7 +8,14 @@ import {
   type UserSummary,
 } from "@festita/shared";
 import type { AppDb } from "../db/client.js";
-import { eventCohosts, eventCommentReactions, eventComments, events, users } from "../db/schema.js";
+import {
+  communityMembers,
+  eventCohosts,
+  eventCommentReactions,
+  eventComments,
+  events,
+  users,
+} from "../db/schema.js";
 import { toUserSummary } from "./events.js";
 
 type EventRow = typeof events.$inferSelect;
@@ -52,15 +59,27 @@ export async function listChatMessages(
   for (const q of quotedRows) byId.set(q.id, q);
 
   const messageIds = rows.map((r) => r.id);
-  const [cohostRows, reactionRows] = await Promise.all([
+  const [cohostRows, communityStaffRows, reactionRows] = await Promise.all([
     db.select({ userId: eventCohosts.userId }).from(eventCohosts).where(eq(eventCohosts.eventId, evt.id)),
+    evt.communityId
+      ? db
+          .select({ userId: communityMembers.userId, role: communityMembers.role })
+          .from(communityMembers)
+          .where(eq(communityMembers.communityId, evt.communityId))
+      : Promise.resolve([]),
     db
       .select()
       .from(eventCommentReactions)
       .where(inArray(eventCommentReactions.commentId, messageIds))
       .orderBy(asc(eventCommentReactions.createdAt)),
   ]);
-  const hostIds = new Set([evt.hostId, ...cohostRows.map((c) => c.userId)]);
+  const hostIds = evt.communityId
+    ? new Set(
+        communityStaffRows
+          .filter((r) => r.role === "owner" || r.role === "admin")
+          .map((r) => r.userId),
+      )
+    : new Set([evt.hostId, ...cohostRows.map((c) => c.userId)]);
 
   const authorIds = [...new Set([...byId.values()].map((r) => r.authorId).filter((id): id is string => !!id))];
   const userRows = authorIds.length > 0 ? await db.select().from(users).where(inArray(users.id, authorIds)) : [];

@@ -47,7 +47,6 @@ import { findSeoCategoryById } from "@/lib/seo-catalog";
 import {
   trackWebCategoryFilter,
   trackWebEventClick,
-  trackWebEventSignal,
   trackWebImpressions,
 } from "@/lib/signals";
 import { DistancePill } from "@/components/DistancePill";
@@ -322,7 +321,6 @@ function DiscoverPage() {
   const [category, setCategory] = React.useState<EventCategory | undefined>(
     initialSearch.category,
   );
-  const [dismissedIds, setDismissedIds] = React.useState<Set<string>>(() => new Set());
   const [bounds, setBounds] = React.useState<MapBoundsPayload | null>(initialBounds);
   const [locationMode, setLocationMode] = React.useState<DiscoveryLocationMode>(() => {
     if (initialSearch.anywhere) return "anywhere";
@@ -486,11 +484,7 @@ function DiscoverPage() {
     enabled: Boolean(user),
   });
 
-  const rawEvents = data?.events ?? initialEvents;
-  const events = React.useMemo(
-    () => rawEvents.filter((e) => !dismissedIds.has(e.id)),
-    [rawEvents, dismissedIds],
-  );
+  const events = data?.events ?? initialEvents;
 
   // If the user hasn't explicitly locked a location (passive initial viewport) and a "What"
   // search yields 0 matches in the initial viewport, automatically expand globally and fit the map.
@@ -557,23 +551,6 @@ function DiscoverPage() {
     }
   }, [events, view]);
 
-  const handleDismissEvent = React.useCallback(
-    (evt: EventCardDto) => {
-      setDismissedIds((prev) => {
-        const next = new Set(prev);
-        next.add(evt.id);
-        return next;
-      });
-      trackWebEventSignal(
-        "dismiss",
-        { id: evt.id, category: evt.category, neighborhood: evt.neighborhood },
-        "discover",
-        evt.promotion?.campaignId,
-      );
-      toast(t("discovery.dismissedToast"), "default");
-    },
-    [toast, t],
-  );
   const tonightCount = events.filter((e) => isHappeningTonight(e.startsAt)).length;
   const friendActivityEvents = events.filter((e) => e.friendsGoing.length > 0);
 
@@ -1111,7 +1088,6 @@ function DiscoverPage() {
                           isHighlighted={hoveredId === evt.id || selectedEvent?.id === evt.id}
                           onHover={setHoveredId}
                           onSelect={(selected) => trackWebEventClick(selected, "discover")}
-                          onDismiss={handleDismissEvent}
                         />
                       ))}
                     </div>

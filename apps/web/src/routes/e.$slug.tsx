@@ -34,6 +34,8 @@ import { TicketRsvpDock } from "@/components/TicketRsvpDock";
 import { EventHub } from "@/components/EventHub";
 import { ConversationJumpChip } from "@/components/EventConversation";
 import { AvatarStack, UserAvatar } from "@/components/UserAvatar";
+import { CommunityPennant } from "@/components/communities/CommunityPennant";
+import { ApiError } from "@festita/api-client";
 import { Map, MapMarker, useMap } from "@/components/ui/map";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -216,13 +218,17 @@ function EventDetailPage() {
 
   const hasSsrInitialEvent = Boolean(initialEvent && !guestEmail);
 
-  const { data, refetch, isLoading } = useQuery({
+  const { data, refetch, isLoading, error } = useQuery({
     queryKey: ["event", slug, guestEmail],
     queryFn: () => getApiClient().getEvent(slug, guestEmail || undefined),
     initialData: hasSsrInitialEvent && initialEvent ? { event: initialEvent } : undefined,
     initialDataUpdatedAt: hasSsrInitialEvent ? loadedAt : undefined,
     staleTime: 60_000,
     refetchOnMount: hasSsrInitialEvent ? false : undefined,
+    retry: (count, err) => {
+      if (err instanceof ApiError && (err.status === 403 || err.status === 404)) return false;
+      return count < 1;
+    },
   });
 
   const event = data?.event ?? initialEvent;
@@ -254,6 +260,41 @@ function EventDetailPage() {
     return (
       <div className="bg-[var(--background)] px-4 py-16 text-center text-sm text-[var(--muted-foreground)] sm:px-6">
         {t("eventDetail.loading")}
+      </div>
+    );
+  }
+
+  const membersOnlyErr =
+    !event && error instanceof ApiError && error.code === "community_members_only"
+      ? (error.details as { community?: { slug: string; name: string; accent?: string; avatarUrl?: string | null } } | undefined)
+      : null;
+
+  if (membersOnlyErr) {
+    return (
+      <div className="mx-auto flex max-w-md flex-col items-center px-6 py-20 text-center">
+        {membersOnlyErr.community && (
+          <CommunityPennant
+            name={membersOnlyErr.community.name}
+            accent={membersOnlyErr.community.accent}
+            avatarUrl={membersOnlyErr.community.avatarUrl}
+            size="lg"
+          />
+        )}
+        <h1 className="mt-5 font-display text-2xl font-extrabold text-[var(--foreground)]">
+          {t("communities.hosting.membersOnlyEventTitle")}
+        </h1>
+        <p className="mt-2 text-sm text-[var(--muted-foreground)]">
+          {t("communities.hosting.membersOnlyEventDesc", {
+            name: membersOnlyErr.community?.name ?? t("communities.title"),
+          })}
+        </p>
+        {membersOnlyErr.community?.slug && (
+          <Button asChild className="mt-6 rounded-full px-6">
+            <Link to="/c/$slug" params={{ slug: membersOnlyErr.community.slug }}>
+              {t("communities.hosting.goToCommunity")}
+            </Link>
+          </Button>
+        )}
       </div>
     );
   }
@@ -478,23 +519,46 @@ function EventDetailPage() {
                 </h1>
 
                 <div className="flex flex-wrap items-center gap-3 text-sm text-[var(--muted-foreground)]">
-                  <span className="inline-flex items-center gap-2 font-semibold text-[var(--foreground)]">
-                    <UserAvatar
-                      name={event.host.displayName}
-                      avatarUrl={event.host.avatarUrl}
-                      size="md"
-                    />
-                    {t("eventDetail.hostedBy", { name: event.host.displayName })}
-                  </span>
-                  {event.cohosts.length > 0 && (
-                    <span className="inline-flex items-center gap-2">
-                      <AvatarStack users={event.cohosts} max={3} size="xs" />
-                      <span>
-                        {t("eventDetail.cohostedWith", {
-                          names: event.cohosts.map((c) => c.displayName).join(", "),
-                        })}
+                  {event.community ? (
+                    <>
+                      <Link
+                        to="/c/$slug"
+                        params={{ slug: event.community.slug }}
+                        className="inline-flex items-center gap-2 font-bold text-[var(--foreground)] hover:underline"
+                      >
+                        <CommunityPennant
+                          name={event.community.name}
+                          accent={event.community.accent}
+                          avatarUrl={event.community.avatarUrl}
+                          size="sm"
+                        />
+                        <span className="font-display text-base font-extrabold">{event.community.name}</span>
+                      </Link>
+                      <span className="text-xs text-[var(--muted-foreground)]">
+                        {t("communities.hosting.createdBy", { name: event.host.displayName })}
                       </span>
-                    </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="inline-flex items-center gap-2 font-semibold text-[var(--foreground)]">
+                        <UserAvatar
+                          name={event.host.displayName}
+                          avatarUrl={event.host.avatarUrl}
+                          size="md"
+                        />
+                        {t("eventDetail.hostedBy", { name: event.host.displayName })}
+                      </span>
+                      {event.cohosts.length > 0 && (
+                        <span className="inline-flex items-center gap-2">
+                          <AvatarStack users={event.cohosts} max={3} size="xs" />
+                          <span>
+                            {t("eventDetail.cohostedWith", {
+                              names: event.cohosts.map((c) => c.displayName).join(", "),
+                            })}
+                          </span>
+                        </span>
+                      )}
+                    </>
                   )}
                   <ConversationJumpChip event={event} />
                 </div>

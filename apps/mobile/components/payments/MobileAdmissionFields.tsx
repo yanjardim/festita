@@ -27,6 +27,8 @@ export function MobileAdmissionFields({
   onStartOnboarding,
   startingOnboarding,
   onRefreshAccount,
+  canConnectPayouts = true,
+  payoutOwnerOnlyMessage,
 }: {
   mode: TicketingMode;
   onModeChange: (mode: TicketingMode) => void;
@@ -42,6 +44,8 @@ export function MobileAdmissionFields({
   onStartOnboarding: () => void;
   startingOnboarding: boolean;
   onRefreshAccount: () => void;
+  canConnectPayouts?: boolean;
+  payoutOwnerOnlyMessage?: string;
 }) {
   const { t } = useTranslation();
   const money = useMoney();
@@ -99,16 +103,22 @@ export function MobileAdmissionFields({
                   <Text style={[styles.payoutTitle, { flex: 1 }]}>{t("tickets.create.payoutsNeededTitle")}</Text>
                 </View>
                 <Text style={styles.payoutBody}>
-                  {account ? t("tickets.create.payoutsPendingBody") : t("tickets.create.payoutsNeededBody")}
+                  {!canConnectPayouts && payoutOwnerOnlyMessage
+                    ? payoutOwnerOnlyMessage
+                    : account
+                      ? t("tickets.create.payoutsPendingBody")
+                      : t("tickets.create.payoutsNeededBody")}
                 </Text>
-                <Button
-                  label={account ? t("tickets.manage.payoutsContinue") : t("tickets.manage.payoutsSetup")}
-                  variant="ink"
-                  compact
-                  disabled={startingOnboarding}
-                  onPress={onStartOnboarding}
-                />
-                {account && (
+                {canConnectPayouts && (
+                  <Button
+                    label={account ? t("tickets.manage.payoutsContinue") : t("tickets.manage.payoutsSetup")}
+                    variant="ink"
+                    compact
+                    disabled={startingOnboarding}
+                    onPress={onStartOnboarding}
+                  />
+                )}
+                {(account || !canConnectPayouts) && (
                   <Button
                     label={t("tickets.manage.payoutsRefresh")}
                     variant="outline"

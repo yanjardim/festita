@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getPublicWebUrl } from "@/lib/seo";
 
-const ALLOW_PATHS = ["/", "/discover", "/eventos", "/e/", "/sobre", "/privacidade", "/termos"];
+const ALLOW_PATHS = ["/", "/discover", "/comunidades", "/c/", "/eventos", "/e/", "/sobre", "/privacidade", "/termos"];
 
 const DISALLOW_PATHS = [
   "/auth",
@@ -9,10 +9,13 @@ const DISALLOW_PATHS = [
   "/friends",
   "/create",
   "/profile",
+  "/c/new",
+  "/c/invite/",
   "/e/*/manage",
   // Session/search-state query params create near-infinite duplicate URLs.
   "/*?*n=",
   "/*?*q=",
+  "/*?*post=",
 ];
 
 /** Search & answer-engine crawlers we explicitly welcome (same rules as everyone else). */

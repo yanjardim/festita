@@ -102,7 +102,11 @@ function ManageEventPage() {
   });
 
   const event = eventQuery.data?.event ?? null;
-  const isPrimaryHost = Boolean(user && event && event.host.id === user.id);
+  const isPrimaryHost = Boolean(
+    user &&
+      event &&
+      (event.community ? event.canManage : event.host.id === user.id),
+  );
 
   // --- Details Form State ---
   const [hydratedId, setHydratedId] = React.useState<string | null>(null);
@@ -824,6 +828,7 @@ function ManageEventPage() {
                     onVisibilityChange={setVisibility}
                     capacity={capacity}
                     onCapacityChange={setCapacity}
+                    isCommunityEvent={Boolean(event.community)}
                   />
                 </Card>
 

@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import {
   ENABLED_PAYMENT_METHODS,
   type CardBrand,
@@ -129,7 +129,28 @@ export class PaymentsService {
     const [row] = await this.db
       .select()
       .from(payoutAccounts)
-      .where(and(eq(payoutAccounts.userId, userId), eq(payoutAccounts.provider, provider.id)))
+      .where(
+        and(
+          eq(payoutAccounts.userId, userId),
+          eq(payoutAccounts.provider, provider.id),
+          isNull(payoutAccounts.communityId),
+        ),
+      )
+      .limit(1);
+    return row ?? null;
+  }
+
+  async getCommunityPayoutAccount(communityId: string): Promise<PayoutAccountRow | null> {
+    const provider = this.providers.active;
+    const [row] = await this.db
+      .select()
+      .from(payoutAccounts)
+      .where(
+        and(
+          eq(payoutAccounts.communityId, communityId),
+          eq(payoutAccounts.provider, provider.id),
+        ),
+      )
       .limit(1);
     return row ?? null;
   }
@@ -151,12 +172,51 @@ export class PaymentsService {
         .values({
           id: newId("pacct"),
           userId,
+          communityId: null,
           provider: provider.id,
           externalAccountId: created.externalAccountId,
           status: created.status,
           chargesEnabled: created.chargesEnabled,
           payoutsEnabled: created.payoutsEnabled,
           displayName: created.displayName,
+        })
+        .returning();
+      row = inserted!;
+    }
+    const link =
+      row.status === "active" ? null : await provider.createOnboardingLink({ externalAccountId: row.externalAccountId, returnUrl });
+    return toPayoutAccountDto(row, link?.url ?? null);
+  }
+
+  async startCommunityPayoutOnboarding(
+    communityId: string,
+    ownerUserId: string,
+    communityName: string,
+    returnUrl: string,
+  ): Promise<PayoutAccountDto> {
+    const provider = this.providers.active;
+    let row = await this.getCommunityPayoutAccount(communityId);
+    if (!row) {
+      const [owner] = await this.db.select().from(users).where(eq(users.id, ownerUserId)).limit(1);
+      if (!owner) throw new PaymentError("Account not found.", "not_found", 404);
+      const created = await provider.createPayoutAccount({
+        userId: `${ownerUserId}:${communityId}`,
+        email: owner.email,
+        displayName: communityName,
+        country: "BR",
+      });
+      const [inserted] = await this.db
+        .insert(payoutAccounts)
+        .values({
+          id: newId("pacct"),
+          userId: ownerUserId,
+          communityId,
+          provider: provider.id,
+          externalAccountId: created.externalAccountId,
+          status: created.status,
+          chargesEnabled: created.chargesEnabled,
+          payoutsEnabled: created.payoutsEnabled,
+          displayName: created.displayName ?? communityName,
         })
         .returning();
       row = inserted!;

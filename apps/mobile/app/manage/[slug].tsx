@@ -83,7 +83,9 @@ export default function MobileManageEventScreen() {
   });
 
   const event = eventQuery.data?.event ?? null;
-  const isPrimaryHost = Boolean(user && event && event.host.id === user.id);
+  const isPrimaryHost = Boolean(
+    user && event && (event.community ? event.canManage : event.host.id === user.id),
+  );
 
   // Details state
   const [hydratedId, setHydratedId] = React.useState<string | null>(null);
@@ -724,8 +726,12 @@ export default function MobileManageEventScreen() {
 
               <View style={styles.field}>
                 <Text style={styles.label}>{t("create.visibilityLabel")}</Text>
-                <View style={styles.rowGap}>
-                  {(["public", "friends", "invite_only"] as const).map((v) => (
+                <View style={styles.wrapRow}>
+                  {(
+                    event.community
+                      ? (["public", "members_only", "invite_only"] as const)
+                      : (["public", "friends", "invite_only"] as const)
+                  ).map((v) => (
                     <Pressable
                       key={v}
                       onPress={() => setVisibility(v)}

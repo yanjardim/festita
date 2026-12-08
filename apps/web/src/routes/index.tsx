@@ -13,8 +13,6 @@ import {
 } from "@festita/shared";
 import {
   formatEventDistance,
-  formatShortDate,
-  formatTime24,
   useFestitaLocale,
   useTranslation,
   type SupportedLocale,
@@ -39,7 +37,6 @@ import {
 import { SEO_CITIES, findSeoCategoryById } from "@/lib/seo-catalog";
 import { DistancePill } from "@/components/DistancePill";
 import { EventCard } from "@/components/EventCard";
-import { EventPosterArt } from "@/components/EventPosterArt";
 import { AvatarStack } from "@/components/UserAvatar";
 import { Button } from "@/components/ui/button";
 
@@ -378,7 +375,11 @@ function PublicLanding() {
 
             <div className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-3">
               {nearbyEvents.map((evt) => (
-                <NearbyCard key={evt.id} event={evt} distanceLabel={distanceFor(evt)} />
+                <EventCard
+                  key={evt.id}
+                  event={evt}
+                  onSelect={(selected) => trackWebEventClick(selected, "landing")}
+                />
               ))}
             </div>
           </>
@@ -676,67 +677,4 @@ function TicketStep({
   );
 }
 
-function NearbyCard({
-  event: evt,
-  distanceLabel,
-}: {
-  event: EventCardDto;
-  distanceLabel: string | null;
-}) {
-  const { t } = useTranslation();
-  const { locale } = useFestitaLocale();
-  return (
-    <Link
-      to="/e/$slug"
-      params={{ slug: evt.slug }}
-      onClick={() => trackWebEventClick(evt, "landing")}
-      className="group flex flex-col overflow-hidden rounded-[22px] border border-[var(--border)] bg-[var(--card)] shadow-[var(--shadow-card)] transition-colors hover:border-[var(--border-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
-    >
-      <div className="relative h-44 w-full overflow-hidden">
-        <EventPosterArt coverUrl={evt.coverUrl} coverPreset={evt.coverPreset} title={evt.title} />
-        <span className="absolute left-3 top-3 rounded-full bg-[#FFFDF9]/95 px-2.5 py-1 text-[11px] font-bold text-[#0B1F1E] shadow-xs">
-          {t(`categories.${evt.category}`)}
-        </span>
-        {evt.promotion && (
-          <span className="absolute right-3 top-3 rounded-full bg-[#FFB800] px-2.5 py-1 text-[11px] font-extrabold text-[#0B1F1E] shadow-xs">
-            {t("discovery.promotedBadge")}
-          </span>
-        )}
-      </div>
 
-      <div className="flex flex-1 flex-col p-5">
-        <div className="flex-1">
-        <p className="tabular-nums text-xs font-bold text-[var(--primary)]">
-          {t("common.atTime", {
-            date: formatShortDate(evt.startsAt, locale),
-            time: formatTime24(evt.startsAt, locale),
-          })}
-        </p>
-        <h3 className="mt-1.5 line-clamp-2 font-display text-lg font-bold leading-snug text-[var(--foreground)] group-hover:text-[var(--primary)]">
-          {evt.title}
-        </h3>
-        {evt.description && (
-          <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-[var(--muted-foreground)]">
-            {evt.description}
-          </p>
-        )}
-        </div>
-
-        {/* min-h matches DistancePill height so its client-side arrival never resizes the card. */}
-        <div className="mt-4 flex min-h-[calc(26px+1rem+1px)] flex-nowrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4">
-          <span className="inline-flex min-w-0 items-center gap-1 text-xs font-medium text-[var(--muted-foreground)]">
-            <MapPin className="h-3.5 w-3.5 shrink-0" />
-            <span className="min-w-0 truncate">{evt.neighborhood}</span>
-          </span>
-          {distanceLabel && <DistancePill label={distanceLabel} className="shrink-0" />}
-        </div>
-        <div className="mt-3 flex items-center gap-2">
-          <AvatarStack users={evt.goingPreview} totalCount={evt.goingCount} max={3} size="sm" />
-          <span className="tabular-nums text-xs font-semibold text-[var(--foreground)]">
-            {t("common.goingCount", { count: evt.goingCount })}
-          </span>
-        </div>
-      </div>
-    </Link>
-  );
-}

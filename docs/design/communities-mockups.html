@@ -1,0 +1,740 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Festita communities</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Syne:wght@600;700;800&display=swap" rel="stylesheet" />
+<style>
+  /* ---------- Festita tokens (from packages/design-tokens/theme.css) ---------- */
+  .f {
+    --f-canvas: #f8f6f1;
+    --f-card: #ffffff;
+    --f-stage: #0b1f1e;
+    --f-stage-2: #122e2c;
+    --f-stage-fg: #f8f6f1;
+    --f-stage-muted: #9ab5b0;
+    --f-ink: #0b1f1e;
+    --f-graphite: #556461;
+    --f-hair: #e5e0d5;
+    --f-hair-strong: #c8c0b0;
+    --f-secondary: #efece4;
+    --f-primary: #d41948;
+    --f-marigold: #ffb800;
+    --f-marigold-tint: #fff6d6;
+    --f-marigold-ink: #664600;
+    --f-going: #0a7d5b;
+    --f-going-tint: #e3f9f2;
+    --display: "Syne", "Plus Jakarta Sans", system-ui, sans-serif;
+    --sans: "Plus Jakarta Sans", system-ui, sans-serif;
+    font-family: var(--sans);
+    color: var(--f-ink);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .f *, .f *::before, .f *::after { box-sizing: border-box; }
+  .f button { font: inherit; cursor: pointer; }
+  .f :focus-visible { outline: 2px solid var(--f-primary); outline-offset: 2px; }
+
+  /* ---------- Community accents: 8 curated, each with its own text color ---------- */
+  .ac-hibisco  { --ac: #d41948; --on-ac: #ffffff; --ac-tint: #fde8ee; --ac-ink: #9f1537; }
+  .ac-urucum   { --ac: #e8622a; --on-ac: #0b1f1e; --ac-tint: #fdebe2; --ac-ink: #8f3410; }
+  .ac-maracuja { --ac: #ffb800; --on-ac: #0b1f1e; --ac-tint: #fff6d6; --ac-ink: #664600; }
+  .ac-jade     { --ac: #12b886; --on-ac: #0b1f1e; --ac-tint: #e3f9f2; --ac-ink: #0a6b4e; }
+  .ac-mar      { --ac: #0a7fa8; --on-ac: #ffffff; --ac-tint: #e2f3f9; --ac-ink: #075a77; }
+  .ac-anil     { --ac: #3442c9; --on-ac: #ffffff; --ac-tint: #e9ebfb; --ac-ink: #26309a; }
+  .ac-acai     { --ac: #5b2a86; --on-ac: #ffffff; --ac-tint: #f0e8f7; --ac-ink: #4a1f70; }
+  .ac-ipe      { --ac: #b23a8e; --on-ac: #ffffff; --ac-tint: #f8e7f3; --ac-ink: #8a2a6d; }
+
+  /* ---------- The flâmula: every community is a pennant, every person a circle ---------- */
+  .flam {
+    position: relative;
+    flex: none;
+    display: grid;
+    place-items: center;
+    background: var(--ac);
+    color: var(--on-ac);
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 79%, 0 100%);
+    font-family: var(--display);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    padding-bottom: 18%;
+  }
+  .flam::before { /* fabric sleeve the pennant hangs from */
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 11%;
+    background: rgba(0, 0, 0, 0.18);
+  }
+  .flam--xl { width: 148px; height: 196px; font-size: 54px; }
+  .flam--lg { width: 84px; height: 112px; font-size: 32px; }
+  .flam--md { width: 52px; height: 68px; font-size: 20px; }
+  .flam--sm { width: 22px; height: 29px; font-size: 9px; }
+  .flam--sm::before { display: none; }
+
+  .avatar {
+    flex: none;
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    display: grid; place-items: center;
+    font-size: 12px; font-weight: 700;
+    color: #fff;
+  }
+  .avatar--sm { width: 22px; height: 22px; font-size: 9px; }
+  .avatar-stack { display: flex; }
+  .avatar-stack .avatar { box-shadow: 0 0 0 2px var(--f-card); margin-left: -6px; }
+  .avatar-stack .avatar:first-child { margin-left: 0; }
+
+  .icon { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* ---------- App chrome ---------- */
+  .topnav {
+    height: 64px;
+    background: var(--f-stage);
+    color: var(--f-stage-fg);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 32px;
+    border-bottom: 1px solid rgba(248, 246, 241, 0.1);
+  }
+  .logo { font-weight: 800; font-size: 22px; letter-spacing: -0.045em; display: flex; align-items: center; gap: 8px; }
+  .logo i { width: 22px; height: 22px; border-radius: 7px; background: var(--f-primary); position: relative; }
+  .logo i::after { content: ""; position: absolute; right: -3px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--f-marigold); }
+  .topnav nav { display: flex; gap: 4px; margin-left: 28px; }
+  .topnav nav a { color: var(--f-stage-muted); font-weight: 600; font-size: 14px; padding: 8px 12px; border-radius: 999px; text-decoration: none; }
+  .topnav nav a.on { color: var(--f-stage-fg); background: rgba(248, 246, 241, 0.1); }
+  .topnav .right { display: flex; align-items: center; gap: 10px; }
+  .pill-btn { border: 0; border-radius: 999px; height: 38px; padding: 0 16px; font-weight: 700; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; }
+  .pill-btn.primary { background: var(--f-primary); color: #fff; }
+  .bell { position: relative; width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(248,246,241,.18); display: grid; place-items: center; color: var(--f-stage-fg); background: transparent; }
+  .bell b { position: absolute; top: -2px; right: -2px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--f-primary); color: #fff; font-size: 11px; display: grid; place-items: center; padding: 0 5px; box-shadow: 0 0 0 2px var(--f-stage); }
+
+  /* ---------- Community header ---------- */
+  .chead {
+    position: relative;
+    background: var(--f-stage);
+    color: var(--f-stage-fg);
+    overflow: hidden;
+  }
+  .cover {
+    position: absolute; inset: 0;
+    background:
+      linear-gradient(180deg, rgba(11,31,30,.15) 0%, rgba(11,31,30,.55) 55%, var(--f-stage) 100%),
+      repeating-linear-gradient(115deg, transparent 0 46px, rgba(248,246,241,.07) 46px 50px),
+      linear-gradient(120deg, var(--ac) -20%, #1a3633 45%, #0b1f1e 90%);
+  }
+  .chead-inner {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 0 32px;
+    align-items: end;
+    padding: 0 56px 32px;
+    min-height: 296px;
+  }
+  .chead-inner .flam { align-self: start; }
+  .cname {
+    font-family: var(--display);
+    font-weight: 800;
+    font-size: 64px;
+    line-height: 0.95;
+    letter-spacing: -0.035em;
+    margin: 0 0 14px;
+  }
+  .cmeta { display: flex; flex-wrap: wrap; gap: 6px 22px; color: var(--f-stage-muted); font-size: 14px; font-weight: 500; }
+  .cmeta span { display: inline-flex; align-items: center; gap: 6px; }
+  .cmeta strong { color: var(--f-stage-fg); font-weight: 700; }
+  .cactions { display: flex; gap: 10px; }
+  .join-btn { background: var(--ac); color: var(--on-ac); border: 0; height: 46px; padding: 0 26px; border-radius: 999px; font-weight: 800; font-size: 15px; display: inline-flex; align-items: center; gap: 8px; }
+  .ghost-btn { background: transparent; color: var(--f-stage-fg); border: 1px solid rgba(248,246,241,.28); height: 46px; padding: 0 18px; border-radius: 999px; font-weight: 700; font-size: 15px; display: inline-flex; align-items: center; gap: 8px; }
+
+  .tabs { display: flex; gap: 28px; padding: 0 56px; border-bottom: 1px solid var(--f-hair); background: var(--f-canvas); }
+  .tabs a { padding: 16px 0 14px; font-weight: 700; font-size: 15px; color: var(--f-graphite); text-decoration: none; border-bottom: 3px solid transparent; display: inline-flex; gap: 7px; align-items: baseline; }
+  .tabs a small { font-size: 13px; font-weight: 600; color: var(--f-graphite); font-variant-numeric: tabular-nums; }
+  .tabs a.on { color: var(--f-ink); border-color: var(--ac); }
+
+  /* ---------- Body grid ---------- */
+  .cbody { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 48px; padding: 28px 56px 56px; background: var(--f-canvas); }
+
+  .composer { display: flex; align-items: center; gap: 12px; background: var(--f-card); border: 1px solid var(--f-hair); border-radius: 14px; padding: 10px 10px 10px 14px; }
+  .composer .fake { flex: 1; color: var(--f-graphite); font-size: 15px; }
+  .chip-btn { border: 1px solid var(--f-hair); background: var(--f-canvas); color: var(--f-ink); height: 36px; border-radius: 999px; padding: 0 14px; font-weight: 700; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+
+  .feed { margin-top: 18px; }
+  .post { padding: 22px 0; border-bottom: 1px solid var(--f-hair); }
+  .post:last-child { border-bottom: 0; }
+  .by { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--f-graphite); }
+  .by strong { color: var(--f-ink); font-size: 14px; }
+  .role { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--ac-tint); color: var(--ac-ink); }
+  .new-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--f-primary); display: inline-block; }
+  .post h3 { margin: 10px 0 6px; font-size: 18px; line-height: 1.3; font-weight: 800; letter-spacing: -0.01em; }
+  .post p { margin: 0; color: #2c3d3b; max-width: 62ch; }
+  .post-foot { display: flex; align-items: center; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .react { height: 30px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--f-hair); background: var(--f-card); font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px; color: var(--f-ink); }
+  .react.mine { border-color: var(--ac); background: var(--ac-tint); color: var(--ac-ink); }
+  .replies { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--f-graphite); }
+  .thumbs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 12px; max-width: 460px; }
+  .thumbs div { aspect-ratio: 4/3; border-radius: 10px; }
+  .mention { color: var(--ac-ink); font-weight: 700; }
+
+  .notice { background: var(--ac-tint); border-radius: 16px; padding: 20px 22px; border: 0; margin-bottom: 4px; }
+  .notice .flag { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; font-size: 13px; color: var(--ac-ink); }
+  .notice .flam--sm { width: 14px; height: 18px; }
+
+  .poll .opts { display: grid; gap: 8px; margin-top: 14px; max-width: 520px; }
+  .opt { position: relative; height: 42px; border-radius: 10px; background: var(--f-secondary); overflow: hidden; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; font-weight: 600; font-size: 14px; }
+  .opt .bar { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--ac) 26%, transparent); }
+  .opt.mine .bar { background: color-mix(in srgb, var(--ac) 48%, transparent); }
+  .opt span { position: relative; display: inline-flex; align-items: center; gap: 6px; }
+  .opt .pct { font-variant-numeric: tabular-nums; font-weight: 800; }
+  .poll-meta { margin-top: 10px; font-size: 13px; color: var(--f-graphite); }
+
+  /* ---------- Rail ---------- */
+  .rail h4 { margin: 0 0 12px; font-size: 13px; font-weight: 800; color: var(--f-graphite); }
+  .rail section + section { margin-top: 32px; }
+  .ticket {
+    position: relative;
+    background: var(--f-card);
+    border-radius: 20px;
+    box-shadow: 0 16px 38px rgba(11,31,30,.12), 0 2px 8px rgba(11,31,30,.05);
+    overflow: hidden;
+  }
+  .ticket .top { padding: 18px 18px 16px; display: flex; gap: 14px; }
+  .seal { flex: none; width: 58px; height: 58px; border-radius: 50%; background: var(--f-marigold); color: var(--f-ink); display: grid; place-items: center; text-align: center; line-height: 1; }
+  .seal small { display: block; font-size: 11px; font-weight: 800; }
+  .seal b { font-size: 22px; font-weight: 800; font-family: var(--display); }
+  .ticket h5 { margin: 2px 0 4px; font-size: 16px; font-weight: 800; line-height: 1.25; }
+  .ticket .where { font-size: 13px; color: var(--f-graphite); }
+  .perf { position: relative; border-top: 2px dashed var(--f-hair); margin: 0 14px; }
+  .perf::before, .perf::after { content: ""; position: absolute; top: -11px; width: 20px; height: 20px; border-radius: 50%; background: var(--f-canvas); }
+  .perf::before { left: -25px; } .perf::after { right: -25px; }
+  .ticket .bottom { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px 16px; }
+  .ticket .going { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--f-going); }
+  .rsvp { background: var(--f-primary); color: #fff; border: 0; border-radius: 999px; height: 38px; padding: 0 18px; font-weight: 800; font-size: 14px; }
+  .later { margin-top: 10px; display: grid; gap: 2px; }
+  .later a { display: flex; justify-content: space-between; gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--f-hair); text-decoration: none; color: var(--f-ink); font-size: 14px; font-weight: 600; }
+  .later a time { color: var(--f-graphite); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .about { font-size: 14px; color: #2c3d3b; margin: 0; }
+  .facts { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px; font-size: 14px; }
+  .facts li { display: flex; gap: 8px; align-items: center; color: var(--f-graphite); }
+  .mods { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+  .mods li { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; }
+  .mods .role { margin-left: auto; }
+
+  /* ---------- Directory ---------- */
+  .dir-hero { background: var(--f-stage); color: var(--f-stage-fg); padding: 44px 56px 30px; }
+  .dir-hero h1 { font-family: var(--display); font-weight: 800; font-size: 56px; letter-spacing: -0.035em; line-height: 1; margin: 0 0 10px; }
+  .dir-hero p { margin: 0 0 24px; color: var(--f-stage-muted); font-size: 17px; }
+  .dir-search { display: flex; gap: 10px; max-width: 760px; }
+  .field { flex: 1; height: 50px; border-radius: 14px; background: var(--f-stage-2); border: 1px solid rgba(248,246,241,.14); display: flex; align-items: center; gap: 10px; padding: 0 16px; color: var(--f-stage-muted); font-size: 15px; }
+  .field.city { flex: 0 0 220px; color: var(--f-stage-fg); font-weight: 600; justify-content: space-between; }
+  .cats { display: flex; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
+  .cat { height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(248,246,241,.2); background: transparent; color: var(--f-stage-fg); font-weight: 600; font-size: 13px; }
+  .cat.on { background: var(--f-stage-fg); color: var(--f-ink); border-color: var(--f-stage-fg); }
+  .dir-list { background: var(--f-canvas); padding: 12px 56px 48px; display: grid; grid-template-columns: 1fr 1fr; column-gap: 48px; }
+  .crow { display: flex; gap: 18px; padding: 22px 0; border-bottom: 1px solid var(--f-hair); text-decoration: none; color: inherit; }
+  .crow .name { font-family: var(--display); font-weight: 700; font-size: 21px; letter-spacing: -0.02em; line-height: 1.15; margin: 0; }
+  .crow .line { font-size: 14px; color: var(--f-graphite); margin-top: 3px; display: flex; gap: 14px; flex-wrap: wrap; }
+  .crow .line span { display: inline-flex; align-items: center; gap: 5px; }
+  .crow .next { margin-top: 8px; font-size: 14px; font-weight: 600; }
+  .crow .next time { color: var(--ac-ink); font-weight: 800; }
+  .crow .icon { width: 14px; height: 14px; }
+
+  /* ---------- Phones ---------- */
+  .phone {
+    width: 360px;
+    border-radius: 34px;
+    overflow: hidden;
+    background: var(--f-canvas);
+    box-shadow: 0 0 0 8px #0b1f1e, 0 24px 60px rgba(0,0,0,.25);
+    position: relative;
+    display: flex; flex-direction: column;
+    height: 740px;
+  }
+  .status { height: 40px; display: flex; justify-content: space-between; align-items: center; padding: 0 26px; font-size: 13px; font-weight: 700; flex: none; }
+  .status.dark { background: var(--f-stage); color: var(--f-stage-fg); }
+  .scroll { flex: 1; overflow: hidden; }
+  .tabbar { flex: none; height: 74px; border-top: 1px solid var(--f-hair); background: var(--f-card); display: grid; grid-template-columns: repeat(5, 1fr); padding: 8px 4px 14px; }
+  .tabbar span { display: grid; justify-items: center; gap: 3px; font-size: 10.5px; font-weight: 700; color: var(--f-graphite); }
+  .tabbar span.on { color: var(--f-primary); }
+  .tabbar .icon { width: 22px; height: 22px; }
+  .tabbar .create { width: 40px; height: 32px; border-radius: 12px; background: var(--f-primary); color: #fff; display: grid; place-items: center; }
+
+  .m-head { position: relative; background: var(--f-stage); color: var(--f-stage-fg); padding: 0 18px 18px; overflow: hidden; }
+  .m-head .cover { opacity: 1; }
+  .m-head-in { position: relative; }
+  .m-head .flam { margin-bottom: 12px; }
+  .m-head .cname { font-size: 34px; margin-bottom: 8px; }
+  .m-head .cmeta { font-size: 13px; gap: 4px 14px; }
+  .m-head .cactions { margin-top: 16px; }
+  .m-head .join-btn, .m-head .ghost-btn { height: 42px; font-size: 14px; }
+  .m-head .join-btn { flex: 1; justify-content: center; }
+  .m-tabs { display: flex; gap: 22px; padding: 0 18px; border-bottom: 1px solid var(--f-hair); }
+  .m-tabs a { padding: 13px 0 11px; font-weight: 700; font-size: 14px; color: var(--f-graphite); border-bottom: 3px solid transparent; text-decoration: none; }
+  .m-tabs a.on { color: var(--f-ink); border-color: var(--ac); }
+  .m-pad { padding: 14px 18px; }
+  .m-pad .post.notice { padding: 16px; }
+  .m-pad .post { padding: 16px 0; }
+  .m-pad .post h3 { font-size: 16px; }
+  .m-pad .post p { font-size: 14px; }
+  .m-next { display: flex; align-items: center; gap: 12px; background: var(--f-card); border-radius: 16px; padding: 12px; box-shadow: 0 2px 10px rgba(11,31,30,.06); margin-bottom: 14px; }
+  .m-next .seal { width: 46px; height: 46px; }
+  .m-next .seal b { font-size: 18px; }
+  .m-next .t { font-size: 14px; font-weight: 800; line-height: 1.25; }
+  .m-next .w { font-size: 12px; color: var(--f-graphite); }
+  .m-next .rsvp { height: 34px; padding: 0 14px; font-size: 13px; margin-left: auto; flex: none; }
+
+  .locked { margin-top: 6px; border: 1.5px dashed var(--f-hair-strong); border-radius: 16px; padding: 22px 18px; text-align: center; }
+  .locked .icon { width: 22px; height: 22px; color: var(--f-graphite); }
+  .locked h3 { margin: 8px 0 4px; font-size: 16px; font-weight: 800; }
+  .locked p { margin: 0; font-size: 14px; color: var(--f-graphite); }
+  .pending { background: rgba(248,246,241,.1); color: var(--f-stage-fg); border: 1px solid rgba(248,246,241,.25); }
+
+  .gate { flex: 1; background: var(--f-stage); color: var(--f-stage-fg); display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 28px 28px; }
+  .gate .flam { filter: grayscale(.15); }
+  .gate h2 { font-family: var(--display); font-weight: 800; font-size: 30px; letter-spacing: -0.03em; line-height: 1.05; margin: 28px 0 10px; }
+  .gate p { color: var(--f-stage-muted); margin: 0 0 6px; font-size: 15px; max-width: 30ch; }
+  .gate .who { margin-top: 18px; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--f-stage-muted); }
+  .gate .actions { margin-top: auto; width: 100%; display: grid; gap: 10px; }
+  .gate .join-btn, .gate .ghost-btn { width: 100%; justify-content: center; height: 48px; }
+
+  .m-title { padding: 6px 18px 0; }
+  .m-title h1 { font-family: var(--display); font-weight: 800; font-size: 32px; letter-spacing: -0.035em; margin: 0; line-height: 1.1; }
+  .bunting { position: relative; padding: 0 18px 14px; margin-top: 14px; }
+  .bunting::before { /* the string the pennants hang from */
+    content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--f-hair-strong);
+  }
+  .bunting-row { display: flex; gap: 14px; overflow: hidden; }
+  .bunting-item { display: grid; justify-items: center; gap: 6px; width: 64px; font-size: 11.5px; font-weight: 700; text-align: center; line-height: 1.2; position: relative; }
+  .bunting-item .flam { width: 52px; height: 66px; font-size: 18px; }
+  .bunting-item .dot { position: absolute; top: 4px; right: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--f-primary); box-shadow: 0 0 0 2px var(--f-canvas); }
+  .bunting-item.add .flam { background: transparent; color: var(--f-graphite); outline: none; }
+  .add-shape { width: 52px; height: 66px; display: grid; place-items: center; color: var(--f-graphite); }
+  .add-shape svg { position: absolute; top: 0; }
+  .m-search { margin: 6px 18px 0; height: 44px; border-radius: 12px; background: var(--f-card); border: 1px solid var(--f-hair); display: flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--f-graphite); font-size: 14px; }
+  .m-cats { display: flex; gap: 8px; padding: 12px 18px 2px; overflow: hidden; }
+  .m-cats .cat { color: var(--f-ink); border-color: var(--f-hair); flex: none; height: 32px; }
+  .m-cats .cat.on { background: var(--f-stage); color: var(--f-stage-fg); border-color: var(--f-stage); }
+  .m-list { padding: 0 18px; }
+  .m-list .crow { padding: 14px 0; gap: 14px; }
+  .m-list .crow .name { font-size: 17px; }
+  .m-list .crow .line { font-size: 12.5px; gap: 10px; }
+  .m-list .crow .next { font-size: 12.5px; margin-top: 4px; }
+  .m-list .flam { width: 42px; height: 55px; font-size: 16px; }
+  .section-label { font-size: 13px; font-weight: 800; color: var(--f-graphite); padding: 18px 18px 0; }
+
+  /* ---------- Review board (not product UI) ---------- */
+  .board { display: grid; gap: 40px; padding: 4px 0 24px; }
+  .board > figure { margin: 0; }
+  .board figcaption, .board .cap, .board .swatch { color: var(--foreground, #0b1f1e); }
+  .board figcaption { font: 600 14px/1.45 var(--font-sans, system-ui); margin: 0 0 12px; max-width: 70ch; }
+  .board figcaption b { display: block; font-size: 16px; margin-bottom: 2px; }
+  .desk-frame { border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 1px rgba(127,127,127,.25), 0 12px 40px rgba(0,0,0,.18); }
+  .desk { width: 1200px; }
+  .phones { display: flex; flex-wrap: wrap; gap: 36px 28px; padding: 8px; }
+  .phones .cap { font: 600 13px/1.4 var(--font-sans, system-ui); margin-top: 18px; max-width: 360px; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 18px 22px; padding: 6px 4px; }
+  .swatch { display: grid; justify-items: center; gap: 8px; font: 600 12.5px/1.2 var(--font-sans, system-ui); }
+  .swatch code { font-size: 11px; opacity: .7; }
+  @media (prefers-reduced-motion: no-preference) {
+    .bunting-item .flam { transform-origin: 50% 0; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-msg" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-poll" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 16V9M12 16V5M17 16v-4"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16.2 7.8-2.1 6.3-6.3 2.1 2.1-6.3z"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 3h14v18l-7-5-7 5z"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+</svg>
+
+<div class="board f">
+
+  <!-- ============ 1. Community page, desktop ============ -->
+  <figure>
+    <figcaption><b>Community page, desktop (/c/corre-minhocao)</b>The pennant hangs from the top of the cover in the community's accent (Anil). The Mural tab is quiet: rows separated by hairlines, with the accent only on the pinned notice, poll bars and role badges. The event RSVP button stays Festita pink, so "Eu vou" looks the same everywhere.</figcaption>
+    <div class="desk-frame"><div class="desk ac-anil" data-scale>
+      <div class="topnav">
+        <div style="display:flex;align-items:center">
+          <div class="logo"><i></i>festita</div>
+          <nav><a>Descobrir</a><a class="on">Comunidades</a><a>Agenda</a><a>Amigos</a></nav>
+        </div>
+        <div class="right">
+          <button class="pill-btn primary"><svg class="icon"><use href="#i-plus"/></svg>Criar evento</button>
+          <button class="bell" aria-label="Notificações, 3 novas"><svg class="icon"><use href="#i-bell"/></svg><b>3</b></button>
+          <span class="avatar" style="background:#1d4a44">YJ</span>
+        </div>
+      </div>
+
+      <header class="chead">
+        <div class="cover"></div>
+        <div class="chead-inner">
+          <div class="flam flam--xl" role="img" aria-label="Corre Minhocão">CM</div>
+          <div>
+            <h1 class="cname">Corre Minhocão</h1>
+            <div class="cmeta">
+              <span>Clube de corrida em São Paulo</span>
+              <span><svg class="icon"><use href="#i-users"/></svg><strong>1.284</strong> membros</span>
+              <span>Treinos toda terça e domingo</span>
+            </div>
+          </div>
+          <div class="cactions">
+            <button class="ghost-btn"><svg class="icon"><use href="#i-share"/></svg>Compartilhar</button>
+            <button class="join-btn"><svg class="icon"><use href="#i-plus"/></svg>Participar</button>
+          </div>
+        </div>
+      </header>
+
+      <nav class="tabs">
+        <a class="on">Mural</a><a>Eventos <small>3</small></a><a>Membros <small>1.284</small></a><a>Sobre</a>
+      </nav>
+
+      <div class="cbody">
+        <main>
+          <div class="composer">
+            <span class="avatar" style="background:#1d4a44">YJ</span>
+            <span class="fake">Escreva para o grupo…</span>
+            <button class="chip-btn"><svg class="icon"><use href="#i-msg"/></svg>Conversa</button>
+            <button class="chip-btn"><svg class="icon"><use href="#i-poll"/></svg>Enquete</button>
+          </div>
+
+          <div class="feed">
+            <article class="post notice">
+              <span class="flag"><span class="flam flam--sm"></span>Aviso fixado</span>
+              <h3>Treino de terça mudou para a Praça Roosevelt</h3>
+              <p>Enquanto o Minhocão estiver fechado para obras, a saída das terças é na Praça Roosevelt, 19h30. Mesmo ritmo, mesmos grupos de pace.</p>
+              <div class="post-foot">
+                <span class="by"><span class="avatar avatar--sm" style="background:#3442c9">LA</span><strong>Luana Alves</strong><span class="role">Responsável</span>há 2 dias</span>
+              </div>
+            </article>
+
+            <article class="post poll">
+              <div class="by"><span class="avatar" style="background:#b23a8e">TM</span><strong>Thiago Moura</strong><span class="role">Moderação</span><span>há 5 h</span></div>
+              <h3>Qual distância no longão de dezembro?</h3>
+              <div class="opts">
+                <div class="opt"><div class="bar" style="width:18%"></div><span>10 km</span><span class="pct">18%</span></div>
+                <div class="opt mine"><div class="bar" style="width:57%"></div><span><svg class="icon"><use href="#i-check"/></svg>15 km</span><span class="pct">57%</span></div>
+                <div class="opt"><div class="bar" style="width:25%"></div><span>21 km, meia completa</span><span class="pct">25%</span></div>
+              </div>
+              <p class="poll-meta">214 votos. Encerra no sábado às 20h.</p>
+              <div class="post-foot">
+                <span class="react">🔥 31</span><span class="react mine">🙌 12</span>
+                <span class="replies"><svg class="icon"><use href="#i-msg"/></svg>18 respostas</span>
+              </div>
+            </article>
+
+            <article class="post">
+              <div class="by"><span class="new-dot" aria-label="Novo"></span><span class="avatar" style="background:#e8622a">RC</span><strong>Rafa Costa</strong><span>há 40 min</span></div>
+              <h3>Fotos do treino de domingo</h3>
+              <p>Valeu a turma que aguentou a subida da Consolação. Quem quiser as fotos em alta, me chama. Marquei a <span class="mention">@bia.nakamura</span> que fechou o pace de 5:30.</p>
+              <div class="thumbs">
+                <div style="background:linear-gradient(135deg,#3442c9,#0b1f1e)"></div>
+                <div style="background:linear-gradient(135deg,#ffb800,#e8622a)"></div>
+                <div style="background:linear-gradient(135deg,#12b886,#0b1f1e)"></div>
+              </div>
+              <div class="post-foot">
+                <span class="react">❤️ 46</span><span class="react">😂 3</span>
+                <span class="replies"><span class="avatar-stack"><span class="avatar avatar--sm" style="background:#12b886">BN</span><span class="avatar avatar--sm" style="background:#5b2a86">GP</span></span>9 respostas, a última há 4 min</span>
+              </div>
+            </article>
+
+            <article class="post">
+              <div class="by"><span class="avatar" style="background:#0a7fa8">GP</span><strong>Gabi Prado</strong><span>ontem</span></div>
+              <h3>Alguém vai de bike até a largada de domingo?</h3>
+              <p>Saio da Vila Mariana por volta das 6h15. Dá pra irmos juntos e deixar as bikes no bicicletário da praça.</p>
+              <div class="post-foot">
+                <span class="react">👍 7</span>
+                <span class="replies"><svg class="icon"><use href="#i-msg"/></svg>4 respostas</span>
+              </div>
+            </article>
+          </div>
+        </main>
+
+        <aside class="rail">
+          <section>
+            <h4>Próximo encontro</h4>
+            <div class="ticket">
+              <div class="top">
+                <div class="seal"><span><small>DOM</small><b>14</b></span></div>
+                <div>
+                  <h5>Longão de domingo, 15 km</h5>
+                  <div class="where">7h00, saída da Praça Roosevelt</div>
+                </div>
+              </div>
+              <div class="perf"></div>
+              <div class="bottom">
+                <span class="going"><span class="avatar-stack"><span class="avatar avatar--sm" style="background:#e8622a">RC</span><span class="avatar avatar--sm" style="background:#12b886">BN</span><span class="avatar avatar--sm" style="background:#0a7fa8">GP</span></span>86 vão</span>
+                <button class="rsvp">Eu vou</button>
+              </div>
+            </div>
+            <div class="later">
+              <a>Treino de tiros <time>ter 16, 19h30</time></a>
+              <a>Corrida de Natal com fantasia <time>sáb 20, 8h</time></a>
+            </div>
+          </section>
+          <section>
+            <h4>Sobre</h4>
+            <p class="about">Corremos juntos pelo centro de São Paulo desde 2019. Todos os ritmos são bem-vindos, ninguém fica pra trás.</p>
+            <ul class="facts">
+              <li><svg class="icon"><use href="#i-pin"/></svg>Centro, São Paulo</li>
+              <li><svg class="icon"><use href="#i-users"/></svg>Aberta, qualquer pessoa pode entrar</li>
+            </ul>
+          </section>
+          <section>
+            <h4>Quem organiza</h4>
+            <ul class="mods">
+              <li><span class="avatar" style="background:#3442c9">LA</span>Luana Alves<span class="role">Responsável</span></li>
+              <li><span class="avatar" style="background:#5b2a86">DS</span>Diego Santos<span class="role">Admin</span></li>
+              <li><span class="avatar" style="background:#b23a8e">TM</span>Thiago Moura<span class="role">Moderação</span></li>
+            </ul>
+          </section>
+        </aside>
+      </div>
+    </div></div>
+  </figure>
+
+  <!-- ============ 2. Phones ============ -->
+  <figure>
+    <figcaption><b>Mobile: community page, access states and the new Communities tab</b>On phones the pennant shrinks but keeps its position. An approval-required community shows its upcoming public events but locks the Mural. An invite-only community shows a closed gate. The Communities tab hangs your communities on a line, like festa junina bunting.</figcaption>
+    <div class="phones" data-phones>
+
+      <!-- Phone A: public community, member view -->
+      <div>
+        <div class="phone ac-urucum">
+          <div class="status dark"><span>9:41</span><span>5G</span></div>
+          <div class="scroll">
+            <div class="m-head">
+              <div class="cover"></div>
+              <div class="m-head-in">
+                <div class="flam flam--lg">RB</div>
+                <h1 class="cname">Roda de Samba do Bixiga</h1>
+                <div class="cmeta"><span><svg class="icon"><use href="#i-users"/></svg><strong>3.402</strong> membros</span><span>Samba e pagode</span></div>
+                <div class="cactions">
+                  <button class="ghost-btn" style="flex:1;justify-content:center"><svg class="icon"><use href="#i-check"/></svg>Participando</button>
+                  <button class="ghost-btn" aria-label="Compartilhar"><svg class="icon"><use href="#i-share"/></svg></button>
+                </div>
+              </div>
+            </div>
+            <nav class="m-tabs"><a class="on">Mural</a><a>Eventos</a><a>Membros</a><a>Sobre</a></nav>
+            <div class="m-pad">
+              <div class="m-next">
+                <div class="seal"><span><small>SEX</small><b>12</b></span></div>
+                <div><div class="t">Roda de sexta na Treze de Maio</div><div class="w">20h, Bar do Zé</div></div>
+                <button class="rsvp">Eu vou</button>
+              </div>
+              <article class="post notice">
+                <span class="flag"><span class="flam flam--sm"></span>Aviso fixado</span>
+                <h3>Repertório de dezembro no ar</h3>
+                <p>Lista com as 32 músicas da roda de fim de ano. Quem toca cavaco, olha os tons novos.</p>
+              </article>
+              <article class="post">
+                <div class="by"><span class="new-dot"></span><span class="avatar" style="background:#5b2a86">MA</span><strong>Marcos Aurélio</strong><span>há 12 min</span></div>
+                <h3>Pandeiro sobrando pra quem tá começando</h3>
+                <p>Tenho dois pandeiros de 10" parados aqui em casa. Levo na sexta.</p>
+              </article>
+            </div>
+          </div>
+          <div class="tabbar">
+            <span><svg class="icon"><use href="#i-compass"/></svg>Descobrir</span>
+            <span class="on"><svg class="icon"><use href="#i-flag"/></svg>Comunidades</span>
+            <span><span class="create"><svg class="icon" style="width:18px;height:18px"><use href="#i-plus"/></svg></span></span>
+            <span><svg class="icon"><use href="#i-cal"/></svg>Agenda</span>
+            <span><svg class="icon"><use href="#i-user"/></svg>Perfil</span>
+          </div>
+        </div>
+        <p class="cap">Public community, member view. The next event sits above the Mural.</p>
+      </div>
+
+      <!-- Phone B: approval required, request pending -->
+      <div>
+        <div class="phone ac-acai">
+          <div class="status dark"><span>9:41</span><span>5G</span></div>
+          <div class="scroll">
+            <div class="m-head">
+              <div class="cover"></div>
+              <div class="m-head-in">
+                <div class="flam flam--lg">CL</div>
+                <h1 class="cname">Clube do Livro da Vila</h1>
+                <div class="cmeta"><span><svg class="icon"><use href="#i-users"/></svg><strong>212</strong> membros</span><span><svg class="icon"><use href="#i-lock"/></svg>Entrada com aprovação</span></div>
+                <div class="cactions">
+                  <button class="ghost-btn pending" style="flex:1;justify-content:center"><svg class="icon"><use href="#i-clock"/></svg>Pedido enviado</button>
+                </div>
+              </div>
+            </div>
+            <nav class="m-tabs"><a class="on">Mural</a><a>Eventos</a><a>Sobre</a></nav>
+            <div class="m-pad">
+              <div class="locked">
+                <svg class="icon"><use href="#i-lock"/></svg>
+                <h3>O mural é só para membros</h3>
+                <p>A moderação vai analisar seu pedido. Você recebe um aviso aqui no app quando ele for aprovado.</p>
+              </div>
+              <p class="section-label" style="padding:20px 0 8px">Próximos eventos abertos</p>
+              <div class="m-next">
+                <div class="seal"><span><small>QUI</small><b>18</b></span></div>
+                <div><div class="t">"Torto Arado", últimos capítulos</div><div class="w">19h30, Livraria da Vila</div></div>
+                <button class="rsvp">Eu vou</button>
+              </div>
+            </div>
+          </div>
+          <div class="tabbar">
+            <span><svg class="icon"><use href="#i-compass"/></svg>Descobrir</span>
+            <span class="on"><svg class="icon"><use href="#i-flag"/></svg>Comunidades</span>
+            <span><span class="create"><svg class="icon" style="width:18px;height:18px"><use href="#i-plus"/></svg></span></span>
+            <span><svg class="icon"><use href="#i-cal"/></svg>Agenda</span>
+            <span><svg class="icon"><use href="#i-user"/></svg>Perfil</span>
+          </div>
+        </div>
+        <p class="cap">Approval required, after "Pedir para participar". Public events stay open to RSVP.</p>
+      </div>
+
+      <!-- Phone C: invite-only gate -->
+      <div>
+        <div class="phone ac-jade">
+          <div class="status dark"><span>9:41</span><span>5G</span></div>
+          <div class="gate">
+            <div class="flam flam--xl" style="width:120px;height:160px;font-size:44px">PN</div>
+            <h2>Pedal Noturno, turma fechada</h2>
+            <p>Essa comunidade só aceita pessoas convidadas.</p>
+            <p>Peça um link de convite para alguém que já participa.</p>
+            <div class="who"><span class="avatar-stack"><span class="avatar avatar--sm" style="background:#12b886;box-shadow:0 0 0 2px #0b1f1e">AF</span><span class="avatar avatar--sm" style="background:#0a7fa8;box-shadow:0 0 0 2px #0b1f1e">GP</span></span>Gabi Prado e mais 1 amigo seu participam</div>
+            <div class="actions">
+              <button class="join-btn"><svg class="icon"><use href="#i-link"/></svg>Colar link de convite</button>
+              <button class="ghost-btn">Voltar para Comunidades</button>
+            </div>
+          </div>
+          <div class="tabbar">
+            <span><svg class="icon"><use href="#i-compass"/></svg>Descobrir</span>
+            <span class="on"><svg class="icon"><use href="#i-flag"/></svg>Comunidades</span>
+            <span><span class="create"><svg class="icon" style="width:18px;height:18px"><use href="#i-plus"/></svg></span></span>
+            <span><svg class="icon"><use href="#i-cal"/></svg>Agenda</span>
+            <span><svg class="icon"><use href="#i-user"/></svg>Perfil</span>
+          </div>
+        </div>
+        <p class="cap">Invite-only, opened without an invite. Only the name and pennant are shown, plus friends who are members.</p>
+      </div>
+
+      <!-- Phone D: Communities tab -->
+      <div>
+        <div class="phone">
+          <div class="status"><span>9:41</span><span>5G</span></div>
+          <div class="scroll">
+            <div class="m-title"><h1>Comunidades</h1></div>
+            <p class="section-label" style="padding-top:10px">Suas comunidades</p>
+            <div class="bunting">
+              <div class="bunting-row">
+                <div class="bunting-item ac-urucum"><span class="flam">RB</span><span class="dot" aria-label="Novidades"></span>Roda do Bixiga</div>
+                <div class="bunting-item ac-anil"><span class="flam">CM</span><span class="dot" aria-label="Novidades"></span>Corre Minhocão</div>
+                <div class="bunting-item ac-jade"><span class="flam">PN</span>Pedal Noturno</div>
+                <div class="bunting-item add">
+                  <span class="add-shape"><svg width="52" height="66" viewBox="0 0 52 66" aria-hidden="true"><path d="M1 1h50v64L26 52 1 65z" fill="none" stroke="#c8c0b0" stroke-width="1.5" stroke-dasharray="4 4"/></svg><svg class="icon" style="position:relative;top:-4px"><use href="#i-plus"/></svg></span>Criar
+                </div>
+              </div>
+            </div>
+            <div class="m-search"><svg class="icon"><use href="#i-search"/></svg>Buscar comunidades</div>
+            <div class="m-cats"><button class="cat on">Perto de você</button><button class="cat">Esporte</button><button class="cat">Música</button><button class="cat">Leitura</button></div>
+            <div class="m-list">
+              <a class="crow ac-maracuja"><span class="flam">FG</span><div><p class="name">Feira Gráfica Sampa</p><div class="line"><span>Arte, Pinheiros</span><span>540 membros</span></div><p class="next">Próximo: <time>sáb 13, 11h</time></p></div></a>
+              <a class="crow ac-ipe"><span class="flam">YP</span><div><p class="name">Yoga no Villa-Lobos</p><div class="line"><span>Bem-estar, Alto de Pinheiros</span><span>431 membros</span></div><p class="next">Próximo: <time>dom 14, 8h</time></p></div></a>
+              <a class="crow ac-mar"><span class="flam">VI</span><div><p class="name">Vôlei do Ibirapuera</p><div class="line"><span><svg class="icon"><use href="#i-lock"/></svg>Com aprovação</span><span>128 membros</span></div><p class="next">Próximo: <time>qua 17, 18h</time></p></div></a>
+            </div>
+          </div>
+          <div class="tabbar">
+            <span><svg class="icon"><use href="#i-compass"/></svg>Descobrir</span>
+            <span class="on"><svg class="icon"><use href="#i-flag"/></svg>Comunidades</span>
+            <span><span class="create"><svg class="icon" style="width:18px;height:18px"><use href="#i-plus"/></svg></span></span>
+            <span><svg class="icon"><use href="#i-cal"/></svg>Agenda</span>
+            <span><svg class="icon"><use href="#i-user"/></svg>Perfil</span>
+          </div>
+        </div>
+        <p class="cap">The new Communities tab replaces Map. A red dot means new posts since your last visit.</p>
+      </div>
+    </div>
+  </figure>
+
+  <!-- ============ 3. Directory ============ -->
+  <figure>
+    <figcaption><b>Directory, desktop (/comunidades)</b>Rows, not cards. Each row answers the three questions people ask before joining: what it is, how big it is, and when it next meets. Approval-required communities say so before you click.</figcaption>
+    <div class="desk-frame"><div class="desk" data-scale>
+      <div class="topnav">
+        <div style="display:flex;align-items:center">
+          <div class="logo"><i></i>festita</div>
+          <nav><a>Descobrir</a><a class="on">Comunidades</a><a>Agenda</a><a>Amigos</a></nav>
+        </div>
+        <div class="right">
+          <button class="pill-btn primary"><svg class="icon"><use href="#i-plus"/></svg>Criar comunidade</button>
+          <button class="bell" aria-label="Notificações"><svg class="icon"><use href="#i-bell"/></svg></button>
+          <span class="avatar" style="background:#1d4a44">YJ</span>
+        </div>
+      </div>
+      <section class="dir-hero">
+        <h1>Comunidades</h1>
+        <p>Grupos que se encontram de verdade, toda semana, perto de você.</p>
+        <div class="dir-search">
+          <div class="field"><svg class="icon"><use href="#i-search"/></svg>Corrida, samba, clube do livro…</div>
+          <div class="field city"><span style="display:inline-flex;gap:8px;align-items:center"><svg class="icon"><use href="#i-pin"/></svg>São Paulo</span><svg class="icon"><use href="#i-down"/></svg></div>
+        </div>
+        <div class="cats"><button class="cat on">Todas</button><button class="cat">Esporte</button><button class="cat">Música</button><button class="cat">Leitura</button><button class="cat">Arte</button><button class="cat">Comida</button><button class="cat">Bem-estar</button></div>
+      </section>
+      <div class="dir-list">
+        <a class="crow ac-urucum"><span class="flam flam--md">RB</span><div><p class="name">Roda de Samba do Bixiga</p><div class="line"><span>Música, Bela Vista</span><span><svg class="icon"><use href="#i-users"/></svg>3.402 membros</span></div><p class="next">Próximo: <time>sex 12, 20h</time>, Roda de sexta na Treze de Maio</p></div></a>
+        <a class="crow ac-anil"><span class="flam flam--md">CM</span><div><p class="name">Corre Minhocão</p><div class="line"><span>Esporte, Centro</span><span><svg class="icon"><use href="#i-users"/></svg>1.284 membros</span></div><p class="next">Próximo: <time>dom 14, 7h</time>, Longão de domingo, 15 km</p></div></a>
+        <a class="crow ac-jade"><span class="flam flam--md">PN</span><div><p class="name">Pedal Noturno SP</p><div class="line"><span>Esporte, Paulista</span><span><svg class="icon"><use href="#i-users"/></svg>860 membros</span></div><p class="next">Próximo: <time>qua 17, 21h</time>, Volta da Paulista</p></div></a>
+        <a class="crow ac-maracuja"><span class="flam flam--md">FG</span><div><p class="name">Feira Gráfica Sampa</p><div class="line"><span>Arte, Pinheiros</span><span><svg class="icon"><use href="#i-users"/></svg>540 membros</span></div><p class="next">Próximo: <time>sáb 13, 11h</time>, Feira de risografia</p></div></a>
+        <a class="crow ac-ipe"><span class="flam flam--md">YP</span><div><p class="name">Yoga no Villa-Lobos</p><div class="line"><span>Bem-estar, Alto de Pinheiros</span><span><svg class="icon"><use href="#i-users"/></svg>431 membros</span></div><p class="next">Próximo: <time>dom 14, 8h</time>, Aula aberta no gramado</p></div></a>
+        <a class="crow ac-acai"><span class="flam flam--md">CL</span><div><p class="name">Clube do Livro da Vila</p><div class="line"><span><svg class="icon"><use href="#i-lock"/></svg>Com aprovação</span><span>Leitura, Vila Madalena</span><span><svg class="icon"><use href="#i-users"/></svg>212 membros</span></div><p class="next">Próximo: <time>qui 18, 19h30</time>, "Torto Arado"</p></div></a>
+        <a class="crow ac-mar"><span class="flam flam--md">VI</span><div><p class="name">Vôlei do Ibirapuera</p><div class="line"><span><svg class="icon"><use href="#i-lock"/></svg>Com aprovação</span><span>Esporte, Ibirapuera</span><span><svg class="icon"><use href="#i-users"/></svg>128 membros</span></div><p class="next">Próximo: <time>qua 17, 18h</time>, Rachão de quarta</p></div></a>
+        <a class="crow ac-hibisco"><span class="flam flam--md">CC</span><div><p class="name">Cozinha Coletiva Mooca</p><div class="line"><span><svg class="icon"><use href="#i-lock"/></svg>Com aprovação</span><span>Comida, Mooca</span><span><svg class="icon"><use href="#i-users"/></svg>95 membros</span></div><p class="next">Sem encontros marcados</p></div></a>
+      </div>
+    </div></div>
+  </figure>
+
+  <!-- ============ 4. Accent set ============ -->
+  <figure>
+    <figcaption><b>The 8 community accents</b>Each accent has a fixed text color picked for contrast (pine on the light ones, white on the dark ones), plus a tint and an ink shade for badges and the pinned notice. A community chooses one when it's created.</figcaption>
+    <div class="swatches">
+      <div class="swatch ac-hibisco"><span class="flam flam--md">Aa</span>Hibisco<code>#D41948</code></div>
+      <div class="swatch ac-urucum"><span class="flam flam--md">Aa</span>Urucum<code>#E8622A</code></div>
+      <div class="swatch ac-maracuja"><span class="flam flam--md">Aa</span>Maracujá<code>#FFB800</code></div>
+      <div class="swatch ac-jade"><span class="flam flam--md">Aa</span>Jade<code>#12B886</code></div>
+      <div class="swatch ac-mar"><span class="flam flam--md">Aa</span>Mar<code>#0A7FA8</code></div>
+      <div class="swatch ac-anil"><span class="flam flam--md">Aa</span>Anil<code>#3442C9</code></div>
+      <div class="swatch ac-acai"><span class="flam flam--md">Aa</span>Açaí<code>#5B2A86</code></div>
+      <div class="swatch ac-ipe"><span class="flam flam--md">Aa</span>Ipê<code>#B23A8E</code></div>
+    </div>
+  </figure>
+</div>
+
+<script>
+  // Desktop screens are designed at 1200px and scaled to fit the board.
+  function fit() {
+    document.querySelectorAll("[data-scale]").forEach((el) => {
+      const w = el.parentElement.clientWidth;
+      el.style.zoom = Math.min(1, w / 1200);
+    });
+    // Two phones per row on the review board.
+    document.querySelectorAll("[data-phones]").forEach((el) => {
+      el.style.zoom = Math.min(1, el.parentElement.clientWidth / 790);
+    });
+  }
+  fit();
+  window.addEventListener("resize", fit);
+</script>
+</body>
+</html>

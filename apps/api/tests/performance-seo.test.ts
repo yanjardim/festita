@@ -154,8 +154,75 @@ describe("Performance, media pipeline, caching & technical SEO", () => {
     const lan = await app.request("/health", { headers: { Origin: "http://192.168.0.12:8081" } });
     expect(lan.headers.get("access-control-allow-origin")).toBe("http://192.168.0.12:8081");
 
+    const tailscaleIp = await app.request("/health", { headers: { Origin: "http://100.74.179.33:3000" } });
+    expect(tailscaleIp.headers.get("access-control-allow-origin")).toBe("http://100.74.179.33:3000");
+
+    const tailscaleDns = await app.request("/health", {
+      headers: { Origin: "http://t3-code.grolar-darter.ts.net:3000" },
+    });
+    expect(tailscaleDns.headers.get("access-control-allow-origin")).toBe("http://t3-code.grolar-darter.ts.net:3000");
+
+    const tailscaleV6 = await app.request("/health", {
+      headers: { Origin: "http://[fd7a:115c:a1e0::a53a:b323]:3000" },
+    });
+    expect(tailscaleV6.headers.get("access-control-allow-origin")).toBe("http://[fd7a:115c:a1e0::a53a:b323]:3000");
+
+    const nonCgnat = await app.request("/health", { headers: { Origin: "http://100.128.0.1:3000" } });
+    expect(nonCgnat.headers.get("access-control-allow-origin")).toBeNull();
+
+    const spoofedCgnat = await app.request("/health", { headers: { Origin: "http://100.74.179.33.evil.example" } });
+    expect(spoofedCgnat.headers.get("access-control-allow-origin")).toBeNull();
+
     const evil = await app.request("/health", { headers: { Origin: "https://evil.example" } });
     expect(evil.headers.get("access-control-allow-origin")).toBeNull();
+  });
+
+  it("allows Better Auth CORS preflight and email sign-in from Tailscale and local dev origins", async () => {
+    await registerUser("tailscale-login@festita.com", "Tailscale Tester");
+
+    const devOrigins = [
+      "http://100.74.179.33:3000",
+      "http://t3-code.grolar-darter.ts.net:3000",
+      "http://t3-code.garden.local:3000",
+      "http://[::1]:3000",
+    ];
+
+    for (const origin of devOrigins) {
+      const preflight = await app.request("/api/auth/sign-in/email", {
+        method: "OPTIONS",
+        headers: {
+          Origin: origin,
+          "Access-Control-Request-Method": "POST",
+          "Access-Control-Request-Headers": "content-type",
+        },
+      });
+      expect(preflight.status).toBe(204);
+      expect(preflight.headers.get("access-control-allow-origin")).toBe(origin);
+      expect(preflight.headers.get("access-control-allow-credentials")).toBe("true");
+
+      const signIn = await app.request("/api/auth/sign-in/email", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: origin,
+        },
+        body: JSON.stringify({ email: "tailscale-login@festita.com", password: "password123" }),
+      });
+      expect(signIn.status).toBe(200);
+      expect(signIn.headers.get("access-control-allow-origin")).toBe(origin);
+      const body = (await signIn.json()) as { token?: string };
+      const token = signIn.headers.get("set-auth-token") ?? body.token;
+      expect(token).toBeTruthy();
+
+      const me = await app.request("/api/v1/auth/me", {
+        headers: {
+          Origin: origin,
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      expect(me.status).toBe(200);
+      expect(me.headers.get("access-control-allow-origin")).toBe(origin);
+    }
   });
 
   it("rejects unknown origins in production but honours CORS_ALLOWED_ORIGINS", async () => {
@@ -174,6 +241,8 @@ describe("Performance, media pipeline, caching & technical SEO", () => {
     expect(extra.headers.get("access-control-allow-origin")).toBe("https://partners.festita.com");
     const local = await prodApp.request("/health", { headers: { Origin: "http://localhost:5173" } });
     expect(local.headers.get("access-control-allow-origin")).toBeNull();
+    const tailscale = await prodApp.request("/health", { headers: { Origin: "http://100.74.179.33:3000" } });
+    expect(tailscale.headers.get("access-control-allow-origin")).toBeNull();
   });
 
   it("optimizes uploaded covers and avatars to WebP and serves responsive widths", async () => {

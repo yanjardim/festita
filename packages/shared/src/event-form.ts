@@ -73,6 +73,7 @@ export function createEventFormSchema(m: EventFormMessages) {
       latitude: z.number().min(-90).max(90),
       longitude: z.number().min(-180).max(180),
       visibility: z.enum(EVENT_VISIBILITIES),
+      communityId: z.string().nullable().optional(),
       capacity: z.string(),
       admission: z.enum(TICKETING_MODES),
       price: z.string(),
@@ -137,6 +138,7 @@ export function toCreateEventRequest(v: EventFormValues, timezone: string): Crea
     latitude: v.latitude,
     longitude: v.longitude,
     visibility: v.visibility,
+    communityId: v.communityId ?? null,
     capacity: v.capacity.trim() ? Number(v.capacity.trim()) : null,
     cohostIds: [],
     initialBringItems: v.bringItems

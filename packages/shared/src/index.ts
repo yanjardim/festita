@@ -6,3 +6,4 @@ export * from "./slug";
 export * from "./payments";
 export * from "./chat";
 export * from "./event-form";
+export * from "./community";

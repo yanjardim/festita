@@ -53,10 +53,17 @@ export function MobileTicketsPanel({
     if (event.ticketingDetail?.refundPolicy) setPolicy(event.ticketingDetail.refundPolicy);
   }, [event.ticketing, event.ticketingDetail?.refundPolicy]);
 
+  const community = event.community ?? null;
+  const canManagePayouts = event.canManagePayouts ?? isPrimaryHost;
+  const canReadPayoutStatus = community ? event.canManage : isPrimaryHost;
+
   const accountQuery = useQuery({
-    queryKey: ["payout-account"],
-    queryFn: () => mobileApi.getPayoutAccount(),
-    enabled: isPrimaryHost,
+    queryKey: community ? ["community-payout-account", community.slug] : ["payout-account"],
+    queryFn: () =>
+      community
+        ? mobileApi.getCommunityPayoutAccount(community.slug)
+        : mobileApi.getPayoutAccount(),
+    enabled: canReadPayoutStatus,
   });
   const account = accountQuery.data?.account ?? null;
   const payoutsReady = Boolean(account?.chargesEnabled);
@@ -72,12 +79,12 @@ export function MobileTicketsPanel({
   // Onboarding happens in the system browser; re-check the account when the app comes back.
   const refetchAccount = accountQuery.refetch;
   React.useEffect(() => {
-    if (!isPrimaryHost) return;
+    if (!canReadPayoutStatus) return;
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") void refetchAccount();
     });
     return () => sub.remove();
-  }, [isPrimaryHost, refetchAccount]);
+  }, [canReadPayoutStatus, refetchAccount]);
 
   const priceCents = parsePriceInputToCents(price);
   const priceValid = priceCents !== null && priceCents >= TICKET_MIN_PRICE_CENTS && priceCents <= TICKET_MAX_PRICE_CENTS;
@@ -99,7 +106,10 @@ export function MobileTicketsPanel({
   const startOnboarding = async () => {
     setStartingOnboarding(true);
     try {
-      const { account: next } = await mobileApi.startPayoutOnboarding(ExpoLinking.createURL(`/manage/${event.slug}`));
+      const returnUrl = ExpoLinking.createURL(`/manage/${event.slug}`);
+      const { account: next } = community
+        ? await mobileApi.startCommunityPayoutOnboarding(community.slug, returnUrl)
+        : await mobileApi.startPayoutOnboarding(returnUrl);
       if (next.onboardingUrl) await Linking.openURL(next.onboardingUrl);
       else await accountQuery.refetch();
     } catch (err) {
@@ -142,7 +152,7 @@ export function MobileTicketsPanel({
   const dirty =
     mode !== currentMode ||
     (mode === "paid" && (priceCents !== event.ticketing?.priceCents || policy !== event.ticketingDetail?.refundPolicy));
-  const canEdit = isPrimaryHost && event.status !== "cancelled";
+  const canEdit = (community ? event.canManage : isPrimaryHost) && event.status !== "cancelled";
   const pct = sales ? (sales.platformFeeBps / 100).toLocaleString(locale) : "5";
 
   return (
@@ -152,20 +162,26 @@ export function MobileTicketsPanel({
         <View style={styles.between}>
           <View style={styles.headerRow}>
             <Landmark size={18} color={C.graphite} />
-            <Text style={styles.title}>{t("tickets.manage.payoutsTitle")}</Text>
+            <Text style={styles.title}>
+              {community ? t("communities.settings.payoutsTitle") : t("tickets.manage.payoutsTitle")}
+            </Text>
           </View>
           {payoutsReady && <Badge label={t("tickets.manage.payoutsActive")} tone="going" />}
         </View>
-        {!isPrimaryHost ? (
-          <Text style={styles.sub}>{t("tickets.manage.payoutsHostOnly")}</Text>
-        ) : payoutsReady ? (
+        {payoutsReady ? (
           <View style={styles.headerRow}>
             <BadgeCheck size={14} color={C.verdigrisDeep} />
-            <Text style={styles.sub}>{account?.displayName}</Text>
+            <Text style={styles.sub}>{account?.displayName ?? t("communities.settings.payoutsActive")}</Text>
           </View>
+        ) : !canManagePayouts ? (
+          <Text style={styles.sub}>
+            {community ? t("communities.settings.payoutsOwnerOnly") : t("tickets.manage.payoutsHostOnly")}
+          </Text>
         ) : (
           <>
-            <Text style={styles.sub}>{t("tickets.manage.payoutsBody")}</Text>
+            <Text style={styles.sub}>
+              {community ? t("communities.settings.payoutsNeeded") : t("tickets.manage.payoutsBody")}
+            </Text>
             {account && <Text style={styles.pending}>{t("tickets.manage.payoutsPending")}</Text>}
             <Button
               label={account ? t("tickets.manage.payoutsContinue") : t("tickets.manage.payoutsSetup")}

@@ -52,8 +52,8 @@
   --shadow-press: 0 2px 8px rgba(212, 25, 72, 0.22);
   --shadow-press-lg: 0 10px 26px rgba(11, 31, 30, 0.12);
 
-  --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
 .dark {
@@ -102,3 +102,22 @@
   --shadow-press: 0 4px 14px rgba(255, 71, 114, 0.25);
   --shadow-press-lg: 0 12px 28px rgba(0, 0, 0, 0.4);
 }
+
+/* Curated community accents (light mode defaults + dark mode tint/ink overrides) */
+.community-accent-hibisco { --community-accent: #d41948; --community-on-accent: #ffffff; --community-tint: #fde8ee; --community-ink: #9f1537; }
+.community-accent-urucum { --community-accent: #e8622a; --community-on-accent: #0b1f1e; --community-tint: #fdebe2; --community-ink: #8f3410; }
+.community-accent-maracuja { --community-accent: #ffb800; --community-on-accent: #0b1f1e; --community-tint: #fff6d6; --community-ink: #664600; }
+.community-accent-jade { --community-accent: #12b886; --community-on-accent: #0b1f1e; --community-tint: #e3f9f2; --community-ink: #0a6b4e; }
+.community-accent-mar { --community-accent: #0a7fa8; --community-on-accent: #ffffff; --community-tint: #e2f3f9; --community-ink: #075a77; }
+.community-accent-anil { --community-accent: #3442c9; --community-on-accent: #ffffff; --community-tint: #e9ebfb; --community-ink: #26309a; }
+.community-accent-acai { --community-accent: #5b2a86; --community-on-accent: #ffffff; --community-tint: #f0e8f7; --community-ink: #4a1f70; }
+.community-accent-ipe { --community-accent: #b23a8e; --community-on-accent: #ffffff; --community-tint: #f8e7f3; --community-ink: #8a2a6d; }
+
+.dark .community-accent-hibisco { --community-tint: #3a1320; --community-ink: #ffa8bf; }
+.dark .community-accent-urucum { --community-tint: #3b1e11; --community-ink: #ffb997; }
+.dark .community-accent-maracuja { --community-tint: #33280b; --community-ink: #ffe28a; }
+.dark .community-accent-jade { --community-tint: #0d2e25; --community-ink: #80ebd0; }
+.dark .community-accent-mar { --community-tint: #0d2936; --community-ink: #8bd8f4; }
+.dark .community-accent-anil { --community-tint: #181d46; --community-ink: #b4bcff; }
+.dark .community-accent-acai { --community-tint: #28153b; --community-ink: #d9b8f7; }
+.dark .community-accent-ipe { --community-tint: #36152d; --community-ink: #f3b0df; }

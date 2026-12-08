@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Tabs } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CalendarDays, Compass, MapPin, PlusCircle, User } from "lucide-react-native";
+import { CalendarDays, Compass, Flag, PlusCircle, User } from "lucide-react-native";
 import { festitaColors } from "@festita/design-tokens";
 import { useTranslation } from "@festita/i18n";
 
@@ -50,11 +50,11 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="map"
+        name="communities"
         options={{
-          title: t("common.map"),
+          title: t("common.communities"),
           tabBarIcon: ({ color, size, focused }) => (
-            <MapPin size={size} color={focused ? C.fiesta : color} />
+            <Flag size={size} color={focused ? C.fiesta : color} />
           ),
         }}
       />

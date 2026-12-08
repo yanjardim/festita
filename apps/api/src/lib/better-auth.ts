@@ -7,6 +7,7 @@ import { sanitizeHandle } from "@festita/shared";
 import type { AppDb } from "../db/client.js";
 import { accounts, sessions, users, verifications } from "../db/schema.js";
 import { generateOpaqueToken } from "./auth.js";
+import { isDevelopmentOrigin, isNativeAppOrigin } from "./origins.js";
 import { claimGuestRecordsForUser } from "../services/events.js";
 
 export interface BetterAuthConfig {
@@ -14,23 +15,7 @@ export interface BetterAuthConfig {
   secret: string;
   publicApiUrl: string;
   publicWebUrl: string;
-}
-
-function isLocalOrLanOrigin(origin: string): boolean {
-  if (origin.startsWith("festita://") || origin.startsWith("exp://")) {
-    return true;
-  }
-  try {
-    const { hostname, protocol } = new URL(origin);
-    if (protocol !== "http:" && protocol !== "https:") return false;
-    if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1") return true;
-    if (hostname.startsWith("192.168.") || hostname.startsWith("10.")) return true;
-    if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(hostname)) return true;
-    if (/^100\.(6[4-9]|[7-9]\d|1[0-1]\d|12[0-7])\./.test(hostname)) return true;
-    return false;
-  } catch {
-    return false;
-  }
+  allowedOrigins?: Iterable<string>;
 }
 
 export interface FestitaAuthSession {
@@ -53,8 +38,10 @@ export interface FestitaAuth {
 }
 
 export function createBetterAuth(config: BetterAuthConfig): FestitaAuth {
-  const { db, secret, publicApiUrl, publicWebUrl } = config;
+  const { db, secret, publicApiUrl, publicWebUrl, allowedOrigins = [] } = config;
   const isProd = process.env.NODE_ENV === "production";
+  const allowDevOrigins = !isProd;
+  const configuredOrigins = [...allowedOrigins];
 
   return betterAuth({
     database: drizzleAdapter(db, {
@@ -89,23 +76,28 @@ export function createBetterAuth(config: BetterAuthConfig): FestitaAuth {
       const origins = new Set<string>([
         publicWebUrl,
         publicApiUrl,
-        "http://localhost:3000",
-        "http://localhost:4000",
-        "http://127.0.0.1:3000",
-        "http://127.0.0.1:4000",
+        ...configuredOrigins,
         "festita://",
         "exp://",
+        "exps://",
       ]);
 
-      const reqOrigin = request?.headers.get("origin");
-      if (reqOrigin && isLocalOrLanOrigin(reqOrigin)) {
-        origins.add(reqOrigin);
+      if (allowDevOrigins) {
+        origins.add("http://localhost:3000");
+        origins.add("http://localhost:4000");
+        origins.add("http://127.0.0.1:3000");
+        origins.add("http://127.0.0.1:4000");
       }
 
-      const expoOrigin = request?.headers.get("expo-origin");
-      if (expoOrigin && isLocalOrLanOrigin(expoOrigin)) {
-        origins.add(expoOrigin);
-      }
+      const maybeTrust = (origin: string | null | undefined) => {
+        if (!origin) return;
+        if (isNativeAppOrigin(origin) || (allowDevOrigins && isDevelopmentOrigin(origin))) {
+          origins.add(origin);
+        }
+      };
+
+      maybeTrust(request?.headers.get("origin"));
+      maybeTrust(request?.headers.get("expo-origin"));
 
       return [...origins];
     },

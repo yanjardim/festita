@@ -49,6 +49,26 @@ import type {
   UpsertRsvpInput,
   UserInterestProfileDto,
   UserSummary,
+  CommunityBanDto,
+  CommunityCardDto,
+  CommunityDetailDto,
+  CommunityDirectInviteDto,
+  CommunityDirectoryQuery,
+  CommunityInviteLinkDto,
+  CommunityJoinRequestDto,
+  CommunityMemberDto,
+  CommunityPostDto,
+  CommunityReplyDto,
+  CommunityReportDto,
+  CommunityRole,
+  CreateCommunityInviteLinkInput,
+  CreateCommunityPostRequest,
+  CreateCommunityRequest,
+  NotificationDto,
+  ReportCommunityPostInput,
+  SendCommunityDirectInviteInput,
+  UpdateCommunityInput,
+  UpdateCommunityPostModerationInput,
 } from "@festita/shared";
 
 export class ApiError extends Error {
@@ -765,6 +785,420 @@ export class FestitaClient {
     return this.request<{ url: string; user: AuthUser }>("/api/v1/uploads/avatar", {
       method: "POST",
       body: form,
+    });
+  }
+
+  /** Generic image upload (community avatar, cover, thread/reply photos). */
+  async uploadImage(
+    file:
+      | File
+      | Blob
+      | { uri: string; name: string; type: string }
+      | { base64: string; name?: string; type?: string },
+    kind: "cover" | "avatar" = "cover",
+    filename = "image.jpg",
+  ): Promise<{ url: string }> {
+    const endpoint = `/api/v1/uploads/image?kind=${encodeURIComponent(kind)}`;
+    if (typeof file === "object" && file !== null && "base64" in file) {
+      return this.request<{ url: string }>(endpoint, {
+        method: "POST",
+        body: JSON.stringify({
+          base64: file.base64,
+          mimeType: file.type ?? "image/jpeg",
+          filename: file.name ?? filename,
+        }),
+      });
+    }
+    const form = new FormData();
+    if (typeof file === "object" && file !== null && "uri" in file) {
+      form.append("file", file as unknown as Blob);
+    } else {
+      form.append("file", file, filename);
+    }
+    return this.request<{ url: string }>(endpoint, {
+      method: "POST",
+      body: form,
+    });
+  }
+
+  // --- Communities ---
+  async listCommunities(
+    query: Partial<CommunityDirectoryQuery> = {},
+    options?: { signal?: AbortSignal },
+  ): Promise<{ communities: CommunityCardDto[]; cities: string[] }> {
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(query)) {
+      if (v !== undefined && v !== null && v !== "") {
+        params.set(k, String(v));
+      }
+    }
+    const qs = params.toString();
+    return this.request(`/api/v1/communities${qs ? `?${qs}` : ""}`, { signal: options?.signal });
+  }
+
+  async listMyCommunities(options?: { signal?: AbortSignal }): Promise<{
+    communities: CommunityCardDto[];
+    pendingInvites: CommunityDirectInviteDto[];
+  }> {
+    return this.request("/api/v1/communities/me", { signal: options?.signal });
+  }
+
+  async createCommunity(input: CreateCommunityRequest): Promise<{ community: CommunityDetailDto }> {
+    return this.request("/api/v1/communities", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async getCommunity(slug: string, options?: { signal?: AbortSignal }): Promise<{ community: CommunityDetailDto }> {
+    return this.request(`/api/v1/communities/${encodeURIComponent(slug)}`, { signal: options?.signal });
+  }
+
+  async updateCommunity(slug: string, input: UpdateCommunityInput): Promise<{ community: CommunityDetailDto }> {
+    return this.request(`/api/v1/communities/${encodeURIComponent(slug)}`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async archiveCommunity(slug: string): Promise<{ archived: boolean; cancelledEvents: number }> {
+    return this.request(`/api/v1/communities/${encodeURIComponent(slug)}`, {
+      method: "DELETE",
+    });
+  }
+
+  async markCommunitySeen(slug: string): Promise<{ ok: boolean }> {
+    return this.request(`/api/v1/communities/${encodeURIComponent(slug)}/seen`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  }
+
+  async joinCommunity(slug: string): Promise<{
+    status: "joined" | "requested";
+    community: CommunityDetailDto;
+  }> {
+    return this.request(`/api/v1/communities/${encodeURIComponent(slug)}/join`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  }
+
+  async leaveCommunity(slug: string): Promise<void> {
+    await this.request(`/api/v1/communities/${encodeURIComponent(slug)}/leave`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  }
+
+  async updateCommunityPrefs(slug: string, muted: boolean): Promise<{ muted: boolean }> {
+    return this.request(`/api/v1/communities/${encodeURIComponent(slug)}/preferences`, {
+      method: "PATCH",
+      body: JSON.stringify({ muted }),
+    });
+  }
+
+  async redeemCommunityInviteLink(token: string): Promise<{ community: CommunityDetailDto }> {
+    return this.request(`/api/v1/communities/invites/link/${encodeURIComponent(token)}/redeem`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  }
+
+  async getCommunityInviteLinkPreview(token: string): Promise<{
+    valid: boolean;
+    community: { id: string; slug: string; name: string; accent: string; avatarUrl: string | null; memberCount: number } | null;
+    reason?: string;
+  }> {
+    return this.request(`/api/v1/communities/invites/link/${encodeURIComponent(token)}`);
+  }
+
+  async respondCommunityDirectInvite(
+    inviteId: string,
+    action: "accept" | "decline",
+  ): Promise<{ ok: boolean; communitySlug?: string }> {
+    return this.request(`/api/v1/communities/invites/${encodeURIComponent(inviteId)}/respond`, {
+      method: "POST",
+      body: JSON.stringify({ action }),
+    });
+  }
+
+  // --- Community Feed, Posts, Polls, Replies, Reactions & Reports ---
+  async listCommunityPosts(
+    slug: string,
+    options?: { limit?: number; signal?: AbortSignal },
+  ): Promise<{ posts: CommunityPostDto[] }> {
+    const qs = options?.limit ? `?limit=${options.limit}` : "";
+    return this.request(`/api/v1/communities/${encodeURIComponent(slug)}/posts${qs}`, {
+      signal: options?.signal,
+    });
+  }
+
+  async createCommunityPost(
+    slug: string,
+    input: CreateCommunityPostRequest,
+  ): Promise<{ post: CommunityPostDto }> {
+    return this.request(`/api/v1/communities/${encodeURIComponent(slug)}/posts`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async getCommunityPost(
+    slug: string,
+    postId: string,
+  ): Promise<{ post: CommunityPostDto; replies: CommunityReplyDto[] }> {
+    return this.request(
+      `/api/v1/communities/${encodeURIComponent(slug)}/posts/${encodeURIComponent(postId)}`,
+    );
+  }
+
+  async moderateCommunityPost(
+    slug: string,
+    postId: string,
+    input: UpdateCommunityPostModerationInput,
+  ): Promise<{ post: CommunityPostDto }> {
+    return this.request(
+      `/api/v1/communities/${encodeURIComponent(slug)}/posts/${encodeURIComponent(postId)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(input),
+      },
+    );
+  }
+
+  async deleteCommunityPost(slug: string, postId: string): Promise<void> {
+    await this.request(
+      `/api/v1/communities/${encodeURIComponent(slug)}/posts/${encodeURIComponent(postId)}`,
+      { method: "DELETE" },
+    );
+  }
+
+  async createCommunityReply(
+    slug: string,
+    postId: string,
+    input: { body: string; imageUrl?: string | null },
+  ): Promise<{ reply: CommunityReplyDto }> {
+    return this.request(
+      `/api/v1/communities/${encodeURIComponent(slug)}/posts/${encodeURIComponent(postId)}/replies`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+  }
+
+  async deleteCommunityReply(slug: string, postId: string, replyId: string): Promise<void> {
+    await this.request(
+      `/api/v1/communities/${encodeURIComponent(slug)}/posts/${encodeURIComponent(postId)}/replies/${encodeURIComponent(replyId)}`,
+      { method: "DELETE" },
+    );
+  }
+
+  async toggleCommunityPostReaction(
+    slug: string,
+    postId: string,
+    emoji: ChatReaction,
+  ): Promise<{ reactions: ChatReactionDto[] }> {
+    return this.request(
+      `/api/v1/communities/${encodeURIComponent(slug)}/posts/${encodeURIComponent(postId)}/reactions`,
+      {
+        method: "POST",
+        body: JSON.stringify({ emoji }),
+      },
+    );
+  }
+
+  async voteCommunityPoll(
+    slug: string,
+    postId: string,
+    optionId: string,
+  ): Promise<{ post: CommunityPostDto }> {
+    return this.request(
+      `/api/v1/communities/${encodeURIComponent(slug)}/posts/${encodeURIComponent(postId)}/vote`,
+      {
+        method: "POST",
+        body: JSON.stringify({ optionId }),
+      },
+    );
+  }
+
+  async reportCommunityPost(
+    slug: string,
+    postId: string,
+    input: ReportCommunityPostInput,
+  ): Promise<{ reportId: string }> {
+    return this.request(
+      `/api/v1/communities/${encodeURIComponent(slug)}/posts/${encodeURIComponent(postId)}/report`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+  }
+
+  // --- Community Members, Roles, Requests, Bans, Invites, Reports & Payouts ---
+  async listCommunityMembers(slug: string): Promise<{
+    members: CommunityMemberDto[];
+    pendingRequests: CommunityJoinRequestDto[];
+    bans: CommunityBanDto[];
+  }> {
+    return this.request(`/api/v1/communities/${encodeURIComponent(slug)}/members`);
+  }
+
+  async updateCommunityMemberRole(
+    slug: string,
+    userId: string,
+    role: Exclude<CommunityRole, "owner">,
+  ): Promise<{ ok: boolean }> {
+    return this.request(
+      `/api/v1/communities/${encodeURIComponent(slug)}/members/${encodeURIComponent(userId)}/role`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ role }),
+      },
+    );
+  }
+
+  async removeCommunityMember(slug: string, userId: string): Promise<void> {
+    await this.request(
+      `/api/v1/communities/${encodeURIComponent(slug)}/members/${encodeURIComponent(userId)}`,
+      { method: "DELETE" },
+    );
+  }
+
+  async banCommunityMember(slug: string, userId: string, reason?: string | null): Promise<{ ok: boolean }> {
+    return this.request(
+      `/api/v1/communities/${encodeURIComponent(slug)}/bans/${encodeURIComponent(userId)}`,
+      {
+        method: "POST",
+        body: JSON.stringify({ reason: reason ?? null }),
+      },
+    );
+  }
+
+  async unbanCommunityMember(slug: string, userId: string): Promise<void> {
+    await this.request(
+      `/api/v1/communities/${encodeURIComponent(slug)}/bans/${encodeURIComponent(userId)}`,
+      { method: "DELETE" },
+    );
+  }
+
+  async respondCommunityJoinRequest(
+    slug: string,
+    requestId: string,
+    action: "approve" | "decline",
+  ): Promise<{ ok: boolean }> {
+    return this.request(
+      `/api/v1/communities/${encodeURIComponent(slug)}/requests/${encodeURIComponent(requestId)}/respond`,
+      {
+        method: "POST",
+        body: JSON.stringify({ action }),
+      },
+    );
+  }
+
+  async transferCommunityOwnership(slug: string, targetUserId: string): Promise<{ community: CommunityDetailDto }> {
+    return this.request(`/api/v1/communities/${encodeURIComponent(slug)}/transfer-ownership`, {
+      method: "POST",
+      body: JSON.stringify({ targetUserId }),
+    });
+  }
+
+  async listCommunityInviteLinks(slug: string): Promise<{ links: CommunityInviteLinkDto[] }> {
+    return this.request(`/api/v1/communities/${encodeURIComponent(slug)}/invite-links`);
+  }
+
+  async createCommunityInviteLink(
+    slug: string,
+    input: CreateCommunityInviteLinkInput = {},
+  ): Promise<{ link: CommunityInviteLinkDto }> {
+    return this.request(`/api/v1/communities/${encodeURIComponent(slug)}/invite-links`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async revokeCommunityInviteLink(slug: string, linkId: string): Promise<void> {
+    await this.request(
+      `/api/v1/communities/${encodeURIComponent(slug)}/invite-links/${encodeURIComponent(linkId)}`,
+      { method: "DELETE" },
+    );
+  }
+
+  async sendCommunityDirectInvites(
+    slug: string,
+    input: SendCommunityDirectInviteInput,
+  ): Promise<{ sentCount: number }> {
+    return this.request(`/api/v1/communities/${encodeURIComponent(slug)}/invites`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async listCommunityReports(slug: string): Promise<{ reports: CommunityReportDto[] }> {
+    return this.request(`/api/v1/communities/${encodeURIComponent(slug)}/reports`);
+  }
+
+  async resolveCommunityReport(
+    slug: string,
+    reportId: string,
+    status: "resolved" | "dismissed",
+  ): Promise<{ ok: boolean }> {
+    return this.request(
+      `/api/v1/communities/${encodeURIComponent(slug)}/reports/${encodeURIComponent(reportId)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      },
+    );
+  }
+
+  async getCommunityPayoutAccount(slug: string): Promise<{ account: PayoutAccountDto | null }> {
+    return this.request(`/api/v1/communities/${encodeURIComponent(slug)}/payouts/account`);
+  }
+
+  async startCommunityPayoutOnboarding(
+    slug: string,
+    returnUrl?: string,
+  ): Promise<{ account: PayoutAccountDto }> {
+    return this.request(`/api/v1/communities/${encodeURIComponent(slug)}/payouts/onboarding`, {
+      method: "POST",
+      body: JSON.stringify({ returnUrl }),
+    });
+  }
+
+  getCommunityStreamUrl(slug: string): string {
+    return `${this.baseUrl}/api/v1/communities/${encodeURIComponent(slug)}/stream`;
+  }
+
+  // --- Notifications Inbox ---
+  async listNotifications(options?: { limit?: number; signal?: AbortSignal }): Promise<{
+    notifications: NotificationDto[];
+    unreadCount: number;
+  }> {
+    const qs = options?.limit ? `?limit=${options.limit}` : "";
+    return this.request(`/api/v1/notifications${qs}`, { signal: options?.signal });
+  }
+
+  async markNotificationRead(id: string): Promise<{ unreadCount: number }> {
+    return this.request(`/api/v1/notifications/${encodeURIComponent(id)}/read`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  }
+
+  async markAllNotificationsRead(): Promise<{ unreadCount: number }> {
+    return this.request("/api/v1/notifications/read-all", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  }
+
+  async checkInAttendee(slug: string, tokenOrRsvpId: string): Promise<{ ok: boolean; checkedInAt: string }> {
+    return this.request(`/api/v1/events/${encodeURIComponent(slug)}/check-in`, {
+      method: "POST",
+      body: JSON.stringify({ token: tokenOrRsvpId }),
     });
   }
 }

@@ -36,6 +36,8 @@ import {
   Trash2,
   Users,
 } from "lucide-react-native";
+import { ApiError } from "@festita/api-client";
+import type { CommunityBadgeDto } from "@festita/shared";
 import { festitaColors, festitaRadii } from "@festita/design-tokens";
 import {
   formatShortDate,
@@ -54,6 +56,7 @@ import { MobileVenueMiniMap } from "@/components/ui/LocationAddressPicker";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { MobilePaidAdmission } from "@/components/payments/MobilePaidAdmission";
 import { EventConversation } from "@/components/ui/EventConversation";
+import { MobileCommunityPennant } from "@/components/communities/MobileCommunityPennant";
 import { useEventStream } from "@/lib/event-stream";
 
 const C = festitaColors.light;
@@ -83,13 +86,19 @@ export default function MobileEventDetailScreen() {
   const [showBringForm, setShowBringForm] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
 
-  const { data, refetch, isLoading } = useQuery({
+  const { data, refetch, isLoading, error } = useQuery({
     queryKey: ["mobile-event", slug, guestEmail],
     queryFn: () => mobileApi.getEvent(slug, guestEmail || undefined),
     enabled: Boolean(slug),
+    retry: (count, err) =>
+      !(err instanceof ApiError && (err.status === 403 || err.status === 404)) && count < 2,
   });
 
   const event = data?.event;
+  const membersOnlyError =
+    error instanceof ApiError && error.code === "community_members_only" ? error : null;
+  const lockedCommunity =
+    (membersOnlyError?.details as { community?: CommunityBadgeDto } | null)?.community ?? null;
 
   // Live: RSVPs, polls, bring list and chat changes from other people refresh the screen.
   useEventStream(slug, () => void refetch());
@@ -210,6 +219,53 @@ export default function MobileEventDetailScreen() {
     }
   };
 
+  if (membersOnlyError) {
+    return (
+      <View style={styles.lockedScreen}>
+        <Pressable
+          onPress={handleBack}
+          style={[styles.backCircle, { position: "absolute", top: insets.top + 8, left: 16 }]}
+          accessibilityLabel={t("common.back")}
+        >
+          <ChevronLeft size={22} color="#FFFFFF" />
+        </Pressable>
+        <View style={styles.lockedBox}>
+          {lockedCommunity ? (
+            <MobileCommunityPennant
+              name={lockedCommunity.name}
+              accent={lockedCommunity.accent}
+              avatarUrl={lockedCommunity.avatarUrl}
+              size="lg"
+            />
+          ) : (
+            <Lock size={34} color={C.marigold} />
+          )}
+          <Text style={styles.lockedScreenTitle}>
+            {t("communities.hosting.membersOnlyEventTitle")}
+          </Text>
+          <Text style={styles.lockedScreenSub}>
+            {t("communities.hosting.membersOnlyEventDesc", {
+              name: lockedCommunity?.name ?? t("communities.hosting.communityBadge"),
+            })}
+          </Text>
+          {lockedCommunity ? (
+            <View style={{ width: "100%", marginTop: 8 }}>
+              <Button
+                label={t("communities.hosting.goToCommunity")}
+                onPress={() =>
+                  router.push({
+                    pathname: "/community/[slug]" as never,
+                    params: { slug: lockedCommunity.slug },
+                  })
+                }
+              />
+            </View>
+          ) : null}
+        </View>
+      </View>
+    );
+  }
+
   if (isLoading || !event) {
     return (
       <View style={styles.loading}>
@@ -267,16 +323,43 @@ export default function MobileEventDetailScreen() {
           <View style={styles.leadBlock}>
             <Text style={styles.title}>{event.title}</Text>
 
-            <View style={styles.hostRow}>
-              <UserAvatar
-                name={event.host.displayName}
-                avatarUrl={event.host.avatarUrl}
-                size={28}
-              />
-              <Text style={styles.hostText} numberOfLines={1}>
-                {t("eventDetail.hostedBy", { name: event.host.displayName })}
-              </Text>
-            </View>
+            {event.community ? (
+              <Pressable
+                onPress={() =>
+                  router.push({
+                    pathname: "/community/[slug]" as never,
+                    params: { slug: event.community!.slug },
+                  })
+                }
+                style={styles.communityHostCard}
+              >
+                <MobileCommunityPennant
+                  name={event.community.name}
+                  accent={event.community.accent}
+                  avatarUrl={event.community.avatarUrl}
+                  size="sm"
+                />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.hostText} numberOfLines={1}>
+                    {event.community.name}
+                  </Text>
+                  <Text style={styles.sub} numberOfLines={1}>
+                    {t("communities.hosting.createdBy", { name: event.host.displayName })}
+                  </Text>
+                </View>
+              </Pressable>
+            ) : (
+              <View style={styles.hostRow}>
+                <UserAvatar
+                  name={event.host.displayName}
+                  avatarUrl={event.host.avatarUrl}
+                  size={28}
+                />
+                <Text style={styles.hostText} numberOfLines={1}>
+                  {t("eventDetail.hostedBy", { name: event.host.displayName })}
+                </Text>
+              </View>
+            )}
 
             {event.discussionEnabled && (
               <Pressable
@@ -942,6 +1025,32 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: C.stage,
   },
+  lockedScreen: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: C.stage,
+    paddingHorizontal: 24,
+  },
+  lockedBox: {
+    width: "100%",
+    maxWidth: 340,
+    alignItems: "center",
+    gap: 12,
+  },
+  lockedScreenTitle: {
+    fontSize: 22,
+    fontWeight: "800",
+    color: C.stageInk,
+    textAlign: "center",
+    letterSpacing: -0.4,
+  },
+  lockedScreenSub: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: C.stageMuted,
+    textAlign: "center",
+  },
   heroContainer: {
     height: HERO_HEIGHT,
     width: "100%",
@@ -986,6 +1095,17 @@ const styles = StyleSheet.create({
     lineHeight: 31,
   },
   hostRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  communityHostCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: festitaRadii.control,
+    borderWidth: 1,
+    borderColor: C.hairline,
+    backgroundColor: C.surface,
+  },
   hostText: { fontSize: 13, fontWeight: "700", color: C.ink },
   leadDescription: {
     fontSize: 15,

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { GeoBounds } from "./geo";
 import { createEventTicketingSchema, type EventTicketingDto, type EventTicketingSummaryDto } from "./payments";
+import type { CommunityBadgeDto, CommunityRole } from "./community";
 
 export const EVENT_CATEGORIES = [
   "music",
@@ -26,7 +27,7 @@ export const EVENT_CATEGORY_LABELS: Record<EventCategory, string> = {
   community: "Community",
 };
 
-export const EVENT_VISIBILITIES = ["public", "friends", "invite_only"] as const;
+export const EVENT_VISIBILITIES = ["public", "friends", "members_only", "invite_only"] as const;
 export type EventVisibility = (typeof EVENT_VISIBILITIES)[number];
 
 export const EVENT_STATUSES = ["published", "cancelled"] as const;
@@ -308,6 +309,7 @@ export const createEventSchema = z.object({
   longitude: z.number().min(-180).max(180),
   visibility: z.enum(EVENT_VISIBILITIES).default("public"),
   capacity: z.number().int().min(1).max(100000).nullable().optional(),
+  communityId: z.string().trim().min(1).max(120).nullable().optional(),
   cohostIds: z.array(z.string().min(1)).default([]),
   initialBringItems: z
     .array(
@@ -527,6 +529,8 @@ export interface EventCardDto {
   maybeCount: number;
   waitlistCount: number;
   host: UserSummary;
+  /** Set when the event is hosted by a community. */
+  community?: CommunityBadgeDto | null;
   friendsGoing: UserSummary[];
   goingPreview: UserSummary[];
   myRsvpStatus: RsvpStatus | null;
@@ -678,6 +682,10 @@ export interface EventDetailDto extends EventCardDto {
   commentCount: number;
   cohosts: UserSummary[];
   canManage: boolean;
+  /** Viewer's role in the hosting community, if any. */
+  communityRole?: CommunityRole | null;
+  /** True when the viewer can connect or change the payout account used by this event. */
+  canManagePayouts?: boolean;
   myRsvp: {
     id: string;
     status: RsvpStatus;

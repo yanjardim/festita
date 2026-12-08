@@ -183,4 +183,72 @@ describe("@festita/web /discover route", () => {
     );
     expect(noLocationHtml).not.toMatch(/\dkm|\d mi/);
   });
+
+  it("renders a distinct velvet ticket stub with price and ticket action on paid EventCard states", () => {
+    const freeHtml = renderToStaticMarkup(
+      React.createElement(
+        WebI18nProvider,
+        null,
+        React.createElement(EventCard, { event: SAMPLE_EVENT, userCoords: null }),
+      ),
+    );
+    expect(freeHtml).toContain("Participar");
+    expect(freeHtml).not.toContain("Comprar ingresso");
+
+    const paidEvent: EventCardDto = {
+      ...SAMPLE_EVENT,
+      ticketing: { mode: "paid", priceCents: 4000, currency: "BRL", soldOut: false },
+    };
+    const paidHtml = renderToStaticMarkup(
+      React.createElement(
+        WebI18nProvider,
+        null,
+        React.createElement(EventCard, { event: paidEvent, userCoords: null }),
+      ),
+    );
+    expect(paidHtml).toContain("Ingresso");
+    expect(paidHtml).toMatch(/R\$\s*40/);
+    expect(paidHtml).toContain("Comprar ingresso");
+    expect(paidHtml).toContain("bg-[var(--stage)]");
+
+    const soldOutHtml = renderToStaticMarkup(
+      React.createElement(
+        WebI18nProvider,
+        null,
+        React.createElement(EventCard, {
+          event: {
+            ...paidEvent,
+            ticketing: { mode: "paid", priceCents: 4000, currency: "BRL", soldOut: true },
+          },
+          userCoords: null,
+        }),
+      ),
+    );
+    expect(soldOutHtml).toContain("Esgotado");
+    expect(soldOutHtml).toMatch(/R\$\s*40/);
+    expect(soldOutHtml).toContain("Lista de espera");
+
+    const goingPaidHtml = renderToStaticMarkup(
+      React.createElement(
+        WebI18nProvider,
+        null,
+        React.createElement(EventCard, {
+          event: { ...paidEvent, myRsvpStatus: "going" },
+          userCoords: null,
+        }),
+      ),
+    );
+    expect(goingPaidHtml).toContain("Confirmado");
+    expect(goingPaidHtml).toContain("Ver ingresso");
+
+    const featuredPaidHtml = renderToStaticMarkup(
+      React.createElement(
+        WebI18nProvider,
+        null,
+        React.createElement(EventCard, { event: paidEvent, featured: true, userCoords: null }),
+      ),
+    );
+    expect(featuredPaidHtml).toMatch(/R\$\s*40/);
+    expect(featuredPaidHtml).toContain("Comprar ingresso");
+  });
 });

@@ -195,6 +195,7 @@ export interface EventSearchFields {
   category: EventCategory;
   hostDisplayName?: string | null;
   hostHandle?: string | null;
+  communityName?: string | null;
 }
 
 /**
@@ -224,6 +225,7 @@ export function buildEventSearchText(fields: EventSearchFields): string {
     fields.neighborhood,
     fields.hostDisplayName ?? "",
     fields.hostHandle ?? "",
+    fields.communityName ?? "",
     fields.category.replace(/_/g, " "),
     ...categoryTerms,
     fields.description ?? "",
@@ -277,12 +279,13 @@ export function scoreEventSearchMatch(query: string, candidate: EventSearchField
   const neighborhood = normalizeSearchText(candidate.neighborhood);
   const hostName = normalizeSearchText(candidate.hostDisplayName ?? "");
   const hostHandle = normalizeSearchText(candidate.hostHandle ?? "");
+  const communityName = normalizeSearchText(candidate.communityName ?? "");
   const description = normalizeSearchText(candidate.description ?? "");
   const categoryCorpus = normalizeSearchText(
     `${candidate.category.replace(/_/g, " ")} ${(CATEGORY_CORE_LABELS[candidate.category] ?? []).join(" ")}`,
   );
 
-  const combined = `${title} ${venue} ${neighborhood} ${hostName} ${hostHandle} ${categoryCorpus} ${description}`;
+  const combined = `${title} ${venue} ${neighborhood} ${hostName} ${hostHandle} ${communityName} ${categoryCorpus} ${description}`;
 
   // Every query token must appear somewhere in the event's searchable fields
   for (const tok of tokens) {
@@ -328,7 +331,7 @@ export function scoreEventSearchMatch(query: string, candidate: EventSearchField
       score += 24;
     } else if (venue.includes(tok) || neighborhood.includes(tok)) {
       score += 16;
-    } else if (hostName.includes(tok) || hostHandle.includes(tok)) {
+    } else if (hostName.includes(tok) || hostHandle.includes(tok) || communityName.includes(tok)) {
       score += 18;
     } else if (categoryCorpus.includes(tok)) {
       score += 14;

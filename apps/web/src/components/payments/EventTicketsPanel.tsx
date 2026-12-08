@@ -53,9 +53,17 @@ export function EventTicketsPanel({
     if (event.ticketingDetail?.refundPolicy) setPolicy(event.ticketingDetail.refundPolicy);
   }, [event.ticketing, event.ticketingDetail?.refundPolicy]);
 
+  const isCommunityEvent = Boolean(event.community);
+  const canManagePayouts = event.canManagePayouts ?? isPrimaryHost;
+
   const accountQuery = useQuery({
-    queryKey: ["payout-account"],
-    queryFn: () => getApiClient().getPayoutAccount(),
+    queryKey: isCommunityEvent
+      ? ["community-payout-account", event.community!.slug]
+      : ["payout-account"],
+    queryFn: () =>
+      isCommunityEvent
+        ? getApiClient().getCommunityPayoutAccount(event.community!.slug)
+        : getApiClient().getPayoutAccount(),
     enabled: isPrimaryHost,
     refetchOnWindowFocus: true,
   });
@@ -92,7 +100,9 @@ export function EventTicketsPanel({
     setStartingOnboarding(true);
     try {
       const returnUrl = `${window.location.origin}${window.location.pathname}#tickets`;
-      const { account: next } = await getApiClient().startPayoutOnboarding(returnUrl);
+      const { account: next } = isCommunityEvent
+        ? await getApiClient().startCommunityPayoutOnboarding(event.community!.slug, returnUrl)
+        : await getApiClient().startPayoutOnboarding(returnUrl);
       if (next.onboardingUrl) {
         window.location.assign(next.onboardingUrl);
         return;
@@ -141,7 +151,7 @@ export function EventTicketsPanel({
     <div className="mx-auto grid max-w-5xl grid-cols-1 gap-6 lg:grid-cols-12">
       <div className="space-y-5 lg:col-span-5">
         {/* Payouts */}
-        {isPrimaryHost ? (
+        {canManagePayouts ? (
           <Card className="p-5">
             <div className="flex items-start justify-between gap-3">
               <h2 className="flex items-center gap-2 font-display text-lg font-bold">
@@ -177,7 +187,13 @@ export function EventTicketsPanel({
             )}
           </Card>
         ) : (
-          <Card className="p-5 text-sm text-[var(--muted-foreground)]">{t("tickets.manage.payoutsHostOnly")}</Card>
+          <Card className="p-5 text-sm text-[var(--muted-foreground)]">
+            {isCommunityEvent
+              ? payoutsReady
+                ? t("communities.settings.payoutsActive")
+                : t("communities.settings.payoutsOwnerOnly")
+              : t("tickets.manage.payoutsHostOnly")}
+          </Card>
         )}
 
         {/* Admission */}

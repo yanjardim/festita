@@ -1,7 +1,9 @@
 import * as React from "react";
 import {
   Alert,
+  AppState,
   Keyboard,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -13,7 +15,9 @@ import {
   type TextInputInstance,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import * as ExpoLinking from "expo-linking";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm, useStore, type AnyFieldApi } from "@tanstack/react-form";
 import * as ImagePicker from "expo-image-picker";
 import Svg, { Defs, Line, LinearGradient, Rect, Stop } from "react-native-svg";
@@ -39,7 +43,9 @@ import {
 } from "lucide-react-native";
 import {
   EVENT_CATEGORIES,
+  canManageCommunityEvents,
   createEventFormSchema,
+  defaultEventVisibilityForCommunity,
   formErrorMessage,
   isValidTicketPrice,
   parsePriceInputToCents,
@@ -59,6 +65,7 @@ import { EventPosterArt } from "@/components/ui/FestitaMark";
 import { DateTimeCalendarField } from "@/components/ui/DateTimeCalendarPicker";
 import { MobileLocationAddressPicker } from "@/components/ui/LocationAddressPicker";
 import { MobileAdmissionFields, MobilePosterPriceSeal } from "@/components/payments/MobileAdmissionFields";
+import { MobileCommunityPennant } from "@/components/communities/MobileCommunityPennant";
 import {
   useMoney,
   usePaymentErrorMessage,
@@ -108,12 +115,21 @@ const FOCUS_ORDER = [
   "capacity",
 ] as const;
 
-const VISIBILITY_OPTIONS: ReadonlyArray<{
+const PERSONAL_VISIBILITY_OPTIONS: ReadonlyArray<{
   value: EventVisibility;
   icon: React.ComponentType<{ size?: number; color?: string }>;
 }> = [
   { value: "public", icon: Globe },
   { value: "friends", icon: Users },
+  { value: "invite_only", icon: Mail },
+];
+
+const COMMUNITY_VISIBILITY_OPTIONS: ReadonlyArray<{
+  value: EventVisibility;
+  icon: React.ComponentType<{ size?: number; color?: string }>;
+}> = [
+  { value: "public", icon: Globe },
+  { value: "members_only", icon: Lock },
   { value: "invite_only", icon: Mail },
 ];
 
@@ -146,6 +162,7 @@ function createInitialValues(): EventFormValues {
     latitude: -23.5665,
     longitude: -46.6918,
     visibility: "public",
+    communityId: null,
     capacity: "",
     admission: "free",
     price: "40",
@@ -194,6 +211,8 @@ export default function CreateEventScreen() {
   const locale = normalizeLocale(i18n.language);
   const { user } = useMobileAuth();
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const { communityId: routeCommunityId } = useLocalSearchParams<{ communityId?: string }>();
   const keyboardOpen = useKeyboardOpen();
   const messages = useEventFormMessages();
   const schema = React.useMemo(() => createEventFormSchema(messages), [messages]);
@@ -231,6 +250,11 @@ export default function CreateEventScreen() {
         const res = await mobileApi.createEvent(
           toCreateEventRequest(value, Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"),
         );
+        void queryClient.invalidateQueries({ queryKey: ["mobile-events"] });
+        void queryClient.invalidateQueries({ queryKey: ["mobile-communities"] });
+        if (selectedCommunity) {
+          void queryClient.invalidateQueries({ queryKey: ["mobile-community", selectedCommunity.slug] });
+        }
         form.reset(createInitialValues());
         setOpenRows(new Set());
         setNewBringLabel("");
@@ -268,14 +292,75 @@ export default function CreateEventScreen() {
   const submissionAttempts = useStore(form.store, (s) => s.submissionAttempts);
   const isSubmitting = useStore(form.store, (s) => s.isSubmitting);
 
+  const myCommunitiesQuery = useQuery({
+    queryKey: ["mobile-my-communities", user?.id],
+    queryFn: () => mobileApi.listMyCommunities(),
+    enabled: Boolean(user),
+  });
+  const manageableCommunities = React.useMemo(
+    () =>
+      (myCommunitiesQuery.data?.communities ?? []).filter(
+        (c) => canManageCommunityEvents(c.myRole) && !c.archivedAt,
+      ),
+    [myCommunitiesQuery.data],
+  );
+  const selectedCommunity = React.useMemo(
+    () => manageableCommunities.find((c) => c.id === values.communityId) ?? null,
+    [manageableCommunities, values.communityId],
+  );
+
+  const appliedRouteCommunityRef = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (!routeCommunityId || appliedRouteCommunityRef.current === routeCommunityId) return;
+    const match = manageableCommunities.find((c) => c.id === routeCommunityId);
+    if (!match) return;
+    appliedRouteCommunityRef.current = routeCommunityId;
+    form.setFieldValue("communityId", match.id);
+    form.setFieldValue("visibility", defaultEventVisibilityForCommunity(match.visibility));
+  }, [routeCommunityId, manageableCommunities, form]);
+
   const [uploadingCover, setUploadingCover] = React.useState(false);
+  const [startingCommunityOnboarding, setStartingCommunityOnboarding] = React.useState(false);
   const isPaid = values.admission === "paid";
   const priceCents = parsePriceInputToCents(values.price);
   const priceValid = isValidTicketPrice(priceCents);
-  const payoutQuery = usePayoutAccount(Boolean(user) && isPaid);
+  const personalPayoutQuery = usePayoutAccount(Boolean(user) && isPaid && !selectedCommunity);
+  const communityPayoutQuery = useQuery({
+    queryKey: ["community-payout-account", selectedCommunity?.slug],
+    queryFn: () => mobileApi.getCommunityPayoutAccount(selectedCommunity!.slug),
+    enabled: Boolean(user) && isPaid && Boolean(selectedCommunity),
+  });
+  const refetchCommunityPayout = communityPayoutQuery.refetch;
+  React.useEffect(() => {
+    if (!user || !isPaid || !selectedCommunity) return;
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") void refetchCommunityPayout();
+    });
+    return () => sub.remove();
+  }, [user, isPaid, selectedCommunity, refetchCommunityPayout]);
+
+  const payoutQuery = selectedCommunity ? communityPayoutQuery : personalPayoutQuery;
   const payoutAccount = payoutQuery.data?.account ?? null;
   const payoutsReady = Boolean(payoutAccount?.chargesEnabled);
+  const canConnectPayouts = !selectedCommunity || selectedCommunity.myRole === "owner";
   const onboarding = useStartPayoutOnboarding("/create");
+  const startActiveOnboarding = async () => {
+    if (!selectedCommunity) {
+      await onboarding.start();
+      return;
+    }
+    setStartingCommunityOnboarding(true);
+    try {
+      const { account } = await mobileApi.startCommunityPayoutOnboarding(
+        selectedCommunity.slug,
+        ExpoLinking.createURL("/create"),
+      );
+      queryClient.setQueryData(["community-payout-account", selectedCommunity.slug], { account });
+      if (account.onboardingUrl) await Linking.openURL(account.onboardingUrl);
+    } finally {
+      setStartingCommunityOnboarding(false);
+    }
+  };
   const estimate = usePayoutEstimate(isPaid ? priceCents : null);
   const paymentsConfig = usePaymentsConfig();
   const money = useMoney();
@@ -285,8 +370,11 @@ export default function CreateEventScreen() {
     : !priceValid
       ? t("tickets.create.publishBlockedPrice")
       : !payoutsReady
-        ? t("tickets.create.publishBlockedPayouts")
+        ? canConnectPayouts
+          ? t("tickets.create.publishBlockedPayouts")
+          : t("communities.settings.payoutsOwnerOnly")
         : null;
+  const visibilityOptions = selectedCommunity ? COMMUNITY_VISIBILITY_OPTIONS : PERSONAL_VISIBILITY_OPTIONS;
 
   const toggleRow = (id: RowId) =>
     setOpenRows((prev) => {
@@ -398,11 +486,14 @@ export default function CreateEventScreen() {
     ? [venue, values.neighborhood.trim()].filter(Boolean).join(", ")
     : t("create.summaryWhereEmpty");
   const capacityCount = Number(values.capacity.trim());
-  const whoSummary = `${t(`visibility.${values.visibility}`)} · ${
+  const whoParts = [
+    ...(selectedCommunity ? [selectedCommunity.name] : []),
+    t(`visibility.${values.visibility}`),
     values.capacity.trim() && capacityCount > 0
       ? t("create.summaryCapacity", { count: capacityCount })
-      : t("create.summaryNoLimit")
-  }`;
+      : t("create.summaryNoLimit"),
+  ];
+  const whoSummary = whoParts.join(" · ");
   const entrySummary = !isPaid
     ? t("tickets.manage.free")
     : !priceValid || priceCents === null
@@ -497,8 +588,23 @@ export default function CreateEventScreen() {
                   </View>
 
                   <View style={styles.posterBottom}>
-                    <View style={styles.posterCategoryBadge}>
-                      <Text style={styles.posterCategoryText}>{t(`categories.${values.category}`)}</Text>
+                    <View style={styles.posterBadgeRow}>
+                      <View style={styles.posterCategoryBadge}>
+                        <Text style={styles.posterCategoryText}>{t(`categories.${values.category}`)}</Text>
+                      </View>
+                      {selectedCommunity && (
+                        <View style={styles.posterCommunityBadge}>
+                          <MobileCommunityPennant
+                            name={selectedCommunity.name}
+                            accent={selectedCommunity.accent}
+                            avatarUrl={selectedCommunity.avatarUrl}
+                            size="xs"
+                          />
+                          <Text style={styles.posterCategoryText} numberOfLines={1}>
+                            {selectedCommunity.name}
+                          </Text>
+                        </View>
+                      )}
                     </View>
 
                     <form.Field name="title">
@@ -790,12 +896,71 @@ export default function CreateEventScreen() {
                     open={openRows.has("who")}
                     onToggle={() => toggleRow("who")}
                   >
+                    {manageableCommunities.length > 0 && (
+                      <View style={{ gap: 8 }}>
+                        <Text style={styles.label}>{t("communities.hosting.hostAs")}</Text>
+                        <ScrollView
+                          horizontal
+                          showsHorizontalScrollIndicator={false}
+                          contentContainerStyle={{ gap: 8 }}
+                        >
+                          <Pressable
+                            onPress={() => {
+                              form.setFieldValue("communityId", null);
+                              if (values.visibility === "members_only") {
+                                form.setFieldValue("visibility", "public");
+                              }
+                            }}
+                            style={[styles.hostChip, !selectedCommunity && styles.hostChipActive]}
+                          >
+                            <Text
+                              style={[
+                                styles.hostChipText,
+                                !selectedCommunity && styles.hostChipTextActive,
+                              ]}
+                            >
+                              {t("communities.hosting.personal")}
+                            </Text>
+                          </Pressable>
+                          {manageableCommunities.map((c) => {
+                            const active = selectedCommunity?.id === c.id;
+                            return (
+                              <Pressable
+                                key={c.id}
+                                onPress={() => {
+                                  form.setFieldValue("communityId", c.id);
+                                  form.setFieldValue(
+                                    "visibility",
+                                    defaultEventVisibilityForCommunity(c.visibility),
+                                  );
+                                }}
+                                style={[styles.hostChip, active && styles.hostChipActive]}
+                              >
+                                <MobileCommunityPennant
+                                  name={c.name}
+                                  accent={c.accent}
+                                  avatarUrl={c.avatarUrl}
+                                  size="xs"
+                                />
+                                <Text
+                                  style={[styles.hostChipText, active && styles.hostChipTextActive]}
+                                  numberOfLines={1}
+                                >
+                                  {c.name}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </ScrollView>
+                      </View>
+                    )}
+
                     <form.Field name="visibility">
                       {(field) => (
                         <View style={{ gap: 8 }}>
                           <Text style={styles.label}>{t("create.visibilityLabel")}</Text>
                           <View style={styles.visibilityStack} accessibilityRole="radiogroup">
-                            {VISIBILITY_OPTIONS.map(({ value, icon: Icon }) => {
+                            {visibilityOptions.map(({ value, icon: Icon }) => {
                               const selected = field.state.value === value;
                               return (
                                 <Pressable
@@ -876,12 +1041,14 @@ export default function CreateEventScreen() {
                                     account={payoutAccount}
                                     accountLoading={payoutQuery.isLoading}
                                     onStartOnboarding={() => {
-                                      onboarding
-                                        .start()
-                                        .catch((err) => Alert.alert(t("common.tryAgain"), paymentErrorMessage(err)));
+                                      startActiveOnboarding().catch((err) =>
+                                        Alert.alert(t("common.tryAgain"), paymentErrorMessage(err)),
+                                      );
                                     }}
-                                    startingOnboarding={onboarding.starting}
+                                    startingOnboarding={onboarding.starting || startingCommunityOnboarding}
                                     onRefreshAccount={() => void payoutQuery.refetch()}
+                                    canConnectPayouts={canConnectPayouts}
+                                    payoutOwnerOnlyMessage={t("communities.settings.payoutsOwnerOnly")}
                                   />
                                   <FieldError error={errorFor(price)} />
                                 </View>
@@ -1242,6 +1409,12 @@ const styles = StyleSheet.create({
     gap: 8,
     zIndex: 2,
   },
+  posterBadgeRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 6,
+  },
   posterCategoryBadge: {
     alignSelf: "flex-start",
     paddingHorizontal: 10,
@@ -1250,6 +1423,42 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(11, 31, 30, 0.45)",
     borderWidth: 1,
     borderColor: "rgba(255, 255, 255, 0.22)",
+  },
+  posterCommunityBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: festitaRadii.pill,
+    backgroundColor: "rgba(11, 31, 30, 0.62)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.26)",
+    maxWidth: 200,
+  },
+  hostChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: festitaRadii.pill,
+    borderWidth: 1,
+    borderColor: C.hairline,
+    backgroundColor: C.surface,
+  },
+  hostChipActive: {
+    backgroundColor: C.stage,
+    borderColor: C.stage,
+  },
+  hostChipText: {
+    fontSize: 12.5,
+    fontWeight: "700",
+    color: C.ink,
+    maxWidth: 160,
+  },
+  hostChipTextActive: {
+    color: C.stageInk,
   },
   posterCategoryText: {
     fontSize: 11,

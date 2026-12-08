@@ -38,12 +38,17 @@ import {
   upsertRsvpSchema,
   votePollSchema,
   type AuthUser,
+  type CommunityRole,
   type EventCategory,
   type FriendCircleDto,
   type FriendshipDto,
+  canManageCommunityEvents,
+  defaultEventVisibilityForCommunity,
 } from "@festita/shared";
 import type { AppDb } from "./db/client.js";
 import {
+  communities,
+  communityMembers,
   eventBringItems,
   eventBroadcasts,
   eventCohosts,
@@ -63,14 +68,18 @@ import {
 } from "./db/schema.js";
 import { generateOpaqueToken, newId } from "./lib/auth.js";
 import { createBetterAuth } from "./lib/better-auth.js";
+import { isDevelopmentOrigin, originOf } from "./lib/origins.js";
 import { lookupIpLocation, reverseGeocodePoint, searchAddresses } from "./lib/geocoding.js";
 import { EventRealtimeHub } from "./lib/sse.js";
 import { notifyIndexNow } from "./lib/indexnow.js";
 import { clampResponsiveWidth, createLocalStorage } from "./lib/storage.js";
 import { createPaymentProviderRegistry } from "./payments/registry.js";
 import { paymentErrorResponse, registerPaymentRoutes } from "./payments/routes.js";
+import { registerCommunityRoutes } from "./routes/communities.js";
 import { PaymentsService } from "./payments/service.js";
 import { TicketingService } from "./services/ticketing.js";
+import { createNotificationsForUsers } from "./services/notifications.js";
+import { getCommunityMembership, toCommunityBadge } from "./services/communities.js";
 import {
   attributeRsvpToActiveCampaign,
   createSelfServeCampaign,
@@ -80,6 +89,7 @@ import {
 } from "./services/campaigns.js";
 import {
   buildEventCards,
+  canUserManageEvent,
   computeEventSearchTextForHost,
   discoverEventsList,
   getAcceptedFriendIds,
@@ -116,38 +126,6 @@ export interface AppConfig {
 const PUBLIC_SHORT_CACHE = "public, max-age=15, stale-while-revalidate=60";
 const PUBLIC_LONG_CACHE = "public, max-age=300, stale-while-revalidate=600";
 const IMMUTABLE_CACHE = "public, max-age=31536000, immutable";
-
-function originOf(url: string): string | null {
-  try {
-    return new URL(url).origin;
-  } catch {
-    return null;
-  }
-}
-
-/** Origins a browser may use during local development (web dev servers, LAN devices, Expo). */
-function isDevelopmentOrigin(origin: string): boolean {
-  if (/^(exp|exps|festita):\/\//i.test(origin)) return true;
-  let parsed: URL;
-  try {
-    parsed = new URL(origin);
-  } catch {
-    return false;
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
-  const host = parsed.hostname.toLowerCase();
-  return (
-    host === "localhost" ||
-    host.endsWith(".localhost") ||
-    host === "127.0.0.1" ||
-    host === "[::1]" ||
-    host.endsWith(".local") ||
-    host.endsWith(".exp.direct") ||
-    /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host) ||
-    /^192\.168\.\d{1,3}\.\d{1,3}$/.test(host) ||
-    /^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}$/.test(host)
-  );
-}
 
 function toAuthUser(u: typeof users.$inferSelect): AuthUser {
   return {
@@ -187,14 +165,6 @@ export function createApp(config: AppConfig) {
     return detail ? ticketing.decorateDetail(detail, viewerUserId) : null;
   }
   const storage = createLocalStorage(uploadsDir);
-  const auth = createBetterAuth({
-    db,
-    secret: jwtSecret,
-    publicApiUrl,
-    publicWebUrl,
-  });
-  const app = new Hono();
-
   const allowedOrigins = new Set<string>(
     [
       publicWebUrl,
@@ -207,6 +177,15 @@ export function createApp(config: AppConfig) {
   );
   const allowDevOrigins = process.env.NODE_ENV !== "production";
   const defaultOrigin = originOf(publicWebUrl) ?? publicWebUrl;
+
+  const auth = createBetterAuth({
+    db,
+    secret: jwtSecret,
+    publicApiUrl,
+    publicWebUrl,
+    allowedOrigins,
+  });
+  const app = new Hono();
 
   // Lightweight security headers on every response.
   app.use("*", async (c, next) => {
@@ -321,6 +300,17 @@ export function createApp(config: AppConfig) {
     publicWebUrl,
     requireSession,
     loadEventDetail,
+    isAllowedReturnUrl,
+  });
+
+  registerCommunityRoutes(app, {
+    db,
+    sseHub,
+    payments,
+    ticketing,
+    publicWebUrl,
+    resolveSession,
+    requireSession,
     isAllowedReturnUrl,
   });
 
@@ -528,8 +518,7 @@ export function createApp(config: AppConfig) {
     const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
     if (!evt) return c.json({ error: "Event not found." }, 404);
 
-    const cohosts = await db.select().from(eventCohosts).where(eq(eventCohosts.eventId, evt.id));
-    const canManage = evt.hostId === session.userId || cohosts.some((ch) => ch.userId === session.userId);
+    const canManage = await canUserManageEvent(db, evt, session.userId);
     if (!canManage) return c.json({ error: "Only the host or co-hosts can manage promotions." }, 403);
 
     const rows = await db
@@ -550,8 +539,7 @@ export function createApp(config: AppConfig) {
     const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
     if (!evt) return c.json({ error: "Event not found." }, 404);
 
-    const cohosts = await db.select().from(eventCohosts).where(eq(eventCohosts.eventId, evt.id));
-    const canManage = evt.hostId === session.userId || cohosts.some((ch) => ch.userId === session.userId);
+    const canManage = await canUserManageEvent(db, evt, session.userId);
     if (!canManage) return c.json({ error: "Only the host or co-hosts can promote this event." }, 403);
 
     if (evt.visibility !== "public") {
@@ -655,13 +643,51 @@ export function createApp(config: AppConfig) {
       return c.json({ error: "End time must be after the start time." }, 400);
     }
 
+    let hostingCommunity: typeof communities.$inferSelect | null = null;
+    let effectiveVisibility = d.visibility;
+    if (d.communityId) {
+      const [comm] = await db
+        .select()
+        .from(communities)
+        .where(eq(communities.id, d.communityId))
+        .limit(1);
+      if (!comm || comm.archivedAt) {
+        return c.json({ error: "Community not found or archived." }, 404);
+      }
+      const membership = await getCommunityMembership(db, comm.id, session.userId);
+      if (!canManageCommunityEvents(membership?.role as CommunityRole | undefined)) {
+        return c.json(
+          { error: "Only community owners and admins can create community events." },
+          403,
+        );
+      }
+      if (d.visibility === "friends") {
+        return c.json(
+          { error: "Community events can be public, members-only, or invite-only." },
+          400,
+        );
+      }
+      hostingCommunity = comm;
+      // If caller omitted visibility in JSON, follow community default
+      const rawObj = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+      if (!rawObj || rawObj.visibility === undefined) {
+        effectiveVisibility = defaultEventVisibilityForCommunity(
+          comm.visibility as "public" | "approval" | "invite_only",
+        );
+      }
+    }
+
     if (d.ticketing) {
       if (startsAt.getTime() <= Date.now()) {
         return c.json({ error: "Paid events need a start time in the future.", code: "event_started" }, 400);
       }
       // Check before inserting so a paid event never ends up created as free.
       try {
-        await ticketing.assertCanSell(session.userId, d.ticketing.currency);
+        if (hostingCommunity) {
+          await ticketing.assertCanSellCommunity(hostingCommunity.id, d.ticketing.currency);
+        } else {
+          await ticketing.assertCanSell(session.userId, d.ticketing.currency);
+        }
       } catch (err) {
         return paymentErrorResponse(c, err);
       }
@@ -675,12 +701,14 @@ export function createApp(config: AppConfig) {
       neighborhood: d.neighborhood,
       description: d.description,
       category: d.category,
+      communityId: hostingCommunity?.id ?? null,
     });
 
     await db.insert(events).values({
       id: eventId,
       slug,
       hostId: session.userId,
+      communityId: hostingCommunity?.id ?? null,
       title: d.title,
       description: d.description,
       category: d.category,
@@ -697,7 +725,7 @@ export function createApp(config: AppConfig) {
       discussionEnabled: d.discussionEnabled,
       latitude: d.latitude,
       longitude: d.longitude,
-      visibility: d.visibility,
+      visibility: effectiveVisibility,
       capacity: d.capacity ?? null,
       status: "published",
       searchText,
@@ -763,7 +791,30 @@ export function createApp(config: AppConfig) {
       });
     }
 
-    if (d.visibility === "public") {
+    if (hostingCommunity) {
+      const memberRows = await db
+        .select({ userId: communityMembers.userId })
+        .from(communityMembers)
+        .where(eq(communityMembers.communityId, hostingCommunity.id));
+      await createNotificationsForUsers(
+        db,
+        memberRows.map((m) => m.userId),
+        {
+          type: "community_event_created",
+          title: `Novo evento em ${hostingCommunity.name}`,
+          body: d.title,
+          actorId: session.userId,
+          communityId: hostingCommunity.id,
+          eventId,
+          linkPath: `/e/${slug}`,
+          excludeUserId: session.userId,
+          respectCommunityMute: true,
+        },
+      );
+      sseHub.publishCommunity(hostingCommunity.slug, "event_created");
+    }
+
+    if (effectiveVisibility === "public") {
       void notifyIndexNow([eventPublicUrl(slug)], publicWebUrl);
     }
 
@@ -805,10 +856,43 @@ export function createApp(config: AppConfig) {
     const session = await resolveSession(c);
     const slug = c.req.param("slug");
     const guestEmail = c.req.query("guestEmail");
+    const [rawEvt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
+    if (!rawEvt) return c.json({ error: "Event not found." }, 404);
+
+    if (rawEvt.visibility === "members_only" && rawEvt.communityId) {
+      const membership = await getCommunityMembership(db, rawEvt.communityId, session?.userId ?? null);
+      let isInvited = false;
+      if (!membership && session) {
+        const [inv] = await db
+          .select({ id: eventInvites.id })
+          .from(eventInvites)
+          .where(and(eq(eventInvites.eventId, rawEvt.id), eq(eventInvites.inviteeUserId, session.userId)))
+          .limit(1);
+        isInvited = Boolean(inv);
+      }
+      if (!membership && !isInvited) {
+        const [comm] = await db
+          .select()
+          .from(communities)
+          .where(eq(communities.id, rawEvt.communityId))
+          .limit(1);
+        const communityBadge = comm ? toCommunityBadge(comm) : null;
+        return c.json(
+          {
+            error: "This event is only visible to community members.",
+            code: "community_members_only",
+            community: communityBadge,
+            details: { community: communityBadge },
+          },
+          403,
+        );
+      }
+    }
+
     const detail = await loadEventDetail(slug, session?.userId ?? null, guestEmail);
     if (!detail) return c.json({ error: "Event not found." }, 404);
     // Guest-email lookups may reveal RSVP-gated details, so they are never shared-cached.
-    applyPersonalizedCacheHeaders(c, !guestEmail && isAnonymousRequest(c, session));
+    applyPersonalizedCacheHeaders(c, !guestEmail && rawEvt.visibility === "public" && isAnonymousRequest(c, session));
     return c.json({ event: detail });
   });
 
@@ -819,8 +903,7 @@ export function createApp(config: AppConfig) {
     const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
     if (!evt) return c.json({ error: "Event not found." }, 404);
 
-    const cohosts = await db.select().from(eventCohosts).where(eq(eventCohosts.eventId, evt.id));
-    const canManage = evt.hostId === session.userId || cohosts.some((ch) => ch.userId === session.userId);
+    const canManage = await canUserManageEvent(db, evt, session.userId);
     if (!canManage) return c.json({ error: "Only the host or co-hosts can edit this event." }, 403);
 
     const raw = await c.req.json().catch(() => null);
@@ -863,6 +946,7 @@ export function createApp(config: AppConfig) {
         neighborhood: d.neighborhood ?? evt.neighborhood,
         description: d.description ?? evt.description,
         category: (d.category ?? evt.category) as EventCategory,
+        communityId: evt.communityId,
       });
     }
 
@@ -906,7 +990,10 @@ export function createApp(config: AppConfig) {
     const slug = c.req.param("slug");
     const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
     if (!evt) return c.json({ error: "Event not found." }, 404);
-    if (evt.hostId !== session.userId) {
+    const canDeleteEvent = evt.communityId
+      ? await canUserManageEvent(db, evt, session.userId)
+      : evt.hostId === session.userId;
+    if (!canDeleteEvent) {
       return c.json({ error: "Only the event host can delete this event." }, 403);
     }
     // Buyers get their money back before the event (and its seats) disappear.
@@ -1033,6 +1120,15 @@ export function createApp(config: AppConfig) {
     if (evt.status === "cancelled") {
       return c.json({ error: "This event has been cancelled." }, 400);
     }
+    if (evt.visibility === "members_only" && evt.communityId) {
+      if (!session) {
+        return c.json({ error: "Sign in and join the community to RSVP.", code: "community_members_only" }, 403);
+      }
+      const membership = await getCommunityMembership(db, evt.communityId, session.userId);
+      if (!membership) {
+        return c.json({ error: "Join the community to RSVP to this event.", code: "community_members_only" }, 403);
+      }
+    }
 
     const raw = await c.req.json().catch(() => null);
     const parsed = upsertRsvpSchema.safeParse(raw);
@@ -1150,6 +1246,47 @@ export function createApp(config: AppConfig) {
     });
   });
 
+  // --- Attendee Check-in (host/co-host for personal events, owner/admin for community events) ---
+  app.post("/api/v1/events/:slug/check-in", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to check attendees in." }, 401);
+    const slug = c.req.param("slug");
+    const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
+    if (!evt) return c.json({ error: "Event not found." }, 404);
+
+    if (!(await canUserManageEvent(db, evt, session.userId))) {
+      return c.json({ error: "You don't have permission to check people in at this event." }, 403);
+    }
+
+    const raw = (await c.req.json().catch(() => null)) as { token?: string; rsvpId?: string } | null;
+    const rawToken = raw?.token?.trim().replace(/^festita-checkin:/, "") ?? "";
+    const rsvpIdParam = raw?.rsvpId?.trim() ?? "";
+    if (!rawToken && !rsvpIdParam) {
+      return c.json({ error: "Provide a check-in token or RSVP id." }, 400);
+    }
+
+    const [target] = await db
+      .select()
+      .from(rsvps)
+      .where(
+        and(
+          eq(rsvps.eventId, evt.id),
+          rawToken ? or(eq(rsvps.checkInToken, rawToken), eq(rsvps.id, rawToken)) : eq(rsvps.id, rsvpIdParam),
+        ),
+      )
+      .limit(1);
+    if (!target || target.status !== "going") {
+      return c.json({ error: "Attendee pass not found." }, 404);
+    }
+
+    const checkedInAt = target.checkedInAt ?? new Date();
+    if (!target.checkedInAt) {
+      await db.update(rsvps).set({ checkedInAt, updatedAt: checkedInAt }).where(eq(rsvps.id, target.id));
+    }
+    sseHub.publish(slug, "rsvp_updated");
+    return c.json({ ok: true, rsvpId: target.id, checkedInAt: checkedInAt.toISOString() });
+  });
+
   // --- Invites ---
   app.post("/api/v1/events/:slug/invites", async (c) => {
     const session = await requireSession(c);
@@ -1218,8 +1355,7 @@ export function createApp(config: AppConfig) {
     const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
     if (!evt) return c.json({ error: "Event not found." }, 404);
 
-    const cohosts = await db.select().from(eventCohosts).where(eq(eventCohosts.eventId, evt.id));
-    const canManage = evt.hostId === session.userId || cohosts.some((ch) => ch.userId === session.userId);
+    const canManage = await canUserManageEvent(db, evt, session.userId);
     if (!canManage) return c.json({ error: "Only the host or co-hosts can pin broadcasts." }, 403);
 
     const raw = await c.req.json().catch(() => null);
@@ -1262,8 +1398,7 @@ export function createApp(config: AppConfig) {
     const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
     if (!evt) return c.json({ error: "Event not found." }, 404);
 
-    const cohosts = await db.select().from(eventCohosts).where(eq(eventCohosts.eventId, evt.id));
-    const canManage = evt.hostId === session.userId || cohosts.some((ch) => ch.userId === session.userId);
+    const canManage = await canUserManageEvent(db, evt, session.userId);
     if (!canManage) return c.json({ error: "Only the host or co-hosts can delete announcements." }, 403);
 
     const deleted = await db
@@ -1403,11 +1538,7 @@ export function createApp(config: AppConfig) {
       .limit(1);
     if (!poll) return c.json({ error: "Poll not found." }, 404);
 
-    const cohosts = await db.select().from(eventCohosts).where(eq(eventCohosts.eventId, evt.id));
-    const canManage =
-      evt.hostId === session.userId ||
-      cohosts.some((ch) => ch.userId === session.userId) ||
-      poll.authorId === session.userId;
+    const canManage = (await canUserManageEvent(db, evt, session.userId)) || poll.authorId === session.userId;
     if (!canManage) return c.json({ error: "Only the host, co-hosts, or poll author can delete this poll." }, 403);
 
     await db.delete(eventPolls).where(eq(eventPolls.id, poll.id));
@@ -1513,8 +1644,7 @@ export function createApp(config: AppConfig) {
     const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
     if (!evt) return c.json({ error: "Event not found." }, 404);
 
-    const cohosts = await db.select().from(eventCohosts).where(eq(eventCohosts.eventId, evt.id));
-    const canManage = evt.hostId === session.userId || cohosts.some((ch) => ch.userId === session.userId);
+    const canManage = await canUserManageEvent(db, evt, session.userId);
     if (!canManage) return c.json({ error: "Only the host or co-hosts can remove bring list items." }, 403);
 
     const deleted = await db
@@ -1594,11 +1724,7 @@ export function createApp(config: AppConfig) {
     const message = await findLiveMessage(evt.id, c.req.param("messageId"));
     if (!message) return c.json({ error: "Message not found." }, 404);
 
-    const cohosts = await db.select().from(eventCohosts).where(eq(eventCohosts.eventId, evt.id));
-    const canDelete =
-      evt.hostId === session.userId ||
-      cohosts.some((ch) => ch.userId === session.userId) ||
-      message.authorId === session.userId;
+    const canDelete = (await canUserManageEvent(db, evt, session.userId)) || message.authorId === session.userId;
     if (!canDelete) return c.json({ error: "Only the host, co-hosts, or the author can delete this message." }, 403);
 
     // Soft delete so replies that quoted it can say "Message removed".
@@ -1649,18 +1775,29 @@ export function createApp(config: AppConfig) {
     if (!user) return c.json({ error: "Account not found." }, 404);
 
     const friendIds = await getAcceptedFriendIds(db, session.userId);
-    const [myRsvps, myHosted, myCohosted, myInvites] = await Promise.all([
+    const [myRsvps, myHosted, myCohosted, myInvites, myAdminCommunities] = await Promise.all([
       db.select().from(rsvps).where(eq(rsvps.userId, session.userId)),
       db.select().from(events).where(eq(events.hostId, session.userId)),
       db.select().from(eventCohosts).where(eq(eventCohosts.userId, session.userId)),
       db.select().from(eventInvites).where(eq(eventInvites.inviteeUserId, session.userId)),
+      db
+        .select({ communityId: communityMembers.communityId })
+        .from(communityMembers)
+        .where(and(eq(communityMembers.userId, session.userId), inArray(communityMembers.role, ["owner", "admin"]))),
     ]);
+
+    const adminCommIds = myAdminCommunities.map((c) => c.communityId);
+    const myCommunityHosted =
+      adminCommIds.length > 0
+        ? await db.select().from(events).where(inArray(events.communityId, adminCommIds))
+        : [];
 
     const allIds = new Set<string>([
       ...myRsvps.map((r) => r.eventId),
       ...myHosted.map((e) => e.id),
       ...myCohosted.map((ch) => ch.eventId),
       ...myInvites.map((inv) => inv.eventId),
+      ...myCommunityHosted.map((e) => e.id),
     ]);
 
     const eventRows =
@@ -1676,7 +1813,11 @@ export function createApp(config: AppConfig) {
     const cardMap = new Map(cards.map((card) => [card.id, card]));
     const nowMs = Date.now();
 
-    const hostingIds = new Set([...myHosted.map((e) => e.id), ...myCohosted.map((ch) => ch.eventId)]);
+    const hostingIds = new Set([
+      ...myHosted.filter((e) => !e.communityId).map((e) => e.id),
+      ...myCohosted.map((ch) => ch.eventId),
+      ...myCommunityHosted.map((e) => e.id),
+    ]);
     const activeRsvpIds = new Set(
       myRsvps.filter((r) => r.status === "going" || r.status === "maybe" || r.status === "waitlisted").map((r) => r.eventId),
     );
@@ -2061,6 +2202,23 @@ export function createApp(config: AppConfig) {
     }
     try {
       const { filename } = await storage.saveBuffer(payload.buffer, payload.mimeType, { kind: "cover" });
+      return c.json({ url: `/uploads/${filename}` }, 201);
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : "Upload failed." }, 400);
+    }
+  });
+
+  app.post("/api/v1/uploads/image", async (c) => {
+    const session = await requireSession(c);
+    if (!session) return c.json({ error: "Sign in to upload an image." }, 401);
+
+    const kind = c.req.query("kind") === "avatar" ? "avatar" : "cover";
+    const payload = await extractUploadedImage(c);
+    if (!payload) {
+      return c.json({ error: "Select a JPEG, PNG, or WebP image file." }, 400);
+    }
+    try {
+      const { filename } = await storage.saveBuffer(payload.buffer, payload.mimeType, { kind });
       return c.json({ url: `/uploads/${filename}` }, 201);
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : "Upload failed." }, 400);

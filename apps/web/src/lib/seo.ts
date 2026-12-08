@@ -1,4 +1,4 @@
-import type { EventCardDto, EventDetailDto } from "@festita/shared";
+import type { CommunityDetailDto, EventCardDto, EventDetailDto } from "@festita/shared";
 
 const DEFAULT_PUBLIC_WEB_URL = "https://festita.com";
 
@@ -256,10 +256,16 @@ export function buildEventJsonLd(
     url: eventUrl,
     image: [resolvePublicMediaUrl(event.coverUrl)],
     location,
-    organizer: {
-      "@type": "Person",
-      name: event.host.displayName,
-    },
+    organizer: event.community
+      ? {
+          "@type": "Organization",
+          name: event.community.name,
+          url: toAbsoluteUrl(`/c/${event.community.slug}`, siteUrl),
+        }
+      : {
+          "@type": "Person",
+          name: event.host.displayName,
+        },
     isAccessibleForFree: true,
     ...(event.capacity !== null ? { maximumAttendeeCapacity: event.capacity } : {}),
   };
@@ -281,6 +287,40 @@ export function buildItemListJsonLd(
       url: toAbsoluteUrl(`/e/${evt.slug}`, siteUrl),
       name: evt.title,
     })),
+  };
+}
+
+export function buildCommunityOrganizationJsonLd(
+  community: CommunityDetailDto,
+  siteUrl: string = getPublicWebUrl(),
+) {
+  const url = toAbsoluteUrl(`/c/${community.slug}`, siteUrl);
+  return {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: community.name,
+    url,
+    description:
+      community.description ||
+      community.tagline ||
+      `${community.name} em ${community.homeCity} no Festita.`,
+    ...(community.avatarUrl || community.coverUrl
+      ? { logo: resolvePublicMediaUrl(community.avatarUrl ?? community.coverUrl) }
+      : {}),
+    ...(community.homeCity
+      ? {
+          address: {
+            "@type": "PostalAddress",
+            addressLocality: community.homeCity,
+          },
+        }
+      : {}),
+    ...(community.links.length > 0 ? { sameAs: community.links.map((l) => l.url) } : {}),
+    ...(community.upcomingEvents.length > 0
+      ? {
+          event: community.upcomingEvents.slice(0, 6).map((evt) => buildEventJsonLd(evt, siteUrl)),
+        }
+      : {}),
   };
 }
 

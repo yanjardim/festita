@@ -12,10 +12,11 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarPlus, ChevronLeft, ChevronRight, MapPin, SlidersHorizontal } from "lucide-react-native";
+import { CalendarPlus, ChevronLeft, ChevronRight, MapPin } from "lucide-react-native";
 import { resolveEventDistanceKm, type EventCardDto } from "@festita/shared";
 import { festitaColors, festitaRadii } from "@festita/design-tokens";
 import {
+  formatDateSealParts,
   formatDayHeading,
   formatEventDistance,
   formatMonthYear,
@@ -28,7 +29,6 @@ import {
 import { mobileApi, useMobileAuth } from "@/lib/auth";
 import { saveEventToDeviceCalendar } from "@/lib/calendar";
 import { useMobileLocation } from "@/lib/user-location";
-import { DistancePill } from "@/components/ui/DistancePill";
 import { AvatarStack } from "@/components/ui/UserAvatar";
 
 const C = festitaColors.light;
@@ -411,123 +411,141 @@ export default function CalendarScreen() {
             </View>
           ) : (
             <View style={styles.agendaList}>
-              {visibleEntries.map(({ event, kind }) => {
-                const meta = KIND_STYLE[kind];
-                const distanceLabel = formatEventDistance(
-                  resolveEventDistanceKm(event, userCoords),
-                  { unit: distanceUnit, locale, style: "away", approximate: distanceIsApproximate },
-                );
-                return (
-                  <Pressable
-                    key={event.id}
-                    onPress={() =>
-                      router.push({ pathname: "/event/[slug]", params: { slug: event.slug } })
-                    }
-                    style={styles.eventCard}
-                  >
-                    <View style={[styles.accentRail, { backgroundColor: meta.color }]} />
-                    <View style={styles.eventContent}>
-                      <View style={styles.eventTopRow}>
-                        <Text style={styles.eventTime}>
-                          {t("common.atTime", {
-                            date: formatShortDate(event.startsAt, locale),
-                            time: formatTime24(event.startsAt, locale),
-                          })}
-                        </Text>
-                        <View style={[styles.kindBadge, { backgroundColor: meta.tint }]}>
-                          <View style={[styles.kindDot, { backgroundColor: meta.color }]} />
-                          <Text style={[styles.kindLabel, { color: meta.ink }]}>
-                            {kindLabel(kind)}
-                          </Text>
-                        </View>
-                      </View>
-
-                      <Text style={styles.eventTitle} numberOfLines={2}>
-                        {event.title}
-                      </Text>
-
-                      {event.description ? (
-                        <Text style={styles.eventDesc} numberOfLines={2}>
-                          {event.description}
-                        </Text>
-                      ) : null}
-
-                      <View style={styles.venueRow}>
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 5, flex: 1, minWidth: 0 }}>
-                          <MapPin size={13} color={C.graphite} />
-                          <Text style={styles.venueText} numberOfLines={1}>
-                            {event.venueName}, {event.neighborhood}
-                          </Text>
-                        </View>
-                        {distanceLabel ? <DistancePill label={distanceLabel} /> : null}
-                      </View>
-
-                      <View style={styles.eventBottomRow}>
-                        <View style={styles.attendeeRow}>
-                          <AvatarStack
-                            users={event.goingPreview}
-                            totalCount={event.goingCount}
-                            max={3}
-                            size={22}
-                            borderColor={C.surface}
-                          />
-                          <Text style={styles.goingCountText}>
-                            {t("common.goingCount", { count: event.goingCount })}
-                          </Text>
-                        </View>
-
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                          {kind === "hosting" && (
-                            <Pressable
-                              onPress={(e) => {
-                                e.stopPropagation();
-                                router.push({
-                                  pathname: "/manage/[slug]",
-                                  params: { slug: event.slug },
-                                });
-                              }}
-                              style={styles.manageMiniPill}
-                              accessibilityLabel={t("manage.manageEvent")}
-                            >
-                              <SlidersHorizontal size={12} color="#FFFFFF" />
-                              <Text style={styles.manageMiniText}>{t("manage.button")}</Text>
-                            </Pressable>
-                          )}
-                          <Pressable
-                            onPress={async (e) => {
-                              e.stopPropagation();
-                              const res = await saveEventToDeviceCalendar({
-                                id: event.id,
-                                slug: event.slug,
-                                title: event.title,
-                                startsAt: event.startsAt,
-                                endsAt: event.endsAt,
-                                location: `${event.venueName}, ${event.neighborhood}`,
-                              });
-                              if (res.savedNatively) {
-                                Alert.alert(
-                                  t("calendar.savedToPhoneTitle"),
-                                  t("calendar.savedToPhoneMsg", { title: event.title }),
-                                );
-                              }
-                            }}
-                            style={styles.addCalBtn}
-                            accessibilityLabel={t("eventDetail.saveToCalendar")}
-                          >
-                            <CalendarPlus size={14} color={C.ink} />
-                            <Text style={styles.addCalText}>{t("calendar.addToPhone")}</Text>
-                          </Pressable>
-                        </View>
-                      </View>
-                    </View>
-                  </Pressable>
-                );
-              })}
+              {visibleEntries.map(({ event, kind }) => (
+                <AgendaTicket
+                  key={event.id}
+                  event={event}
+                  kind={kind}
+                  kindLabel={kindLabel(kind)}
+                  locale={locale}
+                  distanceLabel={formatEventDistance(
+                    resolveEventDistanceKm(event, userCoords),
+                    { unit: distanceUnit, locale, style: "away", approximate: distanceIsApproximate },
+                  )}
+                  onOpen={() =>
+                    router.push({ pathname: "/event/[slug]", params: { slug: event.slug } })
+                  }
+                />
+              ))}
             </View>
           )}
         </ScrollView>
       </View>
     </SafeAreaView>
+  );
+}
+
+const STUB_WIDTH = 68;
+const NOTCH = 16;
+
+interface AgendaTicketProps {
+  event: EventCardDto;
+  kind: CalendarKind;
+  kindLabel: string;
+  locale: string;
+  distanceLabel: string | null;
+  onOpen: () => void;
+}
+
+/**
+ * Agenda row drawn as a ticket: a date stub tinted with the entry's kind,
+ * perforated from the body by two notches. The stub also holds "add to calendar".
+ */
+function AgendaTicket({
+  event,
+  kind,
+  kindLabel,
+  locale,
+  distanceLabel,
+  onOpen,
+}: AgendaTicketProps) {
+  const { t } = useTranslation();
+  const meta = KIND_STYLE[kind];
+  const seal = formatDateSealParts(event.startsAt, locale);
+  const time = formatTime24(event.startsAt, locale);
+  const venue = [event.venueName, event.neighborhood].filter(Boolean).join(", ");
+
+  const addToCalendar = async () => {
+    const res = await saveEventToDeviceCalendar({
+      id: event.id,
+      slug: event.slug,
+      title: event.title,
+      startsAt: event.startsAt,
+      endsAt: event.endsAt,
+      location: venue,
+    });
+    if (res.savedNatively) {
+      Alert.alert(
+        t("calendar.savedToPhoneTitle"),
+        t("calendar.savedToPhoneMsg", { title: event.title }),
+      );
+    }
+  };
+
+  return (
+    <Pressable
+      onPress={onOpen}
+      accessibilityRole="button"
+      accessibilityLabel={`${kindLabel}. ${event.title}. ${t("common.atTime", {
+        date: formatShortDate(event.startsAt, locale),
+        time,
+      })}. ${venue}`}
+      style={({ pressed }) => [styles.ticket, pressed && styles.ticketPressed]}
+    >
+      <View style={[styles.stub, { backgroundColor: meta.tint }]}>
+        <View style={styles.stubDate}>
+          <Text style={[styles.stubWeekday, { color: meta.ink }]}>{seal.weekday}</Text>
+          <Text style={[styles.stubDay, { color: meta.ink }]}>{seal.day}</Text>
+          <Text style={[styles.stubMonth, { color: meta.ink }]}>{seal.month}</Text>
+          <View style={[styles.stubRule, { backgroundColor: meta.color }]} />
+          <Text style={styles.stubTime}>{time}</Text>
+        </View>
+        <Pressable
+          onPress={(e) => {
+            e.stopPropagation();
+            void addToCalendar();
+          }}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={t("eventDetail.saveToCalendar")}
+          style={({ pressed }) => [styles.stubAction, pressed && { opacity: 0.6 }]}
+        >
+          <CalendarPlus size={16} color={meta.ink} strokeWidth={2.2} />
+        </Pressable>
+      </View>
+
+      <View style={styles.ticketBody}>
+        <Text style={[styles.ticketKind, { color: meta.ink }]}>{kindLabel}</Text>
+        <Text style={styles.ticketTitle} numberOfLines={2}>
+          {event.title}
+        </Text>
+
+        <View style={styles.ticketPlace}>
+          <MapPin size={13} color={C.graphite} strokeWidth={2.2} />
+          <Text style={styles.ticketVenue} numberOfLines={1}>
+            {venue}
+          </Text>
+          {distanceLabel ? <Text style={styles.ticketDistance}>{distanceLabel}</Text> : null}
+        </View>
+
+        <View style={styles.ticketPeople}>
+          <AvatarStack
+            users={event.goingPreview}
+            totalCount={event.goingCount}
+            max={3}
+            size={24}
+            borderColor={C.surface}
+          />
+          <Text style={styles.ticketGoing} numberOfLines={1}>
+            {t("common.goingCount", { count: event.goingCount })}
+          </Text>
+        </View>
+      </View>
+
+      {/* Perforation notches where the stub tears off */}
+      <View pointerEvents="none" style={[styles.notch, styles.notchTop]} />
+      <View pointerEvents="none" style={[styles.notch, styles.notchBottom]} />
+    </Pressable>
   );
 }
 
@@ -682,8 +700,8 @@ const styles = StyleSheet.create({
     backgroundColor: C.surfaceMuted,
   },
   clearDayText: { fontSize: 12, fontWeight: "700", color: C.ink },
-  agendaList: { gap: 10 },
-  eventCard: {
+  agendaList: { gap: 12 },
+  ticket: {
     flexDirection: "row",
     backgroundColor: C.surface,
     borderRadius: festitaRadii.poster,
@@ -691,68 +709,98 @@ const styles = StyleSheet.create({
     borderColor: C.hairline,
     overflow: "hidden",
   },
-  accentRail: {
-    width: 5,
+  ticketPressed: { backgroundColor: C.canvas },
+  stub: {
+    width: STUB_WIDTH,
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingTop: 14,
+    paddingBottom: 12,
+    gap: 10,
   },
-  eventContent: {
+  stubDate: { alignItems: "center" },
+  stubWeekday: { fontSize: 12, fontWeight: "700" },
+  stubDay: {
+    fontSize: 30,
+    lineHeight: 33,
+    fontWeight: "800",
+    letterSpacing: -1,
+    fontVariant: ["tabular-nums"],
+  },
+  stubMonth: { fontSize: 12, fontWeight: "700", marginTop: -1 },
+  stubRule: { width: 14, height: 2, borderRadius: 1, marginVertical: 8, opacity: 0.5 },
+  stubTime: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: C.ink,
+    fontVariant: ["tabular-nums"],
+  },
+  stubAction: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: C.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  ticketBody: {
     flex: 1,
-    padding: 13,
-    gap: 4,
+    minWidth: 0,
+    paddingTop: 14,
+    // Centres the people row on the stub's calendar button (12 pad + 34/2 − 24/2).
+    paddingBottom: 17,
+    paddingLeft: 16,
+    paddingRight: 14,
   },
-  eventTopRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
+  ticketKind: { fontSize: 12, fontWeight: "700" },
+  ticketTitle: {
+    marginTop: 3,
+    fontSize: 17,
+    lineHeight: 21,
+    fontWeight: "800",
+    letterSpacing: -0.3,
+    color: C.ink,
   },
-  eventTime: { fontSize: 12, fontWeight: "700", color: C.fiesta },
-  kindBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: festitaRadii.pill,
-  },
-  kindDot: { width: 6, height: 6, borderRadius: 3 },
-  kindLabel: { fontSize: 11, fontWeight: "700" },
-  eventTitle: { fontSize: 16, fontWeight: "800", color: C.ink },
-  eventDesc: { fontSize: 12, lineHeight: 17, color: C.graphite },
-  venueRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 },
-  venueText: { fontSize: 12, color: C.graphite, flex: 1 },
-  eventBottomRow: {
-    marginTop: 6,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: C.hairline,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  attendeeRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  goingCountText: { fontSize: 12, fontWeight: "700", color: C.ink },
-  addCalBtn: {
+  ticketPlace: {
+    marginTop: 8,
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: festitaRadii.pill,
+  },
+  ticketVenue: { flex: 1, minWidth: 0, fontSize: 13, color: C.graphite },
+  ticketDistance: {
+    flexShrink: 0,
+    fontSize: 12,
+    fontWeight: "700",
+    color: C.graphite,
+    fontVariant: ["tabular-nums"],
+  },
+  ticketPeople: {
+    marginTop: "auto",
+    paddingTop: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+  },
+  ticketGoing: {
+    flexShrink: 1,
+    fontSize: 12,
+    fontWeight: "700",
+    color: C.ink,
+    fontVariant: ["tabular-nums"],
+  },
+  notch: {
+    position: "absolute",
+    left: STUB_WIDTH - NOTCH / 2,
+    width: NOTCH,
+    height: NOTCH,
+    borderRadius: NOTCH / 2,
+    backgroundColor: C.canvas,
     borderWidth: 1,
     borderColor: C.hairline,
-    backgroundColor: C.canvas,
   },
-  addCalText: { fontSize: 12, fontWeight: "700", color: C.ink },
-  manageMiniPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: festitaRadii.pill,
-    backgroundColor: C.stage,
-  },
-  manageMiniText: { fontSize: 11, fontWeight: "700", color: "#FFFFFF" },
+  notchTop: { top: -NOTCH / 2 - 1 },
+  notchBottom: { bottom: -NOTCH / 2 - 1 },
   emptyBox: {
     backgroundColor: C.surface,
     borderRadius: festitaRadii.poster,

@@ -43,8 +43,8 @@ The Festita mark is a pure 2D flat geometric monogram: a lowercase **`f`** forme
 
 ## 3. Typography
 
-- **Display:** `Syne` (`600`, `700`, `800`) — expressive editorial headlines (`-0.025em` tracking).
-- **UI & Body:** `Plus Jakarta Sans` (`400`, `500`, `600`, `700`, `800`) — wordmark (`-0.045em` tracking), cards, controls, tabular dates/counts.
+- **Everything (web and native):** the platform system font — SF Pro on Apple devices, Roboto on Android, Segoe UI on Windows (`-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`). Web matches the native app exactly and downloads no font files.
+- **Hierarchy comes from weight and tracking:** headlines `800` with `-0.03em` tracking, wordmark `800` with `-0.045em`, body `400`–`600`, tabular numbers for dates and counts.
 
 ---
 

@@ -5,7 +5,7 @@ import { useTranslation } from "@festita/i18n";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
-const VISIBILITY_OPTIONS: ReadonlyArray<{
+const PERSONAL_VISIBILITY_OPTIONS: ReadonlyArray<{
   value: EventVisibility;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
@@ -14,11 +14,21 @@ const VISIBILITY_OPTIONS: ReadonlyArray<{
   { value: "invite_only", icon: Mail },
 ];
 
+const COMMUNITY_VISIBILITY_OPTIONS: ReadonlyArray<{
+  value: EventVisibility;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { value: "public", icon: Globe },
+  { value: "members_only", icon: Users },
+  { value: "invite_only", icon: Mail },
+];
+
 interface EventAccessFieldsProps {
   visibility: EventVisibility;
   onVisibilityChange: (value: EventVisibility) => void;
   capacity: string;
   onCapacityChange: (value: string) => void;
+  isCommunityEvent?: boolean;
 }
 
 export function EventAccessFields({
@@ -26,8 +36,10 @@ export function EventAccessFields({
   onVisibilityChange,
   capacity,
   onCapacityChange,
+  isCommunityEvent = false,
 }: EventAccessFieldsProps) {
   const { t } = useTranslation();
+  const visibilityOptions = isCommunityEvent ? COMMUNITY_VISIBILITY_OPTIONS : PERSONAL_VISIBILITY_OPTIONS;
   const visibilityLabelId = React.useId();
   const capacityInputId = React.useId();
   const hasCapacity = capacity.trim().length > 0;
@@ -47,7 +59,7 @@ export function EventAccessFields({
           aria-labelledby={visibilityLabelId}
           className="grid grid-cols-1 gap-2 sm:grid-cols-3"
         >
-          {VISIBILITY_OPTIONS.map(({ value, icon: Icon }) => {
+          {visibilityOptions.map(({ value, icon: Icon }) => {
             const selected = visibility === value;
             return (
               <button
