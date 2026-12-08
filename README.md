@@ -98,7 +98,7 @@ Festita ships with a production multi-stage **`docker-compose.yml`** (`postgis/p
    - **Required:** `JWT_SECRET` (`openssl rand -hex 32`) and `POSTGRES_PASSWORD` (`openssl rand -hex 24`). Compose refuses to deploy without them, and the API refuses to start in production with a missing, short (< 32 chars) or placeholder secret, or with the example database password.
    - Set `PUBLIC_WEB_URL=https://festita.com`, `PUBLIC_API_URL=https://api.festita.com`, and `VITE_PUBLIC_API_URL=https://api.festita.com`.
    - Leave `AUTO_SEED=false`: demo accounts use the public password `festita1234`. Set it to `true` only for a throwaway staging database.
-   - Keep `TRUST_PROXY=true` so rate limits see real client IPs through Traefik. If you also publish the API port directly on the host (`API_PORT`), firewall it or set `TRUST_PROXY=false`, since direct clients could otherwise fake `X-Forwarded-For`.
+   - Keep `TRUST_PROXY=true` so rate limits see real client IPs through Traefik. The compose file publishes the API and web ports on `127.0.0.1` only, so nobody can bypass Traefik and fake `X-Forwarded-For`. If you change `API_BIND` to expose the API directly, firewall it or set `TRUST_PROXY=false`.
    - Optional: set `GEOCODING_CONTACT` to an email you read (sent to OpenStreetMap services), tune `RATE_LIMIT_*`, or point `NOMINATIM_URL` / `PHOTON_URL` at self-hosted instances.
 5. Under Dokploy **Domains**:
    - Point `festita.com` → service `web`, container port `3000` (HTTPS auto-enabled via Traefik).

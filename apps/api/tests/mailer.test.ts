@@ -61,6 +61,37 @@ describe("mailer", () => {
   });
 });
 
+describe("mailer in production without a provider", () => {
+  it("never writes message bodies (single-use reset/verification links) to the logs", async () => {
+    const lines: string[] = [];
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      const mailer = createMailerFromEnv({ NODE_ENV: "production" }, (line) => lines.push(line));
+      expect(mailer.transport).toBe("console");
+      await mailer.sendMail({
+        to: "ana@example.com",
+        subject: "Redefinir senha",
+        text: "Abra https://festita.com/redefinir-senha?token=SECRET123",
+        html: "<a href=\"https://festita.com/redefinir-senha?token=SECRET123\">x</a>",
+      });
+    } finally {
+      console.warn = warn;
+    }
+    const logged = lines.join("\n");
+    expect(logged).toContain("ana@example.com");
+    expect(logged).toContain("Redefinir senha");
+    expect(logged).not.toContain("SECRET123");
+  });
+
+  it("still prints full messages in development so the flows can be followed locally", async () => {
+    const lines: string[] = [];
+    const mailer = createMailerFromEnv({}, (line) => lines.push(line));
+    await mailer.sendMail({ to: "a@b.c", subject: "S", text: "link?token=DEVTOKEN", html: "" });
+    expect(lines.join("\n")).toContain("DEVTOKEN");
+  });
+});
+
 describe("mail templates", () => {
   it("defaults to pt-BR and honours an English preference", () => {
     expect(resolveMailLocale(null)).toBe("pt-BR");

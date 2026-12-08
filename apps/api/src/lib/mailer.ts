@@ -2,7 +2,8 @@
  * Transactional email.
  *
  * - `console` (default): prints the message, links included, so local dev can follow
- *   reset/verification flows without an email provider.
+ *   reset/verification flows without an email provider. In production it logs only the
+ *   recipient and subject, since bodies carry single-use tokens.
  * - `memory`: keeps messages in an outbox that tests inspect.
  * - `resend`: Resend's HTTP API over plain fetch, enabled when RESEND_API_KEY and MAIL_FROM are set.
  */
@@ -27,10 +28,22 @@ export interface MemoryMailer extends Mailer {
   clear(): void;
 }
 
-export function createConsoleMailer(log: (line: string) => void = console.log): Mailer {
+export interface ConsoleMailerOptions {
+  /** Log only the recipient and subject. Bodies carry single-use tokens, so production redacts them. */
+  redactBody?: boolean;
+}
+
+export function createConsoleMailer(
+  log: (line: string) => void = console.log,
+  options: ConsoleMailerOptions = {},
+): Mailer {
   return {
     transport: "console",
     async sendMail(message) {
+      if (options.redactBody) {
+        log(`[festita-mail] Not sent (no email provider configured): "${message.subject}" to ${message.to}`);
+        return;
+      }
       log(
         [
           "[festita-mail] ─────────────────────────────",
@@ -105,15 +118,22 @@ export function createResendMailer(options: ResendMailerOptions): Mailer {
   };
 }
 
-export function createMailerFromEnv(env: Record<string, string | undefined> = process.env): Mailer {
+export function createMailerFromEnv(
+  env: Record<string, string | undefined> = process.env,
+  log: (line: string) => void = console.log,
+): Mailer {
   const apiKey = env.RESEND_API_KEY?.trim();
   const from = env.MAIL_FROM?.trim();
   if (apiKey && from) return createResendMailer({ apiKey, from });
   // Test runs keep mail in memory instead of flooding the output.
   if (env.NODE_ENV === "test") return createMemoryMailer();
   if (env.NODE_ENV === "production") {
-    // Nobody receives reset/verification emails, and their single-use links end up in the logs.
-    console.warn("[festita-mail] RESEND_API_KEY / MAIL_FROM not set: emails are only logged to the console.");
+    // Nobody receives reset/verification emails. Their single-use links must not land in the
+    // logs either (anyone with log access could take over accounts), so only metadata is logged.
+    console.warn(
+      "[festita-mail] RESEND_API_KEY / MAIL_FROM not set: emails are NOT delivered (password reset and email verification won't work).",
+    );
+    return createConsoleMailer(log, { redactBody: true });
   }
-  return createConsoleMailer();
+  return createConsoleMailer(log);
 }
