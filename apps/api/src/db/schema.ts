@@ -28,6 +28,8 @@ export const users = pgTable("users", {
   calendarToken: text("calendar_token").notNull().unique(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  /** Set when the account was deleted; the row stays as an anonymized "deleted user" tombstone. */
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
 });
 
 export const sessions = pgTable(

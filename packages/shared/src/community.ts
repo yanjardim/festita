@@ -71,6 +71,7 @@ export const NOTIFICATION_TYPES = [
   "community_join_request",
   "community_invite",
   "community_report",
+  "event_cancelled",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

@@ -1,0 +1,115 @@
+/**
+ * Transactional email.
+ *
+ * - `console` (default): prints the message, links included, so local dev can follow
+ *   reset/verification flows without an email provider.
+ * - `memory`: keeps messages in an outbox that tests inspect.
+ * - `resend`: Resend's HTTP API over plain fetch, enabled when RESEND_API_KEY and MAIL_FROM are set.
+ */
+
+export interface MailMessage {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+}
+
+export interface Mailer {
+  readonly transport: "console" | "memory" | "resend";
+  sendMail(message: MailMessage): Promise<void>;
+}
+
+export interface MemoryMailer extends Mailer {
+  readonly transport: "memory";
+  readonly outbox: MailMessage[];
+  /** Most recent message sent to `email` (case-insensitive). */
+  latestTo(email: string): MailMessage | undefined;
+  clear(): void;
+}
+
+export function createConsoleMailer(log: (line: string) => void = console.log): Mailer {
+  return {
+    transport: "console",
+    async sendMail(message) {
+      log(
+        [
+          "[festita-mail] ─────────────────────────────",
+          `To: ${message.to}`,
+          `Subject: ${message.subject}`,
+          "",
+          message.text,
+          "[festita-mail] ─────────────────────────────",
+        ].join("\n"),
+      );
+    },
+  };
+}
+
+export function createMemoryMailer(): MemoryMailer {
+  const outbox: MailMessage[] = [];
+  return {
+    transport: "memory",
+    outbox,
+    async sendMail(message) {
+      outbox.push({ ...message });
+    },
+    latestTo(email) {
+      const wanted = email.trim().toLowerCase();
+      for (let i = outbox.length - 1; i >= 0; i -= 1) {
+        if (outbox[i]!.to.trim().toLowerCase() === wanted) return outbox[i];
+      }
+      return undefined;
+    },
+    clear() {
+      outbox.length = 0;
+    },
+  };
+}
+
+export interface ResendMailerOptions {
+  apiKey: string;
+  from: string;
+  fetchImpl?: typeof fetch;
+  endpoint?: string;
+  timeoutMs?: number;
+}
+
+export function createResendMailer(options: ResendMailerOptions): Mailer {
+  const fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
+  const endpoint = options.endpoint ?? "https://api.resend.com/emails";
+  const timeoutMs = options.timeoutMs ?? 10_000;
+  return {
+    transport: "resend",
+    async sendMail(message) {
+      const res = await fetchImpl(endpoint, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${options.apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: options.from,
+          to: [message.to],
+          subject: message.subject,
+          text: message.text,
+          html: message.html,
+        }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!res.ok) {
+        // Never log the message body: it carries single-use tokens.
+        const detail = await res.text().catch(() => "");
+        throw new Error(`Resend rejected the email (HTTP ${res.status}) ${detail.slice(0, 200)}`.trim());
+      }
+    },
+  };
+}
+
+export function createMailerFromEnv(env: Record<string, string | undefined> = process.env): Mailer {
+  const apiKey = env.RESEND_API_KEY?.trim();
+  const from = env.MAIL_FROM?.trim();
+  if (apiKey && from) return createResendMailer({ apiKey, from });
+  // Test runs keep mail in memory instead of flooding the output.
+  if (env.NODE_ENV === "test") return createMemoryMailer();
+  return createConsoleMailer();
+}
