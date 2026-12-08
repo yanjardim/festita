@@ -33,7 +33,9 @@ import { useAuth } from "@/lib/auth";
 import {
   buildBreadcrumbJsonLd,
   buildCommunityOrganizationJsonLd,
+  buildCommunityOgImageUrl,
   buildSeoHead,
+  OG_IMAGE_SIZE,
   truncateMeta,
 } from "@/lib/seo";
 import { EventPosterArt } from "@/components/EventPosterArt";
@@ -135,7 +137,9 @@ export const Route = createFileRoute("/c/$slug")({
       title: `${community.name} — Comunidade em ${community.homeCity} | Festita`,
       description,
       path: `/c/${community.slug}`,
-      image: community.coverUrl ?? community.avatarUrl,
+      // No cover: the API's generated card, versioned by updatedAt so edits reach share previews.
+      image: community.coverUrl || buildCommunityOgImageUrl(community.slug, community.updatedAt),
+      imageSize: community.coverUrl ? undefined : OG_IMAGE_SIZE,
       imageAlt: community.name,
       jsonLd: [
         buildCommunityOrganizationJsonLd(community),

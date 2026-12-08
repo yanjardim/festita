@@ -26,22 +26,51 @@ export function getPublicWebUrl(): string {
 
 /**
  * Returns the public-facing API origin for crawlable media URLs (og:image, JSON-LD image).
- * Deliberately prefers PUBLIC_API_URL / VITE_PUBLIC_API_URL over internal Docker API_INTERNAL_URL.
+ * Never uses the internal Docker API_INTERNAL_URL: crawlers can't reach it, and it would leak
+ * the internal hostname into page markup.
  */
 export function getPublicExternalApiUrl(): string {
+  const buildTime = import.meta.env.VITE_PUBLIC_API_URL as string | undefined;
   if (typeof window !== "undefined") {
-    const configured = import.meta.env.VITE_PUBLIC_API_URL as string | undefined;
-    if (configured && configured.trim().length > 0) {
-      return stripTrailingSlash(configured.trim());
+    if (buildTime && buildTime.trim().length > 0) {
+      return stripTrailingSlash(buildTime.trim());
     }
     return `${window.location.protocol}//${window.location.hostname}:4000`;
   }
   const configured =
-    process.env.PUBLIC_API_URL ||
-    process.env.VITE_PUBLIC_API_URL ||
-    process.env.API_INTERNAL_URL ||
-    "http://127.0.0.1:4000";
+    process.env.PUBLIC_API_URL || process.env.VITE_PUBLIC_API_URL || buildTime || "http://127.0.0.1:4000";
   return stripTrailingSlash(configured.trim());
+}
+
+/** Generated link-preview cards (API `/api/v1/og/...`) and `/og-default.png` are all this size. */
+export const OG_IMAGE_SIZE = { width: 1200, height: 630, type: "image/png" } as const;
+
+/**
+ * Short, stable hash of an `updatedAt` timestamp for the image URL's `?v=` query. WhatsApp and
+ * Facebook cache previews by image URL, so a new value after each edit makes them refetch.
+ * (32-bit FNV-1a in base 36: runs the same during SSR and in the browser.)
+ */
+export function ogImageVersion(updatedAt: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < updatedAt.length; i++) {
+    hash ^= updatedAt.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+function ogImageUrl(kind: "events" | "communities", slug: string, updatedAt: string): string {
+  return `${getPublicExternalApiUrl()}/api/v1/og/${kind}/${encodeURIComponent(slug)}.png?v=${ogImageVersion(updatedAt)}`;
+}
+
+/** Absolute URL of an event's generated preview card (used when the event has no cover). */
+export function buildEventOgImageUrl(slug: string, updatedAt: string): string {
+  return ogImageUrl("events", slug, updatedAt);
+}
+
+/** Absolute URL of a community's generated preview card (used when it has no cover). */
+export function buildCommunityOgImageUrl(slug: string, updatedAt: string): string {
+  return ogImageUrl("communities", slug, updatedAt);
 }
 
 export function toAbsoluteUrl(pathOrUrl: string, baseUrl: string = getPublicWebUrl()): string {
@@ -92,6 +121,11 @@ export interface SeoHeadOptions {
   omitCanonical?: boolean;
   image?: string | null;
   imageAlt?: string;
+  /**
+   * Size and MIME type of `image`, emitted as og:image:width/height/type. Only pass it when
+   * known (generated cards); the fallback `/og-default.png` gets {@link OG_IMAGE_SIZE}.
+   */
+  imageSize?: { width: number; height: number; type: string };
   ogType?: "website" | "article";
   locale?: "pt-BR" | "en";
   noindex?: boolean;
@@ -111,7 +145,9 @@ export function buildSeoHead(options: SeoHeadOptions) {
         : undefined;
 
   const description = truncateMeta(options.description, 160);
+  const hasImage = Boolean(options.image && options.image.trim().length > 0);
   const ogImage = resolvePublicMediaUrl(options.image);
+  const ogImageSize = hasImage ? options.imageSize : OG_IMAGE_SIZE;
   const ogLocale = options.locale === "en" ? "en_US" : "pt_BR";
   const robotsContent =
     options.robots ??
@@ -130,11 +166,19 @@ export function buildSeoHead(options: SeoHeadOptions) {
     { property: "og:type", content: options.ogType ?? "website" },
     { property: "og:locale", content: ogLocale },
     { property: "og:image", content: ogImage },
+    ...(ogImageSize
+      ? [
+          { property: "og:image:width", content: String(ogImageSize.width) },
+          { property: "og:image:height", content: String(ogImageSize.height) },
+          { property: "og:image:type", content: ogImageSize.type },
+        ]
+      : []),
     { property: "og:image:alt", content: options.imageAlt ?? options.title },
     { name: "twitter:card", content: "summary_large_image" },
     { name: "twitter:title", content: options.title },
     { name: "twitter:description", content: description },
     { name: "twitter:image", content: ogImage },
+    { name: "twitter:image:alt", content: options.imageAlt ?? options.title },
   ];
 
   if (canonical) {

@@ -2,14 +2,19 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { EVENT_CATEGORIES, type EventCardDto, type EventDetailDto } from "@festita/shared";
 import {
   buildBreadcrumbJsonLd,
+  buildCommunityOgImageUrl,
   buildEventJsonLd,
+  buildEventOgImageUrl,
   buildFaqJsonLd,
   buildItemListJsonLd,
   buildSeoHead,
+  getPublicExternalApiUrl,
+  ogImageVersion,
   resolvePublicMediaUrl,
   toAbsoluteUrl,
   truncateMeta,
 } from "@/lib/seo";
+import { buildEventPageHead } from "@/lib/event-seo";
 import {
   SEO_CATEGORIES,
   SEO_CITIES,
@@ -89,6 +94,7 @@ function makeEvent(overrides: Partial<EventDetailDto> = {}): EventDetailDto {
     distanceKm: null,
     address: SECRET_ADDRESS,
     addressHidden: false,
+    updatedAt: "2026-12-01T10:00:00.000Z",
     ...overrides,
   } as unknown as EventDetailDto;
 }
@@ -328,5 +334,70 @@ describe("seo-catalog", () => {
       SEO_TIME_SLUGS.length +
       SEO_CITIES.length * (1 + 2 + SEO_CATEGORIES.length);
     expect(paths).toHaveLength(expected);
+  });
+});
+
+describe("generated link-preview images", () => {
+  type MetaTag = Record<string, string>;
+  const metaContent = (meta: MetaTag[], key: string) =>
+    meta.find((m) => m.property === key || m.name === key)?.content;
+
+  it("versions the image URL with a short hash of updatedAt", () => {
+    const a = ogImageVersion("2026-12-01T10:00:00.000Z");
+    expect(a).toMatch(/^[0-9a-z]{4,10}$/);
+    expect(ogImageVersion("2026-12-01T10:00:00.000Z")).toBe(a);
+    expect(ogImageVersion("2026-12-01T10:00:00.001Z")).not.toBe(a);
+  });
+
+  it("builds absolute URLs on the public API origin, never the Docker hostname", () => {
+    const url = buildEventOgImageUrl("jantar-de-aniversario", "2026-12-01T10:00:00.000Z");
+    expect(url).toBe(
+      `https://api.festita.com/api/v1/og/events/jantar-de-aniversario.png?v=${ogImageVersion("2026-12-01T10:00:00.000Z")}`,
+    );
+    expect(buildCommunityOgImageUrl("corre-pinheiros", "2026-12-01T10:00:00.000Z")).toMatch(
+      /^https:\/\/api\.festita\.com\/api\/v1\/og\/communities\/corre-pinheiros\.png\?v=[0-9a-z]+$/,
+    );
+  });
+
+  it("does not fall back to API_INTERNAL_URL when no public API URL is configured", () => {
+    delete process.env.PUBLIC_API_URL;
+    delete process.env.VITE_PUBLIC_API_URL;
+    expect(getPublicExternalApiUrl()).not.toContain("api:4000");
+    expect(buildEventOgImageUrl("x", "2026-12-01T10:00:00.000Z")).not.toContain("api:4000");
+  });
+
+  it("uses the generated image in the event head when there is no cover", () => {
+    const evt = makeEvent({ coverUrl: null });
+    const head = buildEventPageHead(evt);
+    const expected = buildEventOgImageUrl(evt.slug, evt.updatedAt);
+    expect(metaContent(head.meta, "og:image")).toBe(expected);
+    expect(metaContent(head.meta, "twitter:image")).toBe(expected);
+    expect(metaContent(head.meta, "og:image:width")).toBe("1200");
+    expect(metaContent(head.meta, "og:image:height")).toBe("630");
+    expect(metaContent(head.meta, "og:image:type")).toBe("image/png");
+    expect(metaContent(head.meta, "og:image:alt")).toBe(evt.title);
+  });
+
+  it("changes the event head image URL when the event is edited", () => {
+    const before = buildEventPageHead(makeEvent());
+    const after = buildEventPageHead(makeEvent({ updatedAt: "2026-12-02T09:30:00.000Z" }));
+    expect(metaContent(after.meta, "og:image")).not.toBe(metaContent(before.meta, "og:image"));
+  });
+
+  it("keeps the real cover in the event head when the event has one", () => {
+    const head = buildEventPageHead(makeEvent({ coverUrl: "/uploads/covers/abc.jpg" }));
+    expect(metaContent(head.meta, "og:image")).toBe("https://api.festita.com/uploads/covers/abc.jpg");
+    expect(metaContent(head.meta, "twitter:image")).toBe("https://api.festita.com/uploads/covers/abc.jpg");
+    // Upload dimensions and format vary, so they are not claimed.
+    expect(metaContent(head.meta, "og:image:width")).toBeUndefined();
+    expect(metaContent(head.meta, "og:image:type")).toBeUndefined();
+  });
+
+  it("keeps /og-default.png, with its size, for pages without an image", () => {
+    const head = buildSeoHead({ title: "Explorar — Festita", description: "Planos perto de você." });
+    expect(metaContent(head.meta, "og:image")).toBe("https://festita.com/og-default.png");
+    expect(metaContent(head.meta, "og:image:width")).toBe("1200");
+    expect(metaContent(head.meta, "og:image:height")).toBe("630");
+    expect(metaContent(head.meta, "og:image:type")).toBe("image/png");
   });
 });
