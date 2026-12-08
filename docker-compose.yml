@@ -28,8 +28,8 @@ services:
       PORT: 4000
       DATABASE_URL: postgres://${POSTGRES_USER:-festita}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD to a strong database password}@postgres:5432/${POSTGRES_DB:-festita}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET to a random secret of at least 32 characters (openssl rand -hex 32)}
-      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:3000}
-      PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:4000}
+      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:?Set PUBLIC_WEB_URL to the public web URL, e.g. https://festita.com}
+      PUBLIC_API_URL: ${PUBLIC_API_URL:?Set PUBLIC_API_URL to the public API URL, e.g. https://api.festita.com}
       # Demo accounts share a public password; only seed a throwaway/staging database.
       AUTO_SEED: ${AUTO_SEED:-false}
       UPLOADS_DIR: /app/uploads
@@ -55,7 +55,7 @@ services:
       context: .
       dockerfile: apps/web/Dockerfile
       args:
-        VITE_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:4000}
+        VITE_PUBLIC_API_URL: ${PUBLIC_API_URL:?Set PUBLIC_API_URL to the public API URL, e.g. https://api.festita.com}
     restart: unless-stopped
     depends_on:
       - api
@@ -64,7 +64,7 @@ services:
       PORT: 3000
       HOST: 0.0.0.0
       API_INTERNAL_URL: http://api:4000
-      VITE_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:4000}
+      VITE_PUBLIC_API_URL: ${PUBLIC_API_URL:?Set PUBLIC_API_URL to the public API URL, e.g. https://api.festita.com}
     ports:
       - "${WEB_PORT:-3000}:3000"
 

@@ -24,7 +24,7 @@ export interface ServerConfig {
 export class ConfigError extends Error {
   constructor(readonly problems: string[]) {
     super(
-      `Refusing to start: insecure production configuration.\n${problems.map((p) => `  - ${p}`).join("\n")}`,
+      `Refusing to start: invalid or insecure production configuration.\n${problems.map((p) => `  - ${p}`).join("\n")}`,
     );
     this.name = "ConfigError";
   }
@@ -42,6 +42,20 @@ function databasePassword(databaseUrl: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** Auth cookies are `Secure` in production and emails link to these URLs, so they must be real https origins. */
+function publicUrlProblem(name: string, value: string | undefined): string | null {
+  if (!value) return `${name} is not set. Set it to the public https:// URL (e.g. https://festita.com).`;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return `${name} is not a valid URL.`;
+  }
+  const isLoopback = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+  if (url.protocol !== "https:" && !isLoopback) return `${name} must be an https:// URL.`;
+  return null;
 }
 
 /**
@@ -72,6 +86,17 @@ export function loadServerConfig(env: Env = process.env): ServerConfig {
     const dbPassword = databaseUrl ? databasePassword(databaseUrl) : null;
     if (dbPassword && PLACEHOLDER_DB_PASSWORDS.has(dbPassword)) {
       problems.push("DATABASE_URL uses the default example password. Set a strong POSTGRES_PASSWORD.");
+    }
+    if (!databaseUrl && env.ALLOW_EMBEDDED_DATABASE !== "true") {
+      problems.push(
+        "DATABASE_URL is not set, so the embedded PGlite database inside the container would be used and lost on redeploy. " +
+          "Point DATABASE_URL at Postgres (or set ALLOW_EMBEDDED_DATABASE=true for a throwaway instance).",
+      );
+    }
+
+    for (const name of ["PUBLIC_WEB_URL", "PUBLIC_API_URL"] as const) {
+      const problem = publicUrlProblem(name, nonEmpty(env[name]));
+      if (problem) problems.push(problem);
     }
   }
 

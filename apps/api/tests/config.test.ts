@@ -9,6 +9,8 @@ function prod(env: Record<string, string | undefined> = {}) {
     NODE_ENV: "production",
     BETTER_AUTH_SECRET: STRONG_SECRET,
     DATABASE_URL: PROD_DB,
+    PUBLIC_WEB_URL: "https://festita.com",
+    PUBLIC_API_URL: "https://api.festita.com",
     ...env,
   });
 }
@@ -94,10 +96,6 @@ describe("loadServerConfig in production", () => {
     expect(problems[0]).not.toContain("festita_change_me@");
   });
 
-  it("allows embedded PGlite (no DATABASE_URL)", () => {
-    expect(prodErrors({ DATABASE_URL: undefined })).toEqual([]);
-  });
-
   it("reports every problem at once", () => {
     const problems = prodErrors({
       BETTER_AUTH_SECRET: "short",
@@ -118,5 +116,26 @@ describe("ConfigError", () => {
     const err = new ConfigError(["first problem", "second problem"]);
     expect(err.message).toContain("first problem");
     expect(err.message).toContain("second problem");
+  });
+});
+
+describe("loadServerConfig production deployment settings", () => {
+  it("refuses to start without DATABASE_URL, since embedded PGlite would lose data on redeploy", () => {
+    expect(prodErrors({ DATABASE_URL: undefined }).join("\n")).toMatch(/DATABASE_URL is not set/);
+  });
+
+  it("allows embedded PGlite in production only on an explicit opt-in", () => {
+    expect(prodErrors({ DATABASE_URL: undefined, ALLOW_EMBEDDED_DATABASE: "true" })).toEqual([]);
+  });
+
+  it("refuses to start without the public URLs that cookies, emails and links depend on", () => {
+    const problems = prodErrors({ PUBLIC_WEB_URL: undefined, PUBLIC_API_URL: " " }).join("\n");
+    expect(problems).toMatch(/PUBLIC_WEB_URL is not set/);
+    expect(problems).toMatch(/PUBLIC_API_URL is not set/);
+  });
+
+  it("refuses non-https public URLs in production", () => {
+    const problems = prodErrors({ PUBLIC_WEB_URL: "http://festita.com" }).join("\n");
+    expect(problems).toMatch(/PUBLIC_WEB_URL must be an https:\/\/ URL/);
   });
 });
