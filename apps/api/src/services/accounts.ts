@@ -35,7 +35,7 @@ import { renderAccountDeletedEmail, type MailLocale } from "../lib/mail-template
 import type { EventRealtimeHub } from "../lib/sse.js";
 import type { UploadStorage } from "../lib/storage.js";
 import type { PaymentsService } from "../payments/service.js";
-import { reconcileWaitlist } from "./events.js";
+import { reconcileWaitlist, syncHostEventsSearchText } from "./events.js";
 import { createNotificationsForUsers } from "./notifications.js";
 import type { TicketingService } from "./ticketing.js";
 
@@ -279,6 +279,8 @@ export function createAccountService(deps: AccountServiceDeps) {
     await releaseUpcomingRsvps(userId, now);
     await detachSavedCards(userId);
     await erasePersonalData(userId);
+    // Hosted events index the host's name and handle for search; reindex with the tombstone.
+    await syncHostEventsSearchText(db, userId);
 
     const avatar = user.avatarUrl ?? user.image;
     if (avatar?.startsWith("/uploads/")) {

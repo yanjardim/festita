@@ -155,8 +155,10 @@ export async function syncHostEventsSearchText(db: AppDb, hostId: string): Promi
       neighborhood: events.neighborhood,
       description: events.description,
       category: events.category,
+      communityName: communities.name,
     })
     .from(events)
+    .leftJoin(communities, eq(communities.id, events.communityId))
     .where(eq(events.hostId, hostId));
   for (const evt of hostEvents) {
     const searchText = buildEventSearchText({
@@ -167,6 +169,7 @@ export async function syncHostEventsSearchText(db: AppDb, hostId: string): Promi
       category: evt.category as EventCategory,
       hostDisplayName: host.displayName,
       hostHandle: host.handle,
+      communityName: evt.communityName ?? null,
     });
     await db.update(events).set({ searchText }).where(eq(events.id, evt.id));
   }

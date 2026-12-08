@@ -48,9 +48,11 @@ export function paymentErrorResponse(c: Context, err: unknown) {
 export function registerPaymentRoutes(app: Hono, deps: PaymentRouteDeps) {
   const { db, payments, ticketing, sandbox, requireSession, loadEventDetail } = deps;
 
-  async function loadEvent(slug: string) {
+  /** Taken-down events are gone for buyers; hosts can still open their sales records. */
+  async function loadEvent(slug: string, options: { includeRemoved?: boolean } = {}) {
     const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
-    return evt ?? null;
+    if (!evt || (evt.removedAt && !options.includeRemoved)) return null;
+    return evt;
   }
 
   async function canManageEvent(evt: typeof events.$inferSelect, userId: string) {
@@ -165,7 +167,7 @@ export function registerPaymentRoutes(app: Hono, deps: PaymentRouteDeps) {
   app.get("/api/v1/events/:slug/sales", async (c) => {
     const session = await requireSession(c);
     if (!session) return c.json({ error: "Sign in to see sales." }, 401);
-    const evt = await loadEvent(c.req.param("slug"));
+    const evt = await loadEvent(c.req.param("slug"), { includeRemoved: true });
     if (!evt) return c.json({ error: "Event not found." }, 404);
     if (!(await canManageEvent(evt, session.userId))) {
       return c.json({ error: "Only the host or co-hosts can see sales." }, 403);

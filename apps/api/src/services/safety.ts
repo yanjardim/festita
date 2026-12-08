@@ -655,9 +655,14 @@ export async function updateReportStatus(
       resolvedAt: now,
       updatedAt: now,
     })
-    .where(eq(reports.id, reportId))
+    // Only open reports: a stale second action must not overwrite an earlier outcome.
+    .where(and(eq(reports.id, reportId), eq(reports.status, "open")))
     .returning();
-  if (updated.length === 0) throw new SafetyError("Report not found.", "not_found", 404);
+  if (updated.length === 0) {
+    const [existing] = await db.select({ id: reports.id }).from(reports).where(eq(reports.id, reportId)).limit(1);
+    if (!existing) throw new SafetyError("Report not found.", "not_found", 404);
+    throw new SafetyError("This report was already closed.", "already_closed", 409);
+  }
   log("report.updated", { reportId, adminId, status: input.status, resolution: input.resolution ?? null });
   return getReportForAdmin(db, reportId);
 }
@@ -686,11 +691,20 @@ async function resolveReportsOn(
 
 // --- Admin: takedowns --------------------------------------------------------
 
+export interface TakedownHooks {
+  /**
+   * Runs after events are taken down (directly, or because their community was), so the
+   * caller can refund tickets and tell attendees. Only receives events newly removed by this call.
+   */
+  onEventsRemoved?: (rows: Array<typeof events.$inferSelect>, adminId: string) => Promise<void>;
+}
+
 export async function removeReportedContent(
   db: AppDb,
   adminId: string,
   input: RemoveContentInput,
   sseHub: EventRealtimeHub,
+  hooks: TakedownHooks = {},
 ): Promise<{ resolvedReports: number }> {
   const targetType = canonicalReportTargetType(input.targetType) as Exclude<CanonicalTargetType, "user">;
   const now = new Date();
@@ -745,7 +759,10 @@ export async function removeReportedContent(
     case "event": {
       const [row] = await db.select().from(events).where(eq(events.id, input.targetId)).limit(1);
       if (!row) throw new SafetyError("Event not found.", "not_found", 404);
-      if (!row.removedAt) await db.update(events).set({ removedAt: now, updatedAt: now }).where(eq(events.id, row.id));
+      if (!row.removedAt) {
+        await db.update(events).set({ removedAt: now, updatedAt: now }).where(eq(events.id, row.id));
+        await hooks.onEventsRemoved?.([row], adminId);
+      }
       sseHub.publish(row.slug, "event_updated");
       break;
     }
@@ -757,6 +774,19 @@ export async function removeReportedContent(
           .update(communities)
           .set({ removedAt: now, archivedAt: row.archivedAt ?? now, updatedAt: now })
           .where(eq(communities.id, row.id));
+      }
+      // The community's events go with it: otherwise they stay discoverable and open for RSVP.
+      const communityEvents = await db
+        .select()
+        .from(events)
+        .where(and(eq(events.communityId, row.id), isNull(events.removedAt)));
+      if (communityEvents.length > 0) {
+        await db
+          .update(events)
+          .set({ removedAt: now, updatedAt: now })
+          .where(inArray(events.id, communityEvents.map((e) => e.id)));
+        await hooks.onEventsRemoved?.(communityEvents, adminId);
+        for (const evt of communityEvents) sseHub.publish(evt.slug, "event_updated");
       }
       sseHub.publishCommunity(row.slug, "community_updated");
       break;

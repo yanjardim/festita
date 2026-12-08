@@ -501,6 +501,77 @@ describe("Trust & safety: reports, blocking, admin moderation, suspension", () =
     await json(await report(member.token, { targetType: "user", targetId: host.id, reason: "harassment" }), 201);
   });
 
+  it("takes a community's events down with it and won't re-action a closed report", async () => {
+    const host = await registerUser("cd_host@test.com", "Clara Host", "clara_host");
+    const member = await registerUser("cd_member@test.com", "Caio Member", "caio_member");
+    await createCommunity(host.token, "bloco-da-clara");
+    const { community } = await json<{ community: { id: string } }>(await req("/api/v1/communities/bloco-da-clara"), 200);
+    const res = await req("/api/v1/events", {
+      method: "POST",
+      token: host.token,
+      body: {
+        communityId: community.id,
+        title: "Ensaio da Clara",
+        startsAt: FUTURE_START,
+        venueName: "Praça Roosevelt",
+        neighborhood: "Consolação",
+        latitude: -23.55,
+        longitude: -46.65,
+      },
+    });
+    const { event } = await json<{ event: EventDetailDto }>(res, 201);
+    await json(await req(`/api/v1/events/${event.slug}/rsvp`, { method: "POST", token: member.token, body: { status: "going" } }), 200);
+
+    const { report: communityReport } = await json<CreateReportResponse>(
+      await report(member.token, { targetType: "community", targetId: community.id, reason: "hate" }),
+      201,
+    );
+    await json(
+      await req("/api/v1/admin/content/remove", {
+        method: "POST",
+        token: admin.token,
+        body: { targetType: "community", targetId: community.id, reportId: communityReport.id },
+      }),
+      200,
+    );
+
+    expect((await req(`/api/v1/events/${event.slug}`, { token: member.token })).status).toBe(404);
+    const discover = await json<{ events: Array<{ id: string }> }>(await req("/api/v1/events"), 200);
+    expect(discover.events.map((e) => e.id)).not.toContain(event.id);
+    expect((await req(`/api/v1/events/${event.slug}/rsvp`, { method: "POST", token: member.token, body: { status: "maybe" } })).status).toBe(404);
+    const calendar = await json<{ upcoming?: Array<{ id: string }>; going?: Array<{ id: string }> }>(
+      await req("/api/v1/calendar/me", { token: member.token }),
+      200,
+    );
+    expect(JSON.stringify(calendar)).not.toContain(event.id);
+    const { notifications } = await json<{ notifications: NotificationDto[] }>(await req("/api/v1/notifications", { token: member.token }), 200);
+    expect(notifications.some((n) => n.type === "event_cancelled" && n.title.includes("Ensaio da Clara"))).toBe(true);
+
+    // A stale second action can't overwrite the takedown outcome.
+    const late = await req(`/api/v1/admin/reports/${communityReport.id}`, { method: "PATCH", token: admin.token, body: { status: "dismissed" } });
+    expect(late.status).toBe(409);
+    const resolved = await json<AdminReportsResponse>(await req("/api/v1/admin/reports?status=resolved", { token: admin.token }), 200);
+    expect(resolved.reports.find((r) => r.id === communityReport.id)).toMatchObject({ status: "resolved", resolution: "content_removed" });
+  });
+
+  it("never suggests or accepts friend requests to deleted or suspended accounts", async () => {
+    const viewer = await registerUser("fs_viewer@test.com", "Vera Viewer", "vera_viewer");
+    const gone = await registerUser("fs_gone@test.com", "Gil Gone", "gil_gone");
+    const banned = await registerUser("fs_banned@test.com", "Bia Banned", "bia_banned");
+    expect((await req("/api/v1/me", { method: "DELETE", token: gone.token, body: { password: "password123" } })).status).toBe(204);
+    await json(await req(`/api/v1/admin/users/${banned.id}/suspend`, { method: "POST", token: admin.token, body: { reason: "spam" } }), 200);
+
+    const { suggestions } = await json<{ suggestions: UserSummary[] }>(await req("/api/v1/friends", { token: viewer.token }), 200);
+    const suggestedIds = suggestions.map((u) => u.id);
+    expect(suggestedIds).not.toContain(banned.id);
+    expect(suggestedIds).not.toContain(gone.id);
+    expect(suggestedIds).not.toContain(viewer.id);
+    for (const target of [gone, banned]) {
+      const res = await req("/api/v1/friends/request", { method: "POST", token: viewer.token, body: { targetUserId: target.id } });
+      expect(res.status).toBe(404);
+    }
+  });
+
   it("suspends users so they can't sign in or post, and unsuspends them", async () => {
     const troll = await registerUser("sus_troll@test.com", "Tito Troll", "tito_troll");
     const host = await registerUser("sus_host@test.com", "Sara Host", "sara_host");

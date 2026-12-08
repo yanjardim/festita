@@ -10,6 +10,7 @@ import {
   communityPostReplies,
   communityPosts,
   eventComments,
+  events,
   friendCircles,
   friendships,
   notifications,
@@ -525,6 +526,11 @@ describe("Account lifecycle: password reset, email verification and account dele
       // Hidden from people search.
       const search = await json<{ users: Array<{ id: string }> }>(await req("/api/v1/friends/search?q=exclu", { token: friend.token }), 200);
       expect(search.users.some((u) => u.id === leaving.id)).toBe(false);
+
+      // Hosted events no longer index the old name or handle.
+      const [pastRow] = await bundle.db.select({ searchText: events.searchText }).from(events).where(eq(events.id, past.id));
+      expect(pastRow!.searchText).not.toMatch(/leaving/i);
+      expect(pastRow!.searchText).toMatch(/festa passada/i);
 
       // A new account can be created with the freed email.
       await registerUser("leaving@festita.com", "Lia Again");

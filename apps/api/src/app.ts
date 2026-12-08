@@ -377,6 +377,35 @@ export function createApp(config: AppConfig) {
     sseHub,
     adminPolicy: createPlatformAdminPolicy({ emails: config.platformAdminEmails }),
     requireSession,
+    takedownHooks: {
+      // A taken-down event is gone for everyone, so ticket buyers get their money back
+      // and upcoming attendees are told, the same way a host cancellation works.
+      async onEventsRemoved(removed, adminId) {
+        const now = new Date();
+        for (const evt of removed) {
+          await ticketing.refundAllForEvent(evt, "event_cancelled", adminId);
+          if (evt.status === "cancelled" || evt.startsAt <= now) continue;
+          await db.update(events).set({ status: "cancelled", updatedAt: new Date() }).where(eq(events.id, evt.id));
+          const attendees = await db
+            .select({ userId: rsvps.userId })
+            .from(rsvps)
+            .where(and(eq(rsvps.eventId, evt.id), inArray(rsvps.status, ["going", "maybe", "waitlisted"])));
+          await createNotificationsForUsers(
+            db,
+            attendees.map((r) => r.userId).filter((id): id is string => Boolean(id)),
+            {
+              type: "event_cancelled",
+              title: `${evt.title} foi cancelado`,
+              body: "Este evento foi removido pela equipe da Festita por violar as regras da plataforma. Ingressos pagos serão reembolsados.",
+              actorId: null,
+              eventId: evt.id,
+              linkPath: "/calendar",
+              excludeUserId: evt.hostId,
+            },
+          );
+        }
+      },
+    },
   });
 
   registerCommunityRoutes(app, {
@@ -1894,7 +1923,7 @@ export function createApp(config: AppConfig) {
         ? await db
             .select()
             .from(events)
-            .where(inArray(events.id, [...allIds]))
+            .where(and(inArray(events.id, [...allIds]), isNull(events.removedAt)))
             .orderBy(asc(events.startsAt))
         : [];
 
@@ -2047,7 +2076,18 @@ export function createApp(config: AppConfig) {
       .filter((x): x is FriendshipDto => x !== null);
 
     const connectedSet = new Set([session.userId, ...otherIds]);
-    const allUsers = await db.select().from(users).where(noBlockBetween(session.userId, users.id)).limit(20);
+    const allUsers = await db
+      .select()
+      .from(users)
+      .where(
+        and(
+          ne(users.id, session.userId),
+          isNull(users.deletedAt),
+          isNull(users.suspendedAt),
+          noBlockBetween(session.userId, users.id),
+        ),
+      )
+      .limit(20);
     const suggestions = allUsers.filter((u) => !connectedSet.has(u.id)).slice(0, 6).map(toUserSummary);
 
     return c.json({ friends, suggestions });
@@ -2089,7 +2129,7 @@ export function createApp(config: AppConfig) {
       ? await db.select().from(users).where(eq(users.id, parsed.data.targetUserId)).limit(1)
       : await db.select().from(users).where(eq(users.handle, parsed.data.handle!)).limit(1);
 
-    if (!target) return c.json({ error: "Person not found." }, 404);
+    if (!target || target.deletedAt || target.suspendedAt) return c.json({ error: "Person not found." }, 404);
     if (target.id === session.userId) return c.json({ error: "You cannot add yourself." }, 400);
     if (await isBlockedEitherWay(db, session.userId, target.id)) {
       return c.json({ error: "You can't add this person.", code: "blocked" }, 403);

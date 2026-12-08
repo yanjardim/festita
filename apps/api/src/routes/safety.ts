@@ -18,6 +18,7 @@ import {
   listBlockedUsers,
   listReportsForAdmin,
   removeReportedContent,
+  type TakedownHooks,
   suspendUser,
   unblockUser,
   unsuspendUser,
@@ -35,6 +36,7 @@ export interface SafetyRouteDeps {
   sseHub: EventRealtimeHub;
   adminPolicy: PlatformAdminPolicy;
   requireSession: (c: Context) => Promise<SessionInfo | null>;
+  takedownHooks?: TakedownHooks;
 }
 
 function safetyErrorResponse(c: Context, err: unknown) {
@@ -141,7 +143,7 @@ export function registerSafetyRoutes(app: Hono, deps: SafetyRouteDeps) {
       return c.json({ error: "That content type can't be removed. Suspend the person instead.", code: "invalid_target" }, 400);
     }
     try {
-      return c.json({ removed: true, ...(await removeReportedContent(db, auth.session.userId, parsed.data, sseHub)) });
+      return c.json({ removed: true, ...(await removeReportedContent(db, auth.session.userId, parsed.data, sseHub, deps.takedownHooks)) });
     } catch (err) {
       return safetyErrorResponse(c, err);
     }
