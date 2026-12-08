@@ -1,5 +1,5 @@
 import i18next, { type i18n as I18nInstance } from "i18next";
-import { I18nextProvider, initReactI18next, useTranslation } from "react-i18next";
+import { I18nextProvider, initReactI18next, Trans, useTranslation } from "react-i18next";
 import { ptBR } from "./locales/pt-BR";
 import { en } from "./locales/en";
 import { normalizeLocale } from "./format";
@@ -42,6 +42,6 @@ export function useFestitaLocale() {
   return { locale, setLocale };
 }
 
-export { I18nextProvider, useTranslation, ptBR, en };
+export { I18nextProvider, Trans, useTranslation, ptBR, en };
 export type { TranslationResources } from "./locales/pt-BR";
 export * from "./format";

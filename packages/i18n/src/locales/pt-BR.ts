@@ -1,3 +1,5 @@
+import { safetyPtBR } from "./safety.pt-BR";
+
 export const ptBR = {
   common: {
     appName: "Festita",
@@ -1340,6 +1342,8 @@ export const ptBR = {
       },
     },
   },
+
+  safety: safetyPtBR,
 } as const;
 
 type DeepString<T> = {

@@ -12,7 +12,8 @@ import { festitaColors, festitaRadii } from "@festita/design-tokens";
 import { useTranslation } from "@festita/i18n";
 import { mobileApi, useMobileAuth } from "@/lib/auth";
 import { ChatRowView } from "../chat/ChatBubbles";
-import { NativeChatComposer } from "../chat/ChatControls";
+import { MessageActionsSheet, NativeChatComposer } from "../chat/ChatControls";
+import { useMobileSafety } from "../safety/MobileSafety";
 
 const C = festitaColors.light;
 
@@ -33,6 +34,8 @@ export function EventConversation({ event, onRefresh, onOpenManage, onOpenChat }
   const { t } = useTranslation();
   const { user } = useMobileAuth();
   const [pending, setPending] = React.useState<ChatMessageDto[]>([]);
+  const [actionsFor, setActionsFor] = React.useState<ChatMessageDto | null>(null);
+  const safety = useMobileSafety({ onBlocked: () => void onRefresh() });
 
   React.useEffect(() => setPending([]), [event.recentMessages]);
 
@@ -103,6 +106,9 @@ export function EventConversation({ event, onRefresh, onOpenManage, onOpenChat }
                 readOnly
                 onCard
                 pending={row.kind === "message" && isPendingChatMessage(row.message.id)}
+                onLongPress={
+                  user && row.kind === "message" && row.message.author?.id !== user.id ? setActionsFor : undefined
+                }
               />
             ))}
           </View>
@@ -123,6 +129,17 @@ export function EventConversation({ event, onRefresh, onOpenManage, onOpenChat }
           <Text style={styles.signInBtnText}>{t("eventDetail.chatSignInTitle")}</Text>
         </Pressable>
       )}
+
+      <MessageActionsSheet
+        message={actionsFor}
+        canDelete={false}
+        onClose={() => setActionsFor(null)}
+        onReport={(m) => safety.report({ type: "event_comment", id: m.id, person: m.author })}
+        onBlock={(m) => {
+          if (m.author) safety.block(m.author);
+        }}
+      />
+      {safety.element}
     </View>
   );
 }

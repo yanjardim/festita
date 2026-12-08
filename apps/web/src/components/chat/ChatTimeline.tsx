@@ -1,5 +1,5 @@
 import * as React from "react";
-import { CornerUpLeft, Trash2 } from "lucide-react";
+import { CornerUpLeft, Flag, MoreHorizontal, Trash2, UserX } from "lucide-react";
 import { CHAT_REACTIONS, layoutChatTimeline, type ChatMessageDto, type ChatReaction } from "@festita/shared";
 import {
   chatRelativeDay,
@@ -10,6 +10,7 @@ import {
 } from "@festita/i18n";
 import { cn } from "@/lib/utils";
 import { UserAvatar } from "../UserAvatar";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
 
 export interface ChatTimelineProps {
   messages: ChatMessageDto[];
@@ -24,6 +25,10 @@ export interface ChatTimelineProps {
   onReply?: (message: ChatMessageDto) => void;
   onReact?: (message: ChatMessageDto, emoji: ChatReaction) => void;
   onDelete?: (message: ChatMessageDto) => void;
+  /** Report someone else's message (signed-in viewers). Shown in read-only previews too. */
+  onReport?: (message: ChatMessageDto) => void;
+  /** Block the author of someone else's message. */
+  onBlock?: (message: ChatMessageDto) => void;
 }
 
 export const chatMessageDomId = (id: string) => `chat-msg-${id}`;
@@ -46,6 +51,8 @@ export function ChatTimeline({
   onReply,
   onReact,
   onDelete,
+  onReport,
+  onBlock,
 }: ChatTimelineProps) {
   const { t } = useTranslation();
   const { locale } = useFestitaLocale();
@@ -114,6 +121,22 @@ export function ChatTimeline({
               setActiveId(null);
               onDelete?.(m);
             }}
+            onReport={
+              onReport
+                ? () => {
+                    setActiveId(null);
+                    onReport(m);
+                  }
+                : undefined
+            }
+            onBlock={
+              onBlock && m.author
+                ? () => {
+                    setActiveId(null);
+                    onBlock(m);
+                  }
+                : undefined
+            }
           />
         );
       })}
@@ -138,6 +161,8 @@ function MessageRow({
   onReply,
   onReact,
   onDelete,
+  onReport,
+  onBlock,
 }: {
   message: ChatMessageDto;
   mine: boolean;
@@ -155,10 +180,15 @@ function MessageRow({
   onReply: () => void;
   onReact: (emoji: ChatReaction) => void;
   onDelete: () => void;
+  onReport?: () => void;
+  onBlock?: () => void;
 }) {
   const { t } = useTranslation();
   const name = chatAuthorName(m, t("common.guest"));
-  const interactive = !readOnly && !pending;
+  const canAct = !readOnly && !pending;
+  // Report/block stay reachable in the read-only preview, so the bubble opens the bar there too.
+  const safety = !mine && !pending && onReport ? { onReport, onBlock, name } : null;
+  const interactive = canAct || safety !== null;
   const avatar = (
     <div className="w-8 shrink-0 self-end">
       {lastInGroup && (
@@ -201,11 +231,13 @@ function MessageRow({
             <ActionBar
               mine={mine}
               visible={active}
+              full={canAct}
               deletable={deletable}
               reactions={m.reactions}
               onReply={onReply}
               onReact={onReact}
               onDelete={onDelete}
+              safety={safety}
             />
           )}
 
@@ -274,7 +306,7 @@ function MessageRow({
               <button
                 key={r.emoji}
                 type="button"
-                disabled={!interactive}
+                disabled={!canAct}
                 onClick={() => onReact(r.emoji)}
                 aria-pressed={r.reactedByMe}
                 aria-label={`${r.emoji} ${r.count}`}
@@ -283,7 +315,7 @@ function MessageRow({
                   r.reactedByMe
                     ? "border-[var(--primary)]/50 bg-[var(--fiesta-tint)] text-[var(--fiesta-deep)]"
                     : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]",
-                  interactive && "cursor-pointer hover:border-[var(--border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+                  canAct && "cursor-pointer hover:border-[var(--border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
                 )}
               >
                 <span className="text-[13px] leading-none">{r.emoji}</span>
@@ -351,19 +383,24 @@ function Quote({
 function ActionBar({
   mine,
   visible,
+  full,
   deletable,
   reactions,
   onReply,
   onReact,
   onDelete,
+  safety,
 }: {
   mine: boolean;
   visible: boolean;
+  /** Reactions, reply and delete; off in read-only previews, where only report/block show. */
+  full: boolean;
   deletable: boolean;
   reactions: ChatMessageDto["reactions"];
   onReply: () => void;
   onReact: (emoji: ChatReaction) => void;
   onDelete: () => void;
+  safety: { onReport: () => void; onBlock?: () => void; name: string } | null;
 }) {
   const { t } = useTranslation();
   const mineSet = new Set(reactions.filter((r) => r.reactedByMe).map((r) => r.emoji));
@@ -383,7 +420,7 @@ function ActionBar({
           : "pointer-events-none opacity-0 [@media(hover:hover)]:group-hover/row:pointer-events-auto [@media(hover:hover)]:group-hover/row:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100",
       )}
     >
-      {CHAT_REACTIONS.map((emoji) => (
+      {full && CHAT_REACTIONS.map((emoji) => (
         <button
           key={emoji}
           type="button"
@@ -395,11 +432,36 @@ function ActionBar({
           {emoji}
         </button>
       ))}
-      <span className="mx-0.5 h-5 w-px bg-[var(--border)]" aria-hidden="true" />
-      <button type="button" onClick={onReply} aria-label={t("eventDetail.reply")} title={t("eventDetail.reply")} className={btn}>
-        <CornerUpLeft className="h-4 w-4 text-[var(--foreground)]" />
-      </button>
-      {deletable && (
+      {full && (
+        <>
+          <span className="mx-0.5 h-5 w-px bg-[var(--border)]" aria-hidden="true" />
+          <button type="button" onClick={onReply} aria-label={t("eventDetail.reply")} title={t("eventDetail.reply")} className={btn}>
+            <CornerUpLeft className="h-4 w-4 text-[var(--foreground)]" />
+          </button>
+        </>
+      )}
+      {safety && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button type="button" aria-label={t("safety.moreActions")} title={t("safety.moreActions")} className={btn}>
+              <MoreHorizontal className="h-4 w-4 text-[var(--foreground)]" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align={mine ? "end" : "start"} className="min-w-[200px]">
+            <DropdownMenuItem onSelect={safety.onReport}>
+              <Flag className="h-4 w-4" />
+              {t("safety.report")}
+            </DropdownMenuItem>
+            {safety.onBlock && (
+              <DropdownMenuItem onSelect={safety.onBlock} className="text-[var(--destructive)]">
+                <UserX className="h-4 w-4" />
+                {t("safety.blockPerson", { name: safety.name })}
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      {full && deletable && (
         <button
           type="button"
           onClick={onDelete}

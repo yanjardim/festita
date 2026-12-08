@@ -16,6 +16,7 @@ import { RequireAuth } from "@/components/RequireAuth";
 import { useUserLocation } from "@/lib/location";
 import { DistancePill } from "@/components/DistancePill";
 import { AvatarStack, UserAvatar } from "@/components/UserAvatar";
+import { SafetyMenuButton } from "@/components/safety/SafetyMenuButton";
 import { EventPosterArt } from "@/components/EventPosterArt";
 import { Button } from "@/components/ui/button";
 import { Card, TicketCard } from "@/components/ui/card";
@@ -51,6 +52,17 @@ function FriendsPage() {
 
   const [searchQ, setSearchQ] = React.useState("");
   const [searchResults, setSearchResults] = React.useState<UserSummary[]>([]);
+  // Report or block someone from any list; blocking drops them from every list here.
+  const personMenu = (person: UserSummary) => (
+    <SafetyMenuButton
+      target={{ type: "user", id: person.id, person }}
+      blockPerson={person}
+      onBlocked={(blocked) => {
+        setSearchResults((list) => list.filter((u) => u.id !== blocked.id));
+        void queryClient.invalidateQueries({ queryKey: ["friends"] });
+      }}
+    />
+  );
 
   const friendsQuery = useQuery({
     queryKey: ["friends", user?.id],
@@ -201,7 +213,8 @@ function FriendsPage() {
                             </p>
                           </div>
                         </div>
-                        <div className="flex gap-1.5">
+                        <div className="flex items-center gap-1.5">
+                          {personMenu(req.friend)}
                           <Button
                             size="sm"
                             variant="going"
@@ -332,10 +345,13 @@ function FriendsPage() {
                             </p>
                           </div>
                         </div>
-                        <Button size="sm" variant="outline" onClick={() => void addFriend(u.id)}>
-                          <UserPlus className="h-3.5 w-3.5" />
-                          {t("common.add")}
-                        </Button>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {personMenu(u)}
+                          <Button size="sm" variant="outline" onClick={() => void addFriend(u.id)}>
+                            <UserPlus className="h-3.5 w-3.5" />
+                            {t("common.add")}
+                          </Button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -357,12 +373,13 @@ function FriendsPage() {
                         avatarUrl={item.friend.avatarUrl}
                         size="lg"
                       />
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-bold">{item.friend.displayName}</p>
                         <p className="truncate text-xs text-[var(--muted-foreground)]">
                           @{item.friend.handle}
                         </p>
                       </div>
+                      {personMenu(item.friend)}
                     </div>
                   ))}
                   {accepted.length === 0 && (
@@ -392,10 +409,13 @@ function FriendsPage() {
                               </p>
                             </div>
                           </div>
-                          <Button size="sm" variant="outline" onClick={() => void addFriend(s.id)}>
-                            <UserPlus className="h-3.5 w-3.5" />
-                            {t("common.add")}
-                          </Button>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {personMenu(s)}
+                            <Button size="sm" variant="outline" onClick={() => void addFriend(s.id)}>
+                              <UserPlus className="h-3.5 w-3.5" />
+                              {t("common.add")}
+                            </Button>
+                          </div>
                         </div>
                       ))}
                     </div>

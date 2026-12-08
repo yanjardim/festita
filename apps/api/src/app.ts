@@ -90,6 +90,9 @@ import { registerCommunityRoutes } from "./routes/communities.js";
 import { registerAccountRoutes } from "./routes/account.js";
 import { createAccountService } from "./services/accounts.js";
 import { createMailerFromEnv, type Mailer } from "./lib/mailer.js";
+import { registerSafetyRoutes } from "./routes/safety.js";
+import { createPlatformAdminPolicy } from "./lib/platform-admin.js";
+import { getBlockedPeerIds, isBlockedEitherWay, noBlockBetween } from "./services/safety.js";
 import { PaymentsService } from "./payments/service.js";
 import { TicketingService } from "./services/ticketing.js";
 import { createNotificationsForUsers } from "./services/notifications.js";
@@ -145,6 +148,8 @@ export interface AppConfig {
     /** Reverse-proxy hops whose X-Forwarded-For is trusted (defaults to TRUST_PROXY). */
     trustProxyHops?: number;
   };
+  /** Platform admin emails (defaults to PLATFORM_ADMIN_EMAILS, comma-separated). */
+  platformAdminEmails?: string[];
 }
 
 const PUBLIC_SHORT_CACHE = "public, max-age=15, stale-while-revalidate=60";
@@ -311,6 +316,8 @@ export function createApp(config: AppConfig) {
   async function lookupSession(c: Context) {
     const session = await auth.api.getSession({ headers: c.req.raw.headers });
     if (!session?.user) return null;
+    // Suspended accounts lose their sessions on suspension; this also covers any that linger.
+    if ((session.user as { suspendedAt?: unknown }).suspendedAt) return null;
     const handle = (session.user as { handle?: string }).handle ?? "";
     return {
       userId: session.user.id,
@@ -363,6 +370,13 @@ export function createApp(config: AppConfig) {
     requireSession,
     loadEventDetail,
     isAllowedReturnUrl,
+  });
+
+  registerSafetyRoutes(app, {
+    db,
+    sseHub,
+    adminPolicy: createPlatformAdminPolicy({ emails: config.platformAdminEmails }),
+    requireSession,
   });
 
   registerCommunityRoutes(app, {
@@ -904,7 +918,7 @@ export function createApp(config: AppConfig) {
         neighborhood: events.neighborhood,
       })
       .from(events)
-      .where(and(eq(events.status, "published"), eq(events.visibility, "public")))
+      .where(and(eq(events.status, "published"), eq(events.visibility, "public"), isNull(events.removedAt)))
       .orderBy(desc(events.updatedAt))
       .limit(5000);
     c.header("Cache-Control", PUBLIC_LONG_CACHE);
@@ -1187,7 +1201,7 @@ export function createApp(config: AppConfig) {
     const session = await resolveSession(c);
     const slug = c.req.param("slug");
     const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
-    if (!evt) return c.json({ error: "Event not found." }, 404);
+    if (!evt || evt.removedAt) return c.json({ error: "Event not found." }, 404);
     if (evt.status === "cancelled") {
       return c.json({ error: "This event has been cancelled." }, 400);
     }
@@ -1379,6 +1393,9 @@ export function createApp(config: AppConfig) {
       for (const m of members) targetUserIds.add(m.memberUserId);
     }
     targetUserIds.delete(session.userId);
+    // No direct invites to or from people with a block between them.
+    const blockedPeers = await getBlockedPeerIds(db, session.userId);
+    for (const id of blockedPeers) targetUserIds.delete(id);
 
     const existingInvites = await db.select().from(eventInvites).where(eq(eventInvites.eventId, evt.id));
     const alreadyInvitedUsers = new Set(existingInvites.map((i) => i.inviteeUserId).filter(Boolean));
@@ -1400,6 +1417,7 @@ export function createApp(config: AppConfig) {
       const email = rawEmail.toLowerCase();
       if (!alreadyInvitedEmails.has(email)) {
         const [matchedUser] = await db.select().from(users).where(eq(users.email, email)).limit(1);
+        if (matchedUser && blockedPeers.has(matchedUser.id)) continue;
         toInsert.push({
           id: newId("inv"),
           eventId: evt.id,
@@ -1731,7 +1749,7 @@ export function createApp(config: AppConfig) {
   // --- Event chat (messenger timeline; posting, replying and reacting need an account) ---
   async function loadChatEvent(c: Context, slug: string) {
     const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
-    if (!evt) return { error: c.json({ error: "Event not found." }, 404) } as const;
+    if (!evt || evt.removedAt) return { error: c.json({ error: "Event not found." }, 404) } as const;
     if (!evt.discussionEnabled) {
       return { error: c.json({ error: "The host turned off the chat for this event." }, 403) } as const;
     }
@@ -1970,7 +1988,7 @@ export function createApp(config: AppConfig) {
         ? await db
             .select()
             .from(events)
-            .where(and(inArray(events.id, eventIds), eq(events.status, "published")))
+            .where(and(inArray(events.id, eventIds), eq(events.status, "published"), isNull(events.removedAt)))
             .orderBy(asc(events.startsAt))
         : [];
 
@@ -2029,7 +2047,7 @@ export function createApp(config: AppConfig) {
       .filter((x): x is FriendshipDto => x !== null);
 
     const connectedSet = new Set([session.userId, ...otherIds]);
-    const allUsers = await db.select().from(users).limit(20);
+    const allUsers = await db.select().from(users).where(noBlockBetween(session.userId, users.id)).limit(20);
     const suggestions = allUsers.filter((u) => !connectedSet.has(u.id)).slice(0, 6).map(toUserSummary);
 
     return c.json({ friends, suggestions });
@@ -2049,6 +2067,7 @@ export function createApp(config: AppConfig) {
         and(
           ne(users.id, session.userId),
           isNull(users.deletedAt),
+          noBlockBetween(session.userId, users.id),
           or(ilike(users.handle, pattern), ilike(users.displayName, pattern)),
         ),
       )
@@ -2072,6 +2091,9 @@ export function createApp(config: AppConfig) {
 
     if (!target) return c.json({ error: "Person not found." }, 404);
     if (target.id === session.userId) return c.json({ error: "You cannot add yourself." }, 400);
+    if (await isBlockedEitherWay(db, session.userId, target.id)) {
+      return c.json({ error: "You can't add this person.", code: "blocked" }, 403);
+    }
 
     const [existing] = await db
       .select()

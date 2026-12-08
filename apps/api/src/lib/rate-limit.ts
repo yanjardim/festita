@@ -213,6 +213,8 @@ const CONTENT_PATH = new RegExp(
     "^/api/v1/communities/[^/]+/(posts|invites)/?$",
     "^/api/v1/communities/[^/]+/posts/[^/]+/replies/?$",
     "^/api/v1/friends/request/?$",
+    "^/api/v1/reports/?$",
+    "^/api/v1/blocks/[^/]+/?$",
   ].join("|"),
 );
 

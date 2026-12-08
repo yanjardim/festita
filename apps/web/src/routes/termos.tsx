@@ -3,8 +3,8 @@ import { buildBreadcrumbJsonLd, buildSeoHead } from "@/lib/seo";
 
 const TITLE = "Termos de Uso — Festita";
 const DESCRIPTION =
-  "Regras simples para quem organiza e para quem participa: diretrizes da comunidade, informações corretas, cancelamentos e eventos impulsionados no Festita.";
-const UPDATED = "6 de dezembro de 2026";
+  "Regras simples para quem organiza e para quem participa: tolerância zero com conteúdo ofensivo e abuso, denúncias revisadas em 24 horas, bloqueio, cancelamentos e eventos impulsionados no Festita.";
+const UPDATED = "8 de dezembro de 2026";
 
 export const Route = createFileRoute("/termos")({
   head: () =>
@@ -55,10 +55,21 @@ const SECTIONS: Array<{ id: string; title: string; body: string[] }> = [
   },
   {
     id: "comunidade",
-    title: "Diretrizes da comunidade",
+    title: "Tolerância zero com conteúdo ofensivo e abuso",
     body: [
-      "Não é permitido publicar conteúdo ou eventos que sejam ilegais, fraudulentos ou enganosos; que promovam violência, discriminação, assédio ou ódio; que exponham dados de terceiros sem permissão; ou que sejam spam.",
-      "Podemos remover conteúdo, ocultar eventos ou suspender contas que violem estas regras, e também atender a ordens legais.",
+      "O Festita não tolera conteúdo ofensivo nem pessoas abusivas. Isso vale para tudo o que você publica: eventos, mensagens no chat e no mural de um evento, posts, respostas e enquetes em comunidades, comunidades e o seu perfil.",
+      "Não é permitido publicar conteúdo ou eventos que sejam ilegais, fraudulentos ou enganosos; que promovam violência, discriminação, assédio ou ódio; que tenham nudez ou conteúdo sexual; que se passem por outra pessoa ou marca; que exponham dados de terceiros sem permissão; ou que sejam spam.",
+      "Quem descumprir estas regras pode ter o conteúdo removido, o evento ou a comunidade retirados do ar e a conta suspensa, sem aviso prévio. Também atendemos a ordens legais.",
+    ],
+  },
+  {
+    id: "denuncias",
+    title: "Denúncias e bloqueio",
+    body: [
+      "Você pode denunciar qualquer evento, mensagem, comentário, comunidade, post, resposta ou perfil pelo menu de ações. A pessoa denunciada não fica sabendo quem fez a denúncia.",
+      "A equipe do Festita revisa toda denúncia em até 24 horas. Quando há violação, removemos o conteúdo e, se for o caso, suspendemos a conta de quem publicou.",
+      "Você também pode bloquear alguém. A partir daí você deixa de ver as mensagens, os comentários, os posts e as respostas dessa pessoa e de receber notificações dela; a amizade entre vocês termina e nenhum dos dois pode enviar ao outro pedidos de amizade ou convites. Os bloqueios ficam no seu perfil, onde você pode desfazê-los quando quiser.",
+      "Em comunidades, moderadores e administradores também podem remover posts e banir membros, seguindo as regras de cada comunidade.",
     ],
   },
   {

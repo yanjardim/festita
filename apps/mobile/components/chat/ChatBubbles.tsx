@@ -53,6 +53,8 @@ export function ChatRowView({
   const mine = !!viewerId && m.author?.id === viewerId;
   const name = chatAuthorName(m, t("common.guest"));
   const interactive = !readOnly && !pending;
+  // Read-only previews still long-press into the report/block sheet when a handler is given.
+  const longPressable = !pending && !!onLongPress;
   const corner = 5;
 
   return (
@@ -86,12 +88,12 @@ export function ChatRowView({
         )}
 
         <Pressable
-          disabled={!interactive}
+          disabled={!longPressable}
           onLongPress={() => onLongPress?.(m)}
           delayLongPress={280}
-          accessibilityRole={interactive ? "button" : undefined}
+          accessibilityRole={longPressable ? "button" : undefined}
           accessibilityLabel={`${name}: ${m.body}`}
-          accessibilityHint={interactive ? t("eventDetail.react") : undefined}
+          accessibilityHint={interactive ? t("eventDetail.react") : longPressable ? t("safety.moreActions") : undefined}
           style={({ pressed }) => [
             styles.bubble,
             mine ? styles.bubbleMine : m.fromHost ? styles.bubbleHost : onCard ? styles.bubbleOnCard : styles.bubbleOther,
@@ -99,7 +101,7 @@ export function ChatRowView({
               ? { borderTopRightRadius: row.firstInGroup ? 20 : corner, borderBottomRightRadius: row.lastInGroup ? 20 : corner }
               : { borderTopLeftRadius: row.firstInGroup ? 20 : corner, borderBottomLeftRadius: row.lastInGroup ? 20 : corner },
             pending && { opacity: 0.6 },
-            pressed && interactive && { opacity: 0.85 },
+            pressed && longPressable && { opacity: 0.85 },
             highlighted && styles.highlight,
           ]}
         >

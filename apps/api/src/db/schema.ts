@@ -26,6 +26,9 @@ export const users = pgTable("users", {
   homeLatitude: doublePrecision("home_latitude"),
   homeLongitude: doublePrecision("home_longitude"),
   calendarToken: text("calendar_token").notNull().unique(),
+  /** Set by a platform admin; suspended people can't sign in or post. */
+  suspendedAt: timestamp("suspended_at", { withTimezone: true }),
+  suspensionReason: text("suspension_reason"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   /** Set when the account was deleted; the row stays as an anonymized "deleted user" tombstone. */
@@ -160,6 +163,8 @@ export const events = pgTable(
     ticketingMode: text("ticketing_mode").notNull().default("free"), // free | paid
     refundPolicy: text("refund_policy").notNull().default("none"), // none | until_7d | until_48h
     searchText: text("search_text").notNull().default(""),
+    /** Taken down by a platform admin: hidden everywhere, kept for the record. */
+    removedAt: timestamp("removed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -682,6 +687,8 @@ export const communities = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     searchText: text("search_text").notNull().default(""),
+    /** Taken down by a platform admin: hidden everywhere, kept for the record. */
+    removedAt: timestamp("removed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -943,4 +950,45 @@ export const notifications = pgTable(
     index("idx_notifications_user_created").on(t.userId, t.createdAt),
     index("idx_notifications_user_unread").on(t.userId, t.readAt),
   ],
+);
+
+// --- Trust & Safety ---
+
+export const reports = pgTable(
+  "reports",
+  {
+    id: text("id").primaryKey(),
+    reporterId: text("reporter_id").references(() => users.id, { onDelete: "set null" }),
+    targetType: text("target_type").notNull(), // user | event | event_chat_message | community | community_post | community_reply
+    targetId: text("target_id").notNull(),
+    /** Who the reported content belongs to, so admins can act on the person. */
+    targetUserId: text("target_user_id").references(() => users.id, { onDelete: "set null" }),
+    reason: text("reason").notNull(),
+    details: text("details"),
+    status: text("status").notNull().default("open"), // open | resolved | dismissed
+    resolution: text("resolution"),
+    moderatorNote: text("moderator_note"),
+    resolvedBy: text("resolved_by").references(() => users.id, { onDelete: "set null" }),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("idx_reports_status_created").on(t.status, t.createdAt),
+    index("idx_reports_target").on(t.targetType, t.targetId),
+  ],
+);
+
+export const userBlocks = pgTable(
+  "user_blocks",
+  {
+    blockerId: text("blocker_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    blockedId: text("blocked_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.blockerId, t.blockedId] }), index("idx_user_blocks_blocked").on(t.blockedId)],
 );

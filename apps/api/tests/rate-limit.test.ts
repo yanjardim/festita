@@ -232,6 +232,8 @@ describe("festitaRateLimitPolicies", () => {
     ["POST", "/api/v1/communities/runners/posts", ["content", "global"]],
     ["POST", "/api/v1/communities/runners/posts/p1/replies", ["content", "global"]],
     ["POST", "/api/v1/friends/request", ["content", "global"]],
+    ["POST", "/api/v1/reports", ["content", "global"]],
+    ["POST", "/api/v1/blocks/u1", ["content", "global"]],
     ["GET", "/api/v1/geo/search", ["geo", "global"]],
     ["GET", "/api/v1/geo/reverse", ["geo", "global"]],
     ["POST", "/api/v1/signals", ["global", "signals"]],

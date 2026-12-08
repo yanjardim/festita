@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { ArrowUp, CornerUpLeft, Trash2, X } from "lucide-react-native";
+import { ArrowUp, CornerUpLeft, Flag, Trash2, UserX, X } from "lucide-react-native";
 import { CHAT_REACTIONS, type ChatMessageDto, type ChatReaction } from "@festita/shared";
 import { festitaColors, festitaRadii } from "@festita/design-tokens";
 import { useTranslation } from "@festita/i18n";
@@ -16,13 +16,20 @@ export function MessageActionsSheet({
   onReact,
   onReply,
   onDelete,
+  onReport,
+  onBlock,
 }: {
   message: ChatMessageDto | null;
   canDelete: boolean;
   onClose: () => void;
-  onReact: (m: ChatMessageDto, emoji: ChatReaction) => void;
-  onReply: (m: ChatMessageDto) => void;
-  onDelete: (m: ChatMessageDto) => void;
+  /** Left out in read-only previews: only the safety actions are offered. */
+  onReact?: (m: ChatMessageDto, emoji: ChatReaction) => void;
+  onReply?: (m: ChatMessageDto) => void;
+  onDelete?: (m: ChatMessageDto) => void;
+  /** Report this message to Festita; hidden for your own messages by the caller. */
+  onReport?: (m: ChatMessageDto) => void;
+  /** Block the author; only for messages someone else wrote. */
+  onBlock?: (m: ChatMessageDto) => void;
 }) {
   const { t } = useTranslation();
   const mine = new Set(message?.reactions.filter((r) => r.reactedByMe).map((r) => r.emoji));
@@ -36,6 +43,7 @@ export function MessageActionsSheet({
               <Text style={{ fontWeight: "700" }}>{chatAuthorName(message, t("common.guest"))}: </Text>
               {message.body}
             </Text>
+            {onReact ? (
             <View style={styles.tray}>
               {CHAT_REACTIONS.map((emoji) => (
                 <Pressable
@@ -53,18 +61,49 @@ export function MessageActionsSheet({
                 </Pressable>
               ))}
             </View>
-            <Pressable
-              onPress={() => {
-                onReply(message);
-                onClose();
-              }}
-              style={({ pressed }) => [styles.action, pressed && styles.actionPressed]}
-              accessibilityRole="button"
-            >
-              <CornerUpLeft size={20} color={C.ink} />
-              <Text style={styles.actionText}>{t("eventDetail.reply")}</Text>
-            </Pressable>
-            {canDelete && (
+            ) : null}
+            {onReply ? (
+              <Pressable
+                onPress={() => {
+                  onReply(message);
+                  onClose();
+                }}
+                style={({ pressed }) => [styles.action, pressed && styles.actionPressed]}
+                accessibilityRole="button"
+              >
+                <CornerUpLeft size={20} color={C.ink} />
+                <Text style={styles.actionText}>{t("eventDetail.reply")}</Text>
+              </Pressable>
+            ) : null}
+            {onReport ? (
+              <Pressable
+                onPress={() => {
+                  onClose();
+                  onReport(message);
+                }}
+                style={({ pressed }) => [styles.action, pressed && styles.actionPressed]}
+                accessibilityRole="button"
+              >
+                <Flag size={20} color={C.ink} />
+                <Text style={styles.actionText}>{t("safety.report")}</Text>
+              </Pressable>
+            ) : null}
+            {onBlock && message.author ? (
+              <Pressable
+                onPress={() => {
+                  onClose();
+                  onBlock(message);
+                }}
+                style={({ pressed }) => [styles.action, pressed && styles.actionPressed]}
+                accessibilityRole="button"
+              >
+                <UserX size={20} color={C.crimson} />
+                <Text style={[styles.actionText, { color: C.crimson }]}>
+                  {t("safety.blockPerson", { name: message.author.displayName })}
+                </Text>
+              </Pressable>
+            ) : null}
+            {canDelete && onDelete ? (
               <Pressable
                 onPress={() => {
                   onDelete(message);
@@ -76,7 +115,7 @@ export function MessageActionsSheet({
                 <Trash2 size={20} color={C.crimson} />
                 <Text style={[styles.actionText, { color: C.crimson }]}>{t("eventDetail.deleteMessage")}</Text>
               </Pressable>
-            )}
+            ) : null}
           </Pressable>
         )}
       </Pressable>

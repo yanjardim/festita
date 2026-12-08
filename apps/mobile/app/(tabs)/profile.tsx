@@ -41,6 +41,7 @@ import {
   formatShortDate,
   formatTime24,
   normalizeLocale,
+  Trans,
   useTranslation,
 } from "@festita/i18n";
 import { mobileApi, useMobileAuth } from "@/lib/auth";
@@ -59,6 +60,8 @@ import { EventPosterArt, FestitaWordmark } from "@/components/ui/FestitaMark";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { MobileDeleteAccountSection } from "@/components/account/MobileDeleteAccountSection";
 import { MobileVerifyEmailBanner } from "@/components/account/MobileVerifyEmailBanner";
+import { MobileBlockedUsers } from "@/components/safety/MobileSafety";
+import { resolveMobileWebUrl } from "@/lib/config";
 
 const C = festitaColors.light;
 
@@ -414,6 +417,29 @@ export default function ProfileScreen() {
                 >
                   <Text style={styles.forgotLink}>{t("account.forgotPasswordLink")}</Text>
                 </Pressable>
+              ) : null}
+              {mode === "register" ? (
+                <Text style={styles.consent}>
+                  <Trans
+                    i18nKey="safety.consent"
+                    components={{
+                      terms: (
+                        <Text
+                          style={styles.consentLink}
+                          accessibilityRole="link"
+                          onPress={() => void Linking.openURL(`${resolveMobileWebUrl()}/termos`)}
+                        />
+                      ),
+                      privacy: (
+                        <Text
+                          style={styles.consentLink}
+                          accessibilityRole="link"
+                          onPress={() => void Linking.openURL(`${resolveMobileWebUrl()}/privacidade`)}
+                        />
+                      ),
+                    }}
+                  />
+                </Text>
               ) : null}
               <Button
                 label={mode === "signin" ? t("auth.signInBtn") : t("auth.createAccountBtn")}
@@ -795,6 +821,10 @@ export default function ProfileScreen() {
               </View>
             </View>
 
+            <View style={styles.section}>
+              <MobileBlockedUsers />
+            </View>
+
             {/* Account Section */}
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>{t("profile.accountTitle")}</Text>
@@ -970,6 +1000,8 @@ const styles = StyleSheet.create({
   },
   manageEventPillText: { fontSize: 11, fontWeight: "700", color: "#FFFFFF" },
   fullDivider: { height: 1, backgroundColor: C.hairline },
+  consent: { fontSize: 12.5, lineHeight: 18, color: C.graphite },
+  consentLink: { color: C.ink, fontWeight: "700", textDecorationLine: "underline" },
   settingsCard: {
     backgroundColor: C.surface,
     borderRadius: festitaRadii.poster,

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, like, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lte, or, sql, type SQL } from "drizzle-orm";
 import {
   boundingBoxFromCenter,
   buildEventSearchText,
@@ -574,7 +574,7 @@ export async function discoverEventsList(
 
   // Push status, visibility (for anonymous callers), category, time window, and geo bounding box
   // directly into Postgres so idx_events_geo and idx_events_starts_at prune rows at the DB layer.
-  const whereConditions: SQL[] = [eq(events.status, "published")];
+  const whereConditions: SQL[] = [eq(events.status, "published"), isNull(events.removedAt)];
   if (!viewerUserId) {
     whereConditions.push(eq(events.visibility, "public"));
   }
@@ -798,7 +798,7 @@ export async function suggestDiscoveryEvents(
       ? { north: query.north, south: query.south, east: query.east, west: query.west }
       : null;
 
-  const baseWhere: SQL[] = [eq(events.status, "published")];
+  const baseWhere: SQL[] = [eq(events.status, "published"), isNull(events.removedAt)];
   if (!viewerUserId) {
     baseWhere.push(eq(events.visibility, "public"));
   }
@@ -1044,7 +1044,8 @@ export async function getEventDetailBySlug(
   guestEmail?: string | null,
 ): Promise<EventDetailDto | null> {
   const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
-  if (!evt) return null;
+  // Events taken down by a platform admin are gone for everyone.
+  if (!evt || evt.removedAt) return null;
 
   const friendIds = await getAcceptedFriendIds(db, viewerUserId);
   const [cohostRows, rsvpRows, broadcastRows, pollRows, bringRows, chat, communityRow, viewerMembership] =

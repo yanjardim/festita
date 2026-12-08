@@ -23,6 +23,7 @@ import {
   savedPaymentMethods,
   sessions,
   ticketOrders,
+  userBlocks,
   userInterests,
   userSignals,
   users,
@@ -225,6 +226,7 @@ export function createAccountService(deps: AccountServiceDeps) {
       await tx.delete(communityBans).where(eq(communityBans.userId, userId));
       await tx.delete(savedPaymentMethods).where(eq(savedPaymentMethods.userId, userId));
       await tx.delete(paymentCustomers).where(eq(paymentCustomers.userId, userId));
+      await tx.delete(userBlocks).where(or(eq(userBlocks.blockerId, userId), eq(userBlocks.blockedId, userId)));
       await tx
         .update(eventBringItems)
         .set({ claimedByUserId: null, claimedByName: null })

@@ -16,6 +16,7 @@ import {
   payments,
   rsvps,
   savedPaymentMethods,
+  userBlocks,
   sessions,
   ticketOrders,
   userInterests,
@@ -427,6 +428,10 @@ describe("Account lifecycle: password reset, email verification and account dele
       );
       expect(waiting.rsvp.status).toBe("waitlisted");
 
+      // Lia blocked Wagner, and Hana blocked Lia.
+      await json(await req(`/api/v1/blocks/${waiter.id}`, { method: "POST", token: leaving.token }), 201);
+      await json(await req(`/api/v1/blocks/${leaving.id}`, { method: "POST", token: host.token }), 201);
+
       // Lia chats on Hana's event.
       await json(await req(`/api/v1/events/${capped.slug}/messages`, { method: "POST", token: leaving.token, body: { body: "Levo sobremesa!" } }), 201);
 
@@ -515,6 +520,7 @@ describe("Account lifecycle: password reset, email verification and account dele
       expect(await count(bundle.db.select().from(userSignals).where(eq(userSignals.userId, leaving.id)))).toBe(0);
       expect(await count(bundle.db.select().from(notifications).where(eq(notifications.userId, leaving.id)))).toBe(0);
       expect(await count(bundle.db.select().from(rsvps).where(eq(rsvps.userId, leaving.id)))).toBe(0);
+      expect(await count(bundle.db.select().from(userBlocks).where(or(eq(userBlocks.blockerId, leaving.id), eq(userBlocks.blockedId, leaving.id))))).toBe(0);
 
       // Hidden from people search.
       const search = await json<{ users: Array<{ id: string }> }>(await req("/api/v1/friends/search?q=exclu", { token: friend.token }), 200);
