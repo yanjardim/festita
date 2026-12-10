@@ -44,7 +44,7 @@ pnpm dev
 ```
 
 That starts:
-- **API:** `http://localhost:4000` (auto-creates embedded PGlite PostgreSQL in `apps/api/.data/pgdata` and seeds realistic demo events on first boot)
+- **API:** `http://localhost:4000` (auto-creates embedded PGlite PostgreSQL in `apps/api/.data/pgdata` and seeds realistic demo events on first boot; production never seeds unless `AUTO_SEED=true`)
 - **Web:** `http://localhost:3000`
 
 ### Demo Accounts (Seeded Automatically)
@@ -74,6 +74,19 @@ pnpm build       # Full production build including TanStack Start + Nitro SSR bu
 
 ---
 
+## Database Migrations
+
+The API schema is managed by versioned migrations in `apps/api/src/db/migrations/`. They are applied automatically on boot (set `MIGRATE_ON_BOOT=false` to run them as a separate release step instead).
+
+```bash
+pnpm --filter @festita/api db:migrate          # apply pending migrations
+pnpm --filter @festita/api db:migrate:status   # show applied / pending
+```
+
+To change the schema, add a new numbered migration. Never edit one that has shipped. See [`docs/database.md`](docs/database.md).
+
+---
+
 ## Deploying to Dokploy (5 Minutes)
 
 Festita ships with a production multi-stage **`docker-compose.yml`** (`postgis/postgis:17-3.5-alpine` + `apps/api/Dockerfile` + `apps/web/Dockerfile`).
@@ -82,8 +95,11 @@ Festita ships with a production multi-stage **`docker-compose.yml`** (`postgis/p
 2. In **Dokploy**, open your Project → **Create Service → Compose**.
 3. Connect your repository, set Compose Path to `./docker-compose.yml`.
 4. Copy values from [`.env.example`](.env.example) into Dokploy's **Environment** tab:
-   - Set a strong `JWT_SECRET` (`openssl rand -hex 32`) and `POSTGRES_PASSWORD`.
+   - **Required:** `JWT_SECRET` (`openssl rand -hex 32`) and `POSTGRES_PASSWORD` (`openssl rand -hex 24`). Compose refuses to deploy without them, and the API refuses to start in production with a missing, short (< 32 chars) or placeholder secret, or with the example database password.
    - Set `PUBLIC_WEB_URL=https://festita.com`, `PUBLIC_API_URL=https://api.festita.com`, and `VITE_PUBLIC_API_URL=https://api.festita.com`.
+   - Leave `AUTO_SEED=false`: demo accounts use the public password `festita1234`. Set it to `true` only for a throwaway staging database.
+   - Keep `TRUST_PROXY=true` so rate limits see real client IPs through Traefik. The compose file publishes the API and web ports on `127.0.0.1` only, so nobody can bypass Traefik and fake `X-Forwarded-For`. If you change `API_BIND` to expose the API directly, firewall it or set `TRUST_PROXY=false`.
+   - Optional: set `GEOCODING_CONTACT` to an email you read (sent to OpenStreetMap services), tune `RATE_LIMIT_*`, or point `NOMINATIM_URL` / `PHOTON_URL` at self-hosted instances.
 5. Under Dokploy **Domains**:
    - Point `festita.com` → service `web`, container port `3000` (HTTPS auto-enabled via Traefik).
    - Point `api.festita.com` → service `api`, container port `4000` (HTTPS auto-enabled via Traefik).

@@ -41,6 +41,7 @@ import {
   formatShortDate,
   formatTime24,
   normalizeLocale,
+  Trans,
   useTranslation,
 } from "@festita/i18n";
 import { mobileApi, useMobileAuth } from "@/lib/auth";
@@ -57,6 +58,10 @@ import { Badge, Input, TicketCard, TicketDivider } from "@/components/ui/card";
 import { KeyboardFormScrollView } from "@/components/ui/keyboard";
 import { EventPosterArt, FestitaWordmark } from "@/components/ui/FestitaMark";
 import { UserAvatar } from "@/components/ui/UserAvatar";
+import { MobileDeleteAccountSection } from "@/components/account/MobileDeleteAccountSection";
+import { MobileVerifyEmailBanner } from "@/components/account/MobileVerifyEmailBanner";
+import { MobileBlockedUsers } from "@/components/safety/MobileSafety";
+import { resolveMobileWebUrl } from "@/lib/config";
 
 const C = festitaColors.light;
 
@@ -401,6 +406,41 @@ export default function ProfileScreen() {
                 value={password}
                 onChangeText={setPassword}
               />
+              {mode === "signin" ? (
+                <Pressable
+                  onPress={() =>
+                    router.push({ pathname: "/forgot-password", params: email.trim() ? { email: email.trim() } : {} })
+                  }
+                  accessibilityRole="link"
+                  hitSlop={8}
+                  style={{ alignSelf: "flex-end" }}
+                >
+                  <Text style={styles.forgotLink}>{t("account.forgotPasswordLink")}</Text>
+                </Pressable>
+              ) : null}
+              {mode === "register" ? (
+                <Text style={styles.consent}>
+                  <Trans
+                    i18nKey="safety.consent"
+                    components={{
+                      terms: (
+                        <Text
+                          style={styles.consentLink}
+                          accessibilityRole="link"
+                          onPress={() => void Linking.openURL(`${resolveMobileWebUrl()}/termos`)}
+                        />
+                      ),
+                      privacy: (
+                        <Text
+                          style={styles.consentLink}
+                          accessibilityRole="link"
+                          onPress={() => void Linking.openURL(`${resolveMobileWebUrl()}/privacidade`)}
+                        />
+                      ),
+                    }}
+                  />
+                </Text>
+              ) : null}
               <Button
                 label={mode === "signin" ? t("auth.signInBtn") : t("auth.createAccountBtn")}
                 disabled={busy}
@@ -429,6 +469,7 @@ export default function ProfileScreen() {
           </KeyboardFormScrollView>
         ) : (
           <KeyboardFormScrollView contentContainerStyle={styles.content}>
+            <MobileVerifyEmailBanner />
             {/* Bio + Activity Metrics */}
             <View style={styles.identityCard}>
               {editing ? (
@@ -780,6 +821,10 @@ export default function ProfileScreen() {
               </View>
             </View>
 
+            <View style={styles.section}>
+              <MobileBlockedUsers />
+            </View>
+
             {/* Account Section */}
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>{t("profile.accountTitle")}</Text>
@@ -811,6 +856,8 @@ export default function ProfileScreen() {
                 </Pressable>
               </View>
             </View>
+
+            <MobileDeleteAccountSection />
           </KeyboardFormScrollView>
         )}
       </View>
@@ -867,6 +914,7 @@ const styles = StyleSheet.create({
   },
   content: { padding: 16, gap: 18, paddingBottom: 28 },
   heading: { fontSize: 22, fontWeight: "800", color: C.ink },
+  forgotLink: { fontSize: 13, fontWeight: "700", color: C.fiesta },
   identityCard: {
     backgroundColor: C.surface,
     borderRadius: festitaRadii.ticket,
@@ -952,6 +1000,8 @@ const styles = StyleSheet.create({
   },
   manageEventPillText: { fontSize: 11, fontWeight: "700", color: "#FFFFFF" },
   fullDivider: { height: 1, backgroundColor: C.hairline },
+  consent: { fontSize: 12.5, lineHeight: 18, color: C.graphite },
+  consentLink: { color: C.ink, fontWeight: "700", textDecorationLine: "underline" },
   settingsCard: {
     backgroundColor: C.surface,
     borderRadius: festitaRadii.poster,

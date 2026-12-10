@@ -1,7 +1,7 @@
 import * as React from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Sparkles } from "lucide-react";
-import { useTranslation } from "@festita/i18n";
+import { Trans, useTranslation } from "@festita/i18n";
 import { HomeLocationPicker } from "@/components/HomeLocationPicker";
 import type { SavedHomeLocation } from "@/lib/location";
 import { useAuth } from "@/lib/auth";
@@ -153,10 +153,20 @@ function AuthPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-bold">{t("auth.passwordLabel")}</label>
+                <div className="mb-1 flex items-baseline justify-between gap-3">
+                  <label htmlFor="signin-password" className="block text-xs font-bold">{t("auth.passwordLabel")}</label>
+                  <Link
+                    to="/redefinir-senha"
+                    className="rounded text-xs font-semibold text-[var(--primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                  >
+                    {t("account.forgotPasswordLink")}
+                  </Link>
+                </div>
                 <Input
+                  id="signin-password"
                   type="password"
                   required
+                  autoComplete="current-password"
                   placeholder="••••••••"
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
@@ -220,6 +230,27 @@ function AuthPage() {
               <Button type="submit" disabled={submitting} className="w-full">
                 {t("auth.createAccountBtn")}
               </Button>
+              <p className="text-center text-xs leading-relaxed text-[var(--muted-foreground)]">
+                <Trans
+                  i18nKey="safety.consent"
+                  components={{
+                    terms: (
+                      <Link
+                        to="/termos"
+                        target="_blank"
+                        className="font-semibold text-[var(--foreground)] underline underline-offset-2 hover:text-[var(--primary)]"
+                      />
+                    ),
+                    privacy: (
+                      <Link
+                        to="/privacidade"
+                        target="_blank"
+                        className="font-semibold text-[var(--foreground)] underline underline-offset-2 hover:text-[var(--primary)]"
+                      />
+                    ),
+                  }}
+                />
+              </p>
             </form>
           </TabsContent>
         </Tabs>

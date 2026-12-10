@@ -91,6 +91,8 @@ export function NotificationBell() {
     } else if (rawPath?.startsWith("/e/")) {
       const slug = rawPath.slice(3).split("/")[0]!;
       void navigate({ to: "/e/$slug", params: { slug } });
+    } else if (rawPath === "/admin/denuncias") {
+      void navigate({ to: "/admin/denuncias" });
     } else {
       void navigate({ to: "/comunidades" });
     }

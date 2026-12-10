@@ -40,7 +40,10 @@ import { Button } from "@/components/ui/button";
 import { Card, TicketCard } from "@/components/ui/card";
 import { Input, Textarea } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { BlockedUsersCard } from "@/components/safety/BlockedUsersCard";
 import { buildSeoHead } from "@/lib/seo";
+import { DeleteAccountSection } from "@/components/account/DeleteAccountSection";
+import { VerifyEmailBanner } from "@/components/account/VerifyEmailBanner";
 
 const VISIBILITY_KEYS = ["public", "friends", "invite_only"] as const;
 
@@ -372,6 +375,9 @@ function ProfilePage() {
       </header>
 
       <div className="mx-auto max-w-5xl px-4 pt-6 sm:px-6">
+          <div className="mb-6 empty:hidden">
+            <VerifyEmailBanner />
+          </div>
           {/* Activity Counters */}
           <div className="grid grid-cols-3 gap-3">
             <Link
@@ -796,6 +802,8 @@ function ProfilePage() {
                 )}
               </Card>
 
+              <BlockedUsersCard />
+
               <Card className="divide-y divide-[var(--border)] overflow-hidden">
                 <div className="flex items-center gap-3 p-4">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--secondary)] text-[var(--foreground)]">
@@ -824,6 +832,8 @@ function ProfilePage() {
                   </div>
                 </button>
               </Card>
+
+              <DeleteAccountSection />
             </div>
           </div>
       </div>

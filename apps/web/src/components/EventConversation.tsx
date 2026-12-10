@@ -8,6 +8,7 @@ import { useAuth } from "@/lib/auth";
 import { Card } from "./ui/card";
 import { ChatComposer } from "./chat/ChatComposer";
 import { ChatTimeline } from "./chat/ChatTimeline";
+import { useSafetyActions } from "./safety/SafetyDialogs";
 
 export const CONVERSATION_ANCHOR_ID = "conversa";
 
@@ -34,6 +35,7 @@ export function EventConversation({ event, onRefresh }: EventConversationProps) 
   const { user, toast } = useAuth();
   const chatLink = useChatLink(event.slug);
   const [pending, setPending] = React.useState<ChatMessageDto[]>([]);
+  const safety = useSafetyActions({ onBlocked: onRefresh });
 
   // Drop optimistic messages once the refreshed preview arrives.
   React.useEffect(() => setPending([]), [event.recentMessages]);
@@ -113,7 +115,12 @@ export function EventConversation({ event, onRefresh }: EventConversationProps) 
               readOnly
               onCard
               pendingIds={new Set(pending.map((m) => m.id))}
+              onReport={
+                user ? (m) => safety.report({ type: "event_comment", id: m.id, person: m.author }) : undefined
+              }
+              onBlock={user ? (m) => m.author && safety.block(m.author) : undefined}
             />
+            {safety.dialogs}
           </div>
         </>
       )}

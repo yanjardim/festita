@@ -3,6 +3,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabase, type DatabaseBundle } from "../src/db/client.js";
 import { createApp } from "../src/app.js";
+import type { MemoryMailer } from "../src/lib/mailer.js";
 
 describe("Festita API integration & security invariants", () => {
   let bundle: DatabaseBundle;
@@ -171,7 +172,7 @@ describe("Festita API integration & security invariants", () => {
     expect(g2?.status).toBe("going");
   });
 
-  it("claims guest RSVPs cleanly when the guest later creates an account with the same email", async () => {
+  it("claims guest RSVPs cleanly once the guest creates an account with the same email and verifies it", async () => {
     const host = await registerUser("host-claim@festita.com", "Host Claim");
     const createRes = await req("/api/v1/events", {
       method: "POST",
@@ -199,8 +200,11 @@ describe("Festita API integration & security invariants", () => {
     });
     expect(guestRsvpRes.status).toBe(200);
 
-    // Later, Alex registers with alex-claim@festita.com
+    // Later, Alex registers with alex-claim@festita.com and confirms the inbox is theirs
     const alex = await registerUser("alex-claim@festita.com", "Alex Claimed");
+    const mailer = app.services.mailer as MemoryMailer;
+    const verifyLink = new URL(mailer.latestTo("alex-claim@festita.com")!.text.match(/http:\/\/\S+verify-email\S+/)![0]);
+    expect((await req(`${verifyLink.pathname}${verifyLink.search}`)).status).toBe(302);
 
     // Alex's schedule MUST immediately contain the event with zero duplicate RSVPs
     const calRes = await req("/api/v1/calendar/me", { token: alex.accessToken });

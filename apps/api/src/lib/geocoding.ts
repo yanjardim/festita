@@ -9,10 +9,98 @@ import {
   type IpLocationDto,
 } from "@festita/shared";
 
-const USER_AGENT = "Festita/1.0 (https://festita.com)";
-const CACHE_TTL_MS = 15 * 60 * 1000;
-const MAX_CACHE_ENTRIES = 500;
 const DEFAULT_TIMEOUT_MS = 3200;
+const DEFAULT_NOMINATIM_URL = "https://nominatim.openstreetmap.org";
+const DEFAULT_PHOTON_URL = "https://photon.komoot.io";
+const PUBLIC_NOMINATIM_HOST = "nominatim.openstreetmap.org";
+
+export interface GeocodingConfig {
+  /** Nominatim base URL (NOMINATIM_URL). The public instance is never used for autocomplete. */
+  nominatimUrl: string;
+  /** Photon base URL (PHOTON_URL). Serves all as-you-type suggestions. */
+  photonUrl: string;
+  /** Sent on every upstream request; includes GEOCODING_CONTACT as usage policies require. */
+  userAgent: string;
+  /** Minimum spacing between calls to the public Nominatim (its policy: max 1 request/second). */
+  nominatimMinIntervalMs: number;
+  /** Longest a request waits for a public Nominatim slot before skipping it. */
+  nominatimMaxWaitMs: number;
+  cacheTtlMs: number;
+  /** Empty/failed lookups are cached briefly so an upstream outage does not stick. */
+  emptyCacheTtlMs: number;
+  cacheMaxEntries: number;
+}
+
+function configFromEnv(env: Record<string, string | undefined>): GeocodingConfig {
+  const contact = env.GEOCODING_CONTACT?.trim() || "https://festita.com";
+  return {
+    nominatimUrl: env.NOMINATIM_URL?.trim() || DEFAULT_NOMINATIM_URL,
+    photonUrl: env.PHOTON_URL?.trim() || DEFAULT_PHOTON_URL,
+    userAgent: `Festita/1.0 (${contact})`,
+    nominatimMinIntervalMs: 1000,
+    nominatimMaxWaitMs: 1200,
+    cacheTtlMs: 15 * 60 * 1000,
+    emptyCacheTtlMs: 60 * 1000,
+    cacheMaxEntries: 500,
+  };
+}
+
+/**
+ * Hands out start times at least `intervalMs` apart. `reserve()` returns how long the caller
+ * must wait for its slot, or null when that wait would exceed `maxWaitMs`.
+ */
+export function createMinIntervalGate(options: { intervalMs: number; maxWaitMs: number; now?: () => number }) {
+  const now = options.now ?? Date.now;
+  let nextFreeAt = Number.NEGATIVE_INFINITY;
+  return {
+    reserve(): number | null {
+      const at = now();
+      const slot = Math.max(at, nextFreeAt);
+      const wait = slot - at;
+      if (wait > options.maxWaitMs) return null;
+      nextFreeAt = slot + options.intervalMs;
+      return wait;
+    },
+  };
+}
+
+let config = configFromEnv(process.env);
+let nominatimGate = gateFor(config);
+
+function gateFor(cfg: GeocodingConfig) {
+  return createMinIntervalGate({ intervalMs: cfg.nominatimMinIntervalMs, maxWaitMs: cfg.nominatimMaxWaitMs });
+}
+
+function isPublicNominatim(): boolean {
+  try {
+    return new URL(config.nominatimUrl).hostname === PUBLIC_NOMINATIM_HOST;
+  } catch {
+    return false;
+  }
+}
+
+/** Public Nominatim forbids autocomplete; only a self-hosted instance may serve searches. */
+function nominatimSearchAllowed(): boolean {
+  return !isPublicNominatim();
+}
+
+function upstreamUrl(base: string, path: string, params: URLSearchParams): string {
+  return `${base.replace(/\/+$/, "")}${path}?${params.toString()}`;
+}
+
+/** Override settings (tests, tooling). Clears cached responses. */
+export function configureGeocoding(overrides: Partial<GeocodingConfig>) {
+  config = { ...config, ...overrides };
+  nominatimGate = gateFor(config);
+  clearGeocodingCaches();
+}
+
+/** Re-read settings from the environment and drop all cached state. */
+export function resetGeocoding() {
+  config = configFromEnv(process.env);
+  nominatimGate = gateFor(config);
+  clearGeocodingCaches();
+}
 
 /** Nominatim `accept-language` value, e.g. "pt-BR" -> "pt-BR,pt,en" so names never come back in native script. */
 function nominatimAcceptLanguage(lang?: string): string {
@@ -30,9 +118,32 @@ function photonLang(lang?: string): string | undefined {
 const DISCOVERY_ADMIN_LAYERS = ["country", "state", "city", "district", "locality"] as const;
 const DISCOVERY_LOCAL_LAYERS = ["city", "district", "locality"] as const;
 
-interface CacheEntry<T> {
-  value: T;
-  expiresAt: number;
+/** Small TTL + LRU cache: reads refresh recency, inserts past capacity evict the stalest key. */
+class TtlLruCache<T> {
+  private readonly entries = new Map<string, { value: T; expiresAt: number }>();
+
+  get(key: string): T | undefined {
+    const entry = this.entries.get(key);
+    if (!entry) return undefined;
+    this.entries.delete(key);
+    if (Date.now() > entry.expiresAt) return undefined;
+    this.entries.set(key, entry);
+    return entry.value;
+  }
+
+  set(key: string, value: T, ttlMs: number) {
+    this.entries.delete(key);
+    while (this.entries.size >= Math.max(1, config.cacheMaxEntries)) {
+      const oldestKey = this.entries.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.entries.delete(oldestKey);
+    }
+    this.entries.set(key, { value, expiresAt: Date.now() + ttlMs });
+  }
+
+  clear() {
+    this.entries.clear();
+  }
 }
 
 interface RankedPlaceCandidate {
@@ -41,30 +152,25 @@ interface RankedPlaceCandidate {
   source: "nominatim" | "photon";
 }
 
-const searchCache = new Map<string, CacheEntry<GeoPlaceDto[]>>();
-const reverseCache = new Map<string, CacheEntry<GeoPlaceDto | null>>();
-const ipCache = new Map<string, CacheEntry<IpLocationDto | null>>();
+const searchCache = new TtlLruCache<GeoPlaceDto[]>();
+const reverseCache = new TtlLruCache<GeoPlaceDto | null>();
+const ipCache = new TtlLruCache<IpLocationDto | null>();
 const inFlightSearches = new Map<string, Promise<GeoPlaceDto[]>>();
 
-function getCached<T>(map: Map<string, CacheEntry<T>>, key: string): T | undefined {
-  const entry = map.get(key);
-  if (!entry) return undefined;
-  if (Date.now() > entry.expiresAt) {
-    map.delete(key);
-    return undefined;
-  }
-  map.delete(key);
-  map.set(key, entry);
-  return entry.value;
+function clearGeocodingCaches() {
+  searchCache.clear();
+  reverseCache.clear();
+  ipCache.clear();
+  inFlightSearches.clear();
 }
 
-function setCached<T>(map: Map<string, CacheEntry<T>>, key: string, value: T) {
-  if (map.has(key)) map.delete(key);
-  if (map.size >= MAX_CACHE_ENTRIES) {
-    const oldestKey = map.keys().next().value;
-    if (oldestKey !== undefined) map.delete(oldestKey);
-  }
-  map.set(key, { value, expiresAt: Date.now() + CACHE_TTL_MS });
+function getCached<T>(cache: TtlLruCache<T>, key: string): T | undefined {
+  return cache.get(key);
+}
+
+function setCached<T>(cache: TtlLruCache<T>, key: string, value: T) {
+  const empty = value === null || (Array.isArray(value) && value.length === 0);
+  cache.set(key, value, empty ? config.emptyCacheTtlMs : config.cacheTtlMs);
 }
 
 interface PhotonFeature {
@@ -553,7 +659,7 @@ async function fetchJsonWithTimeout<T>(
   try {
     const res = await fetch(url, {
       headers: {
-        "User-Agent": USER_AGENT,
+        "User-Agent": config.userAgent,
         Accept: "application/json",
       },
       signal: controller.signal,
@@ -593,7 +699,7 @@ async function searchPhoton(
     }
   }
   const data = await fetchJsonWithTimeout<{ features?: PhotonFeature[] }>(
-    `https://photon.komoot.io/api/?${params.toString()}`,
+    upstreamUrl(config.photonUrl, "/api/", params),
   );
   if (!data?.features) return [];
   return data.features
@@ -614,13 +720,26 @@ async function searchNominatim(
     limit: String(limit),
     "accept-language": nominatimAcceptLanguage(lang),
   });
-  const data = await fetchJsonWithTimeout<NominatimItem[]>(
-    `https://nominatim.openstreetmap.org/search?${params.toString()}`,
-  );
+  const data = await fetchNominatim<NominatimItem[]>("/search", params);
   if (!Array.isArray(data)) return [];
   return data
     .map((item, idx) => normalizeNominatimItem(item, idx, mode))
     .filter((p): p is RankedPlaceCandidate => Boolean(p));
+}
+
+/**
+ * Every Nominatim request goes through here. Calls to the public instance are spaced by the
+ * gate: a request waits for the next free slot when it is close, and skips Nominatim (callers
+ * treat that like "no result") when the queue is already longer than nominatimMaxWaitMs. That
+ * keeps us within the 1 request/second policy without letting a burst pile up slow requests.
+ */
+async function fetchNominatim<T>(path: string, params: URLSearchParams): Promise<T | null> {
+  if (isPublicNominatim()) {
+    const wait = nominatimGate.reserve();
+    if (wait === null) return null;
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+  return fetchJsonWithTimeout<T>(upstreamUrl(config.nominatimUrl, path, params));
 }
 
 async function searchBrazilianCep(cepDigits: string): Promise<GeoPlaceDto[]> {
@@ -637,7 +756,7 @@ async function searchBrazilianCep(cepDigits: string): Promise<GeoPlaceDto[]> {
   const queryText = [street, neighborhood, city, state, "Brasil"].filter(Boolean).join(", ");
 
   let geo = await searchPhoton(queryText, 3);
-  if (geo.length === 0) {
+  if (geo.length === 0 && nominatimSearchAllowed()) {
     geo = await searchNominatim(queryText, 3);
   }
   const best = geo[0]?.place;
@@ -707,8 +826,11 @@ export async function searchAddresses(opts: {
       // 1) Nominatim (Wikipedia/Wikidata importance ranking — puts Brazil, Portugal, Lisbon, Tokyo #1)
       // 2) Global Photon filtered strictly to admin layers (country/state/city/district/locality — nails partial prefixes)
       // 3) Biased local Photon admin layers (ensures local neighborhoods like Pinheiros, São Paulo surface immediately)
+      // (1) only runs against a self-hosted Nominatim: the public one forbids autocomplete.
       const [nomResults, globalAdminPhoton, localAdminPhoton] = await Promise.all([
-        searchNominatim(q, Math.max(limit, 6), "discovery", lang),
+        nominatimSearchAllowed()
+          ? searchNominatim(q, Math.max(limit, 6), "discovery", lang)
+          : Promise.resolve([] as RankedPlaceCandidate[]),
         searchPhoton(q, Math.max(limit, 6), { layers: DISCOVERY_ADMIN_LAYERS, lang }),
         bias
           ? searchPhoton(q, 4, {
@@ -736,7 +858,7 @@ export async function searchAddresses(opts: {
 
     // Address / event-creation mode: exact streets, venues, house numbers biased near user
     let results = await searchPhoton(q, limit, { bias, lang });
-    if (results.length < 2) {
+    if (results.length < 2 && nominatimSearchAllowed()) {
       const fallback = await searchNominatim(q, limit, "address", lang);
       results = [...results, ...fallback];
     }
@@ -764,15 +886,17 @@ export async function reverseGeocodePoint(lat: number, lng: number): Promise<Geo
   if (cached !== undefined) return cached;
 
   const photonData = await fetchJsonWithTimeout<{ features?: PhotonFeature[] }>(
-    `https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}`,
+    upstreamUrl(config.photonUrl, "/reverse", new URLSearchParams({ lat: String(lat), lon: String(lng) })),
   );
   let place = photonData?.features?.[0]
     ? normalizePhotonFeature(photonData.features[0], 0)?.place ?? null
     : null;
 
   if (!place) {
-    const nomData = await fetchJsonWithTimeout<NominatimItem>(
-      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&lat=${lat}&lon=${lng}`,
+    // A single lookup on an explicit user action (map pin), so public Nominatim is allowed here.
+    const nomData = await fetchNominatim<NominatimItem>(
+      "/reverse",
+      new URLSearchParams({ format: "jsonv2", addressdetails: "1", lat: String(lat), lon: String(lng) }),
     );
     if (nomData && nomData.lat && nomData.lon) {
       place = normalizeNominatimItem(nomData, 0, "address")?.place ?? null;

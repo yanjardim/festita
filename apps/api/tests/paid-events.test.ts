@@ -30,6 +30,7 @@ describe("Paid events: payments core, ticketing, refunds and waitlist offers", (
       publicApiUrl: "http://localhost:4000",
       uploadsDir: path.join(os.tmpdir(), "festita-test-uploads"),
       payments: { sandboxConfirmDelayMs: 0, platformFeeBps: 500 },
+      platformAdminEmails: ["paid-admin@festita.com"],
     });
   });
 
@@ -503,6 +504,32 @@ describe("Paid events: payments core, ticketing, refunds and waitlist offers", (
     expect(deleted!.eventId).toBeNull();
     const history = await json<{ tickets: MyTicketDto[] }>(await req("/api/v1/tickets/me", { token: buyer2.token }), 200);
     expect(history.tickets[0]!.eventTitle).toBe("Never Mind");
+  });
+
+  it("refunds buyers and stops sales when an admin takes a paid event down", async () => {
+    const admin = await registerUser("paid-admin@festita.com", "Admin Paid");
+    const host = await registerUser("host-takedown@festita.com", "Host Takedown");
+    const buyer = await registerUser("buyer-takedown@festita.com", "Buyer Takedown");
+    const late = await registerUser("late-takedown@festita.com", "Late Buyer");
+    await onboardHost(host.token);
+    const evt = await createEvent(host.token, { title: "Golpe do Ingresso" });
+    await setPaid(host.token, evt.slug, 3000, "none");
+    const order = await buyWithCard(buyer.token, evt.slug);
+
+    await json(
+      await req("/api/v1/admin/content/remove", { method: "POST", token: admin.token, body: { targetType: "event", targetId: evt.id } }),
+      200,
+    );
+    await settle();
+
+    const [refunded] = await bundle.db.select().from(ticketOrders).where(eq(ticketOrders.id, order.id));
+    expect(refunded!.status).toBe("refunded");
+    const [row] = await bundle.db.select().from(events).where(eq(events.id, evt.id));
+    expect(row!.status).toBe("cancelled");
+    // Nobody can buy into a removed event, even with the slug.
+    expect((await req(`/api/v1/events/${evt.slug}/tickets/checkout`, { method: "POST", token: late.token, body: {} })).status).toBe(404);
+    // The host keeps access to the sales record.
+    expect((await req(`/api/v1/events/${evt.slug}/sales`, { token: host.token })).status).toBe(200);
   });
 
   it("rejects forged webhooks and ignores replays", async () => {

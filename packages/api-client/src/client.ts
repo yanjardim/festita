@@ -1,4 +1,5 @@
 import type {
+  AccountDeletionBlockerDto,
   AuthResponse,
   AuthUser,
   BringItemDto,
@@ -69,6 +70,15 @@ import type {
   SendCommunityDirectInviteInput,
   UpdateCommunityInput,
   UpdateCommunityPostModerationInput,
+  AdminReportDto,
+  AdminReportsQuery,
+  AdminReportsResponse,
+  BlockedUserDto,
+  CreateReportInput,
+  CreateReportResponse,
+  RemoveContentInput,
+  SuspendUserInput,
+  UpdateReportInput,
 } from "@festita/shared";
 
 export class ApiError extends Error {
@@ -264,6 +274,50 @@ export class FestitaClient {
 
   async me(): Promise<{ user: AuthUser }> {
     return this.request<{ user: AuthUser }>("/api/v1/auth/me");
+  }
+
+  // --- Account lifecycle ---
+
+  /** Emails a reset link if the address has an account. Always resolves the same way (no account probing). */
+  async requestPasswordReset(email: string): Promise<void> {
+    await this.request<unknown>("/api/auth/request-password-reset", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
+  }
+
+  /** Sets a new password with the token from the reset email. Signs out every other session. */
+  async resetPassword(token: string, newPassword: string): Promise<void> {
+    await this.request<unknown>("/api/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({ token, newPassword }),
+    });
+  }
+
+  /** Re-sends the verification link to the signed-in user's email. */
+  async sendVerificationEmail(email: string): Promise<void> {
+    await this.request<unknown>("/api/auth/send-verification-email", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
+  }
+
+  /** What has to be resolved before the account can be deleted (empty when nothing). */
+  async getAccountDeletionBlockers(): Promise<{ blockers: AccountDeletionBlockerDto[] }> {
+    return this.request<{ blockers: AccountDeletionBlockerDto[] }>("/api/v1/me/deletion-blockers");
+  }
+
+  /**
+   * Permanently deletes the signed-in account (password required for email accounts),
+   * then drops the local session. Throws ApiError with code "invalid_password" or a
+   * blocker code ("owns_community", "paid_event_has_sales", "has_upcoming_tickets").
+   */
+  async deleteAccount(password: string): Promise<void> {
+    await this.request<void>("/api/v1/me", {
+      method: "DELETE",
+      body: JSON.stringify({ password }),
+    });
+    if (this.tokenStore) await this.tokenStore.clearTokens();
   }
 
   async updateProfile(input: UpdateProfileInput): Promise<{ user: AuthUser }> {
@@ -1199,6 +1253,69 @@ export class FestitaClient {
     return this.request(`/api/v1/events/${encodeURIComponent(slug)}/check-in`, {
       method: "POST",
       body: JSON.stringify({ token: tokenOrRsvpId }),
+    });
+  }
+
+  // --- Trust & Safety: reports and blocking ---
+  /** Reports content or a person to the Festita team. Repeats while a report is open are deduped. */
+  async createReport(input: CreateReportInput): Promise<CreateReportResponse> {
+    return this.request("/api/v1/reports", { method: "POST", body: JSON.stringify(input) });
+  }
+
+  async listBlockedUsers(): Promise<{ blocks: BlockedUserDto[] }> {
+    return this.request("/api/v1/blocks");
+  }
+
+  async blockUser(userId: string): Promise<{ block: BlockedUserDto }> {
+    return this.request(`/api/v1/blocks/${encodeURIComponent(userId)}`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  }
+
+  async unblockUser(userId: string): Promise<void> {
+    return this.request(`/api/v1/blocks/${encodeURIComponent(userId)}`, { method: "DELETE" });
+  }
+
+  // --- Platform admin (moderation) ---
+  async getAdminStatus(): Promise<{ isAdmin: boolean }> {
+    return this.request("/api/v1/admin/me");
+  }
+
+  async listAdminReports(query: AdminReportsQuery = {}, options?: { signal?: AbortSignal }): Promise<AdminReportsResponse> {
+    const qs = new URLSearchParams();
+    if (query.status) qs.set("status", query.status);
+    if (query.targetType) qs.set("targetType", query.targetType);
+    if (query.limit) qs.set("limit", String(query.limit));
+    const suffix = qs.size > 0 ? `?${qs.toString()}` : "";
+    return this.request(`/api/v1/admin/reports${suffix}`, { signal: options?.signal });
+  }
+
+  async updateAdminReport(reportId: string, input: UpdateReportInput): Promise<{ report: AdminReportDto }> {
+    return this.request(`/api/v1/admin/reports/${encodeURIComponent(reportId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async removeReportedContent(input: RemoveContentInput): Promise<{ removed: boolean; resolvedReports: number }> {
+    return this.request("/api/v1/admin/content/remove", { method: "POST", body: JSON.stringify(input) });
+  }
+
+  async suspendUser(
+    userId: string,
+    input: SuspendUserInput = {},
+  ): Promise<{ userId: string; suspendedAt: string; resolvedReports: number }> {
+    return this.request(`/api/v1/admin/users/${encodeURIComponent(userId)}/suspend`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async unsuspendUser(userId: string): Promise<{ userId: string }> {
+    return this.request(`/api/v1/admin/users/${encodeURIComponent(userId)}/unsuspend`, {
+      method: "POST",
+      body: JSON.stringify({}),
     });
   }
 }

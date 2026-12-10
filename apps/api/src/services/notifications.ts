@@ -10,6 +10,7 @@ import type { AppDb } from "../db/client.js";
 import { communities, communityMembers, notifications, users } from "../db/schema.js";
 import { newId } from "../lib/auth.js";
 import { toUserSummary } from "./events.js";
+import { notBlockedByViewer } from "./safety.js";
 
 export interface CreateNotificationInput {
   userId: string;
@@ -97,7 +98,13 @@ export async function getUnreadNotificationCount(db: AppDb, userId: string): Pro
   const [row] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(notifications)
-    .where(and(eq(notifications.userId, userId), isNull(notifications.readAt)));
+    .where(
+      and(
+        eq(notifications.userId, userId),
+        isNull(notifications.readAt),
+        notBlockedByViewer(userId, notifications.actorId),
+      ),
+    );
   return Number(row?.n ?? 0);
 }
 
@@ -110,7 +117,8 @@ export async function listUserNotifications(
     db
       .select()
       .from(notifications)
-      .where(eq(notifications.userId, userId))
+      // Nothing from people this person blocked.
+      .where(and(eq(notifications.userId, userId), notBlockedByViewer(userId, notifications.actorId)))
       .orderBy(desc(notifications.createdAt))
       .limit(Math.min(Math.max(limit, 1), 100)),
     getUnreadNotificationCount(db, userId),

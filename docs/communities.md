@@ -4,7 +4,7 @@ A community is a lasting group (a run club, a book club, a collective) that host
 has its own discussions and polls between them. People join a community once and see everything it
 does in one place.
 
-Status: product rules agreed 2026-12-07. Design (plan + mockups) comes next, then implementation.
+Status: product rules agreed 2026-12-07. Implemented on API, web and mobile (2026-12-08).
 
 ## Product rules
 
@@ -34,7 +34,7 @@ Four tabs: **Feed**, **Events**, **Members**, **About**.
 | Polls | A post type in the feed (can be replied to, pinned and reacted to). Optional multiple choice, closing date, and hiding results until you vote. Event polls stay separate. |
 | Announcements | An admin-only post type that is pinned. |
 | Posting setting | Who can start threads and polls: "All members" (the default) or "Moderators and admins only". Replies and votes are always open to members. |
-| Moderation | Moderators and admins remove posts and replies, pin and lock threads, and remove or ban members. Members can report a post to that community's moderators. Reports to the platform and blocking between users come later. |
+| Moderation | Moderators and admins remove posts and replies, pin and lock threads, and remove or ban members. Members can report a post to that community's moderators. Anyone signed in can also report a post, reply or the community itself to Festita (reviewed at `/admin/denuncias`), and block its author; blocked people's posts and replies are hidden from the blocker. |
 | Identity | Cover and avatar (uploaded, or one of the cover presets) plus one accent from a curated set of about 8 that work with the Festita brand. The rest of the interface stays Festita. |
 
 ## Notifications
@@ -59,8 +59,9 @@ community can be muted.
 
 ## Technical defaults
 
-* Tables are added as hand-written `SCHEMA_STATEMENTS` in `apps/api/src/db/client.ts`, like the
-  rest of the schema.
+* Tables were added as hand-written statements, which now live in the baseline migration
+  (`apps/api/src/db/migrations/0001_baseline.ts`). New schema changes go in new migrations; see
+  [`docs/database.md`](database.md).
 * Live updates: `GET /api/v1/communities/:slug/stream` uses the same SSE refetch-on-ping pattern as
   the event chat (`apps/api/src/lib/sse.ts`).
 * Images use the existing upload pipeline (`apps/api/src/lib/storage.ts`).

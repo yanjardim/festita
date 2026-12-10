@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
@@ -99,6 +99,8 @@ export interface UploadStorage {
     filename: string,
     width: number,
   ): Promise<{ buffer: Buffer; contentType: string } | null>;
+  /** Deletes an upload and its cached renditions. Unknown or unsafe names are ignored. */
+  removeUpload(filename: string): Promise<void>;
 }
 
 export function createLocalStorage(uploadsDir: string): UploadStorage {
@@ -202,5 +204,19 @@ export function createLocalStorage(uploadsDir: string): UploadStorage {
     saveBuffer,
     readCover,
     readCoverVariant,
+    async removeUpload(filename: string) {
+      const safe = resolveSafeName(filename);
+      if (!safe) return;
+      await rm(path.join(uploadsDir, safe), { force: true });
+      const stem = `${path.basename(safe, path.extname(safe))}.w`;
+      try {
+        const cached = await readdir(variantsDir);
+        await Promise.all(
+          cached.filter((name) => name.startsWith(stem)).map((name) => rm(path.join(variantsDir, name), { force: true })),
+        );
+      } catch {
+        // No variants cached.
+      }
+    },
   };
 }

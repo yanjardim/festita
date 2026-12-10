@@ -26,6 +26,7 @@ import {
   MapPin,
   Megaphone,
   MessageCircle,
+  MoreHorizontal,
   Plus,
   BarChart3,
   PackageCheck,
@@ -58,6 +59,7 @@ import { MobilePaidAdmission } from "@/components/payments/MobilePaidAdmission";
 import { EventConversation } from "@/components/ui/EventConversation";
 import { MobileCommunityPennant } from "@/components/communities/MobileCommunityPennant";
 import { useEventStream } from "@/lib/event-stream";
+import { useMobileSafety } from "@/components/safety/MobileSafety";
 
 const C = festitaColors.light;
 const HERO_HEIGHT = 286;
@@ -102,6 +104,7 @@ export default function MobileEventDetailScreen() {
 
   // Live: RSVPs, polls, bring list and chat changes from other people refresh the screen.
   useEventStream(slug, () => void refetch());
+  const safety = useMobileSafety({ onBlocked: () => void refetch() });
 
   const openChat = React.useCallback(() => {
     if (!slug) return;
@@ -972,7 +975,7 @@ export default function MobileEventDetailScreen() {
             styles.collapsedTitleWrap,
             {
               paddingTop: insets.top,
-              paddingRight: event.canManage ? 124 : 18,
+              paddingRight: event.canManage ? 124 : user ? 64 : 18,
             },
             collapsedTitleStyle,
           ]}
@@ -1011,7 +1014,19 @@ export default function MobileEventDetailScreen() {
             <Text style={styles.managePillText}>{t("manage.button")}</Text>
           </Pressable>
         )}
+        {!event.canManage && user ? (
+          <Pressable
+            onPress={() => safety.openMenu({ type: "event", id: event.id }, event.host)}
+            style={styles.backCircle}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={t("safety.moreActions")}
+          >
+            <MoreHorizontal size={20} color="#FFFFFF" />
+          </Pressable>
+        ) : null}
       </View>
+      {safety.element}
     </View>
   );
 }

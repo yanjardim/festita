@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { bearer } from "better-auth/plugins";
 import { expo } from "@better-auth/expo";
@@ -7,8 +8,15 @@ import { sanitizeHandle } from "@festita/shared";
 import type { AppDb } from "../db/client.js";
 import { accounts, sessions, users, verifications } from "../db/schema.js";
 import { generateOpaqueToken } from "./auth.js";
+import { CLIENT_IP_HEADER } from "./rate-limit.js";
 import { isDevelopmentOrigin, isNativeAppOrigin } from "./origins.js";
 import { claimGuestRecordsForUser } from "../services/events.js";
+import type { Mailer } from "./mailer.js";
+import { mailLocaleFromRequest, renderPasswordResetEmail, renderVerifyEmail } from "./mail-templates.js";
+
+/** Reset links are short-lived and single-use. */
+export const RESET_PASSWORD_TOKEN_TTL_SECONDS = 30 * 60;
+export const EMAIL_VERIFICATION_TTL_SECONDS = 24 * 60 * 60;
 
 export interface BetterAuthConfig {
   db: AppDb;
@@ -16,6 +24,9 @@ export interface BetterAuthConfig {
   publicApiUrl: string;
   publicWebUrl: string;
   allowedOrigins?: Iterable<string>;
+  /** Better Auth's built-in per-IP limiter (off in tests). */
+  rateLimitEnabled?: boolean;
+  mailer: Mailer;
 }
 
 export interface FestitaAuthSession {
@@ -34,11 +45,14 @@ export interface FestitaAuth {
   handler: (request: Request) => Promise<Response>;
   api: {
     getSession: (input: { headers: Headers }) => Promise<FestitaAuthSession | null>;
+    /** Checks the signed-in user's current password; throws (APIError) when it doesn't match. */
+    verifyPassword: (input: { body: { password: string }; headers: Headers }) => Promise<{ status: boolean }>;
   };
 }
 
 export function createBetterAuth(config: BetterAuthConfig): FestitaAuth {
-  const { db, secret, publicApiUrl, publicWebUrl, allowedOrigins = [] } = config;
+  const { db, secret, publicApiUrl, publicWebUrl, allowedOrigins = [], mailer } = config;
+  const webBase = publicWebUrl.replace(/\/+$/, "");
   const isProd = process.env.NODE_ENV === "production";
   const allowDevOrigins = !isProd;
   const configuredOrigins = [...allowedOrigins];
@@ -61,15 +75,73 @@ export function createBetterAuth(config: BetterAuthConfig): FestitaAuth {
       minPasswordLength: 8,
       maxPasswordLength: 128,
       autoSignIn: true,
+      // Never blocks sign-in for now; verification gates guest-record claiming instead.
+      requireEmailVerification: false,
+      resetPasswordTokenExpiresIn: RESET_PASSWORD_TOKEN_TTL_SECONDS,
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: async ({ user, token }, request) => {
+        // Link straight to the web reset page (mobile opens it in the browser too).
+        const url = `${webBase}/redefinir-senha?token=${encodeURIComponent(token)}`;
+        const mail = renderPasswordResetEmail({
+          locale: mailLocaleFromRequest(request),
+          name: (user as { displayName?: string | null }).displayName ?? user.name,
+          url,
+          expiresInMinutes: RESET_PASSWORD_TOKEN_TTL_SECONDS / 60,
+        });
+        await mailer.sendMail({ to: user.email, ...mail });
+      },
+    },
+    emailVerification: {
+      sendOnSignUp: true,
+      autoSignInAfterVerification: false,
+      expiresIn: EMAIL_VERIFICATION_TTL_SECONDS,
+      sendVerificationEmail: async ({ user, token }, request) => {
+        const callbackURL = `${webBase}/verificar-email`;
+        const url = `${publicApiUrl.replace(/\/+$/, "")}/api/auth/verify-email?token=${encodeURIComponent(token)}&callbackURL=${encodeURIComponent(callbackURL)}`;
+        const mail = renderVerifyEmail({
+          locale: mailLocaleFromRequest(request),
+          name: (user as { displayName?: string | null }).displayName ?? user.name,
+          url,
+        });
+        await mailer.sendMail({ to: user.email, ...mail });
+      },
+      // Guest RSVPs/invites made with this email only move to the account once the
+      // person proves they own the inbox (otherwise anyone could sign up with someone
+      // else's email and take over their RSVPs).
+      afterEmailVerification: async (user) => {
+        await claimGuestRecordsForUser(db, user.id, user.email.toLowerCase());
+      },
     },
     session: {
       expiresIn: 60 * 60 * 24 * 30,
       updateAge: 60 * 60 * 24,
     },
+    // Second line of defence behind the API's own limiter (lib/rate-limit.ts), slightly looser
+    // so the API's JSON 429 is what clients normally see.
+    rateLimit: {
+      enabled: config.rateLimitEnabled ?? process.env.NODE_ENV !== "test",
+      storage: "memory",
+      window: 60,
+      max: 200,
+      customRules: {
+        "/sign-in/*": { window: 60, max: 20 },
+        "/sign-up/*": { window: 60, max: 20 },
+        "/request-password-reset": { window: 300, max: 10 },
+        "/forget-password": { window: 300, max: 10 },
+        "/forget-password/*": { window: 300, max: 10 },
+        "/reset-password": { window: 300, max: 10 },
+        "/reset-password/*": { window: 300, max: 10 },
+        "/send-verification-email": { window: 300, max: 10 },
+      },
+    },
     advanced: {
       defaultCookieAttributes: {
         sameSite: "lax",
         secure: isProd,
+      },
+      // Set by app.ts from the socket address (or trusted X-Forwarded-For); clients cannot spoof it.
+      ipAddress: {
+        ipAddressHeaders: [CLIENT_IP_HEADER],
       },
     },
     trustedOrigins: (request) => {
@@ -143,9 +215,33 @@ export function createBetterAuth(config: BetterAuthConfig): FestitaAuth {
           required: false,
           input: false,
         },
+        // Set only by platform admins; `input: false` keeps people from clearing it themselves.
+        suspendedAt: {
+          type: "date",
+          required: false,
+          input: false,
+        },
       },
     },
     databaseHooks: {
+      session: {
+        create: {
+          // Suspended accounts can't start a session (sign-in, sign-up auto sign-in, social).
+          before: async (session) => {
+            const [owner] = await db
+              .select({ suspendedAt: users.suspendedAt })
+              .from(users)
+              .where(eq(users.id, session.userId))
+              .limit(1);
+            if (owner?.suspendedAt) {
+              throw new APIError("FORBIDDEN", {
+                message: "This account is suspended for breaking the Festita Terms.",
+                code: "ACCOUNT_SUSPENDED",
+              });
+            }
+          },
+        },
+      },
       user: {
         create: {
           before: async (user) => {
@@ -206,9 +302,6 @@ export function createBetterAuth(config: BetterAuthConfig): FestitaAuth {
                 calendarToken: generateOpaqueToken(24),
               },
             };
-          },
-          after: async (user) => {
-            await claimGuestRecordsForUser(db, user.id, user.email.toLowerCase());
           },
         },
       },

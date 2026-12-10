@@ -21,6 +21,7 @@ import {
   Users,
 } from "lucide-react";
 import type { CommunityDetailDto } from "@festita/shared";
+import { SafetyMenuButton } from "@/components/safety/SafetyMenuButton";
 import {
   formatShortDate,
   formatTime24,
@@ -614,6 +615,10 @@ function CommunityDetailPage() {
                 >
                   {community.muted ? <BellOff className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
                 </button>
+              )}
+
+              {!community.canAdmin && (
+                <SafetyMenuButton tone="stage" target={{ type: "community", id: community.id }} />
               )}
 
               {community.canAdmin && !isArchived && (

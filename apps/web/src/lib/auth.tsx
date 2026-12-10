@@ -19,6 +19,8 @@ interface AuthContextValue {
   updateProfile: (input: UpdateProfileInput) => Promise<void>;
   uploadAvatar: (file: File) => Promise<void>;
   refreshUser: () => Promise<void>;
+  /** Permanently deletes the account (password required), then drops the local session. */
+  deleteAccount: (password: string) => Promise<void>;
   toast: (message: string, tone?: ToastItem["tone"]) => void;
 }
 
@@ -191,6 +193,13 @@ export function AuthProvider({
     }
   }, [toast]);
 
+  const deleteAccount = React.useCallback(async (password: string) => {
+    await getApiClient().deleteAccount(password);
+    browserTokenStore.clearTokens();
+    syncSessionHintCookie();
+    setUser(null);
+  }, []);
+
   const updateProfile = React.useCallback(async (input: UpdateProfileInput) => {
     const res = await getApiClient().updateProfile(input);
     setUser(res.user);
@@ -216,6 +225,7 @@ export function AuthProvider({
         updateProfile,
         uploadAvatar,
         refreshUser,
+        deleteAccount,
         toast,
       }}
     >

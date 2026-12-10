@@ -68,6 +68,17 @@ import {
 } from "./db/schema.js";
 import { generateOpaqueToken, newId } from "./lib/auth.js";
 import { createBetterAuth } from "./lib/better-auth.js";
+import { installErrorHandling } from "./lib/http-errors.js";
+import {
+  CLIENT_IP_HEADER,
+  MemoryRateLimitStore,
+  createRateLimiter,
+  festitaRateLimitPolicies,
+  getClientIp,
+  parseTrustProxy,
+  resolveRateLimitRules,
+  type RateLimitRules,
+} from "./lib/rate-limit.js";
 import { isDevelopmentOrigin, originOf } from "./lib/origins.js";
 import { lookupIpLocation, reverseGeocodePoint, searchAddresses } from "./lib/geocoding.js";
 import { EventRealtimeHub } from "./lib/sse.js";
@@ -76,6 +87,12 @@ import { clampResponsiveWidth, createLocalStorage } from "./lib/storage.js";
 import { createPaymentProviderRegistry } from "./payments/registry.js";
 import { paymentErrorResponse, registerPaymentRoutes } from "./payments/routes.js";
 import { registerCommunityRoutes } from "./routes/communities.js";
+import { registerAccountRoutes } from "./routes/account.js";
+import { createAccountService } from "./services/accounts.js";
+import { createMailerFromEnv, type Mailer } from "./lib/mailer.js";
+import { registerSafetyRoutes } from "./routes/safety.js";
+import { createPlatformAdminPolicy } from "./lib/platform-admin.js";
+import { getBlockedPeerIds, isBlockedEitherWay, noBlockBetween } from "./services/safety.js";
 import { PaymentsService } from "./payments/service.js";
 import { TicketingService } from "./services/ticketing.js";
 import { createNotificationsForUsers } from "./services/notifications.js";
@@ -114,6 +131,8 @@ export interface AppConfig {
   publicWebUrl: string;
   publicApiUrl: string;
   uploadsDir: string;
+  /** Transactional email transport (defaults to Resend when configured, else console). */
+  mailer?: Mailer;
   payments?: {
     /** Provider that takes new payments (defaults to PAYMENT_PROVIDER or "sandbox"). */
     activeProvider?: string;
@@ -121,6 +140,16 @@ export interface AppConfig {
     platformFeeBps?: number;
     sandboxConfirmDelayMs?: number;
   };
+  rateLimit?: {
+    /** Defaults to on, except under NODE_ENV=test or with RATE_LIMIT_ENABLED=false. */
+    enabled?: boolean;
+    /** Per-limit overrides; otherwise RATE_LIMIT_<NAME>=max/windowSeconds or the defaults. */
+    rules?: Partial<RateLimitRules>;
+    /** Reverse-proxy hops whose X-Forwarded-For is trusted (defaults to TRUST_PROXY). */
+    trustProxyHops?: number;
+  };
+  /** Platform admin emails (defaults to PLATFORM_ADMIN_EMAILS, comma-separated). */
+  platformAdminEmails?: string[];
 }
 
 const PUBLIC_SHORT_CACHE = "public, max-age=15, stale-while-revalidate=60";
@@ -131,6 +160,7 @@ function toAuthUser(u: typeof users.$inferSelect): AuthUser {
   return {
     id: u.id,
     email: u.email,
+    emailVerified: u.emailVerified,
     handle: u.handle,
     displayName: u.displayName,
     avatarUrl: u.avatarUrl ?? u.image ?? null,
@@ -165,6 +195,8 @@ export function createApp(config: AppConfig) {
     return detail ? ticketing.decorateDetail(detail, viewerUserId) : null;
   }
   const storage = createLocalStorage(uploadsDir);
+  const mailer = config.mailer ?? createMailerFromEnv();
+  const accountService = createAccountService({ db, ticketing, payments, storage, sseHub, mailer });
   const allowedOrigins = new Set<string>(
     [
       publicWebUrl,
@@ -178,14 +210,21 @@ export function createApp(config: AppConfig) {
   const allowDevOrigins = process.env.NODE_ENV !== "production";
   const defaultOrigin = originOf(publicWebUrl) ?? publicWebUrl;
 
+  const rateLimitEnabled =
+    config.rateLimit?.enabled ?? (process.env.NODE_ENV !== "test" && process.env.RATE_LIMIT_ENABLED !== "false");
+  const trustProxyHops = config.rateLimit?.trustProxyHops ?? parseTrustProxy(process.env.TRUST_PROXY);
+
   const auth = createBetterAuth({
     db,
     secret: jwtSecret,
     publicApiUrl,
     publicWebUrl,
     allowedOrigins,
+    rateLimitEnabled,
+    mailer,
   });
   const app = new Hono();
+  installErrorHandling(app, { isProduction: process.env.NODE_ENV === "production" });
 
   // Lightweight security headers on every response.
   app.use("*", async (c, next) => {
@@ -235,10 +274,27 @@ export function createApp(config: AppConfig) {
         "x-skip-oauth-proxy",
         "x-festita-anon-id",
       ],
-      exposeHeaders: ["set-auth-token", "set-cookie"],
+      exposeHeaders: ["set-auth-token", "set-cookie", "Retry-After", "X-Request-Id"],
       allowMethods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
     }),
   );
+
+  // After CORS so 429s stay readable by browsers and preflights are never counted.
+  if (rateLimitEnabled) {
+    const rateLimitStore = new MemoryRateLimitStore();
+    app.use(
+      "*",
+      createRateLimiter({
+        policies: festitaRateLimitPolicies(resolveRateLimitRules(process.env, config.rateLimit?.rules)),
+        store: rateLimitStore,
+        trustProxyHops,
+        resolveUserId: async (c) => {
+          if (!c.req.header("authorization") && !c.req.header("cookie")) return null;
+          return (await resolveSession(c))?.userId ?? null;
+        },
+      }),
+    );
+  }
 
   function resolveAnonId(c: Context): string | null {
     const raw = c.req.header("x-festita-anon-id")?.trim();
@@ -246,9 +302,22 @@ export function createApp(config: AppConfig) {
     return raw;
   }
 
-  async function resolveSession(c: Context) {
+  // Memoized per request: the rate limiter and the route handler share one session lookup.
+  const sessionLookups = new WeakMap<Request, ReturnType<typeof lookupSession>>();
+  function resolveSession(c: Context) {
+    let lookup = sessionLookups.get(c.req.raw);
+    if (!lookup) {
+      lookup = lookupSession(c);
+      sessionLookups.set(c.req.raw, lookup);
+    }
+    return lookup;
+  }
+
+  async function lookupSession(c: Context) {
     const session = await auth.api.getSession({ headers: c.req.raw.headers });
     if (!session?.user) return null;
+    // Suspended accounts lose their sessions on suspension; this also covers any that linger.
+    if ((session.user as { suspendedAt?: unknown }).suspendedAt) return null;
     const handle = (session.user as { handle?: string }).handle ?? "";
     return {
       userId: session.user.id,
@@ -303,6 +372,42 @@ export function createApp(config: AppConfig) {
     isAllowedReturnUrl,
   });
 
+  registerSafetyRoutes(app, {
+    db,
+    sseHub,
+    adminPolicy: createPlatformAdminPolicy({ emails: config.platformAdminEmails }),
+    requireSession,
+    takedownHooks: {
+      // A taken-down event is gone for everyone, so ticket buyers get their money back
+      // and upcoming attendees are told, the same way a host cancellation works.
+      async onEventsRemoved(removed, adminId) {
+        const now = new Date();
+        for (const evt of removed) {
+          await ticketing.refundAllForEvent(evt, "event_cancelled", adminId);
+          if (evt.status === "cancelled" || evt.startsAt <= now) continue;
+          await db.update(events).set({ status: "cancelled", updatedAt: new Date() }).where(eq(events.id, evt.id));
+          const attendees = await db
+            .select({ userId: rsvps.userId })
+            .from(rsvps)
+            .where(and(eq(rsvps.eventId, evt.id), inArray(rsvps.status, ["going", "maybe", "waitlisted"])));
+          await createNotificationsForUsers(
+            db,
+            attendees.map((r) => r.userId).filter((id): id is string => Boolean(id)),
+            {
+              type: "event_cancelled",
+              title: `${evt.title} foi cancelado`,
+              body: "Este evento foi removido pela equipe da Festita por violar as regras da plataforma. Ingressos pagos serão reembolsados.",
+              actorId: null,
+              eventId: evt.id,
+              linkPath: "/calendar",
+              excludeUserId: evt.hostId,
+            },
+          );
+        }
+      },
+    },
+  });
+
   registerCommunityRoutes(app, {
     db,
     sseHub,
@@ -314,11 +419,20 @@ export function createApp(config: AppConfig) {
     isAllowedReturnUrl,
   });
 
+  registerAccountRoutes(app, { db, auth, accounts: accountService, requireSession });
+
   // --- Health ---
   app.get("/health", (c) => c.json({ ok: true, service: "festita-api", auth: "better-auth", timestamp: new Date().toISOString() }));
 
   // --- Better Auth Handler (/api/auth/*) ---
-  app.on(["POST", "GET"], "/api/auth/*", (c) => auth.handler(c.req.raw));
+  // Better Auth's own limiter reads the client IP from a header we set from the trusted address.
+  app.on(["POST", "GET"], "/api/auth/*", (c) => {
+    const headers = new Headers(c.req.raw.headers);
+    const ip = getClientIp(c, trustProxyHops);
+    if (ip === "unknown") headers.delete(CLIENT_IP_HEADER);
+    else headers.set(CLIENT_IP_HEADER, ip);
+    return auth.handler(new Request(c.req.raw, { headers }));
+  });
 
   // --- Profile Routes (backed by Better Auth session) ---
   app.get("/api/v1/auth/me", async (c) => {
@@ -833,7 +947,7 @@ export function createApp(config: AppConfig) {
         neighborhood: events.neighborhood,
       })
       .from(events)
-      .where(and(eq(events.status, "published"), eq(events.visibility, "public")))
+      .where(and(eq(events.status, "published"), eq(events.visibility, "public"), isNull(events.removedAt)))
       .orderBy(desc(events.updatedAt))
       .limit(5000);
     c.header("Cache-Control", PUBLIC_LONG_CACHE);
@@ -1116,7 +1230,7 @@ export function createApp(config: AppConfig) {
     const session = await resolveSession(c);
     const slug = c.req.param("slug");
     const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
-    if (!evt) return c.json({ error: "Event not found." }, 404);
+    if (!evt || evt.removedAt) return c.json({ error: "Event not found." }, 404);
     if (evt.status === "cancelled") {
       return c.json({ error: "This event has been cancelled." }, 400);
     }
@@ -1308,6 +1422,9 @@ export function createApp(config: AppConfig) {
       for (const m of members) targetUserIds.add(m.memberUserId);
     }
     targetUserIds.delete(session.userId);
+    // No direct invites to or from people with a block between them.
+    const blockedPeers = await getBlockedPeerIds(db, session.userId);
+    for (const id of blockedPeers) targetUserIds.delete(id);
 
     const existingInvites = await db.select().from(eventInvites).where(eq(eventInvites.eventId, evt.id));
     const alreadyInvitedUsers = new Set(existingInvites.map((i) => i.inviteeUserId).filter(Boolean));
@@ -1329,6 +1446,7 @@ export function createApp(config: AppConfig) {
       const email = rawEmail.toLowerCase();
       if (!alreadyInvitedEmails.has(email)) {
         const [matchedUser] = await db.select().from(users).where(eq(users.email, email)).limit(1);
+        if (matchedUser && blockedPeers.has(matchedUser.id)) continue;
         toInsert.push({
           id: newId("inv"),
           eventId: evt.id,
@@ -1660,7 +1778,7 @@ export function createApp(config: AppConfig) {
   // --- Event chat (messenger timeline; posting, replying and reacting need an account) ---
   async function loadChatEvent(c: Context, slug: string) {
     const [evt] = await db.select().from(events).where(eq(events.slug, slug)).limit(1);
-    if (!evt) return { error: c.json({ error: "Event not found." }, 404) } as const;
+    if (!evt || evt.removedAt) return { error: c.json({ error: "Event not found." }, 404) } as const;
     if (!evt.discussionEnabled) {
       return { error: c.json({ error: "The host turned off the chat for this event." }, 403) } as const;
     }
@@ -1805,7 +1923,7 @@ export function createApp(config: AppConfig) {
         ? await db
             .select()
             .from(events)
-            .where(inArray(events.id, [...allIds]))
+            .where(and(inArray(events.id, [...allIds]), isNull(events.removedAt)))
             .orderBy(asc(events.startsAt))
         : [];
 
@@ -1899,7 +2017,7 @@ export function createApp(config: AppConfig) {
         ? await db
             .select()
             .from(events)
-            .where(and(inArray(events.id, eventIds), eq(events.status, "published")))
+            .where(and(inArray(events.id, eventIds), eq(events.status, "published"), isNull(events.removedAt)))
             .orderBy(asc(events.startsAt))
         : [];
 
@@ -1958,7 +2076,18 @@ export function createApp(config: AppConfig) {
       .filter((x): x is FriendshipDto => x !== null);
 
     const connectedSet = new Set([session.userId, ...otherIds]);
-    const allUsers = await db.select().from(users).limit(20);
+    const allUsers = await db
+      .select()
+      .from(users)
+      .where(
+        and(
+          ne(users.id, session.userId),
+          isNull(users.deletedAt),
+          isNull(users.suspendedAt),
+          noBlockBetween(session.userId, users.id),
+        ),
+      )
+      .limit(20);
     const suggestions = allUsers.filter((u) => !connectedSet.has(u.id)).slice(0, 6).map(toUserSummary);
 
     return c.json({ friends, suggestions });
@@ -1977,6 +2106,8 @@ export function createApp(config: AppConfig) {
       .where(
         and(
           ne(users.id, session.userId),
+          isNull(users.deletedAt),
+          noBlockBetween(session.userId, users.id),
           or(ilike(users.handle, pattern), ilike(users.displayName, pattern)),
         ),
       )
@@ -1998,8 +2129,11 @@ export function createApp(config: AppConfig) {
       ? await db.select().from(users).where(eq(users.id, parsed.data.targetUserId)).limit(1)
       : await db.select().from(users).where(eq(users.handle, parsed.data.handle!)).limit(1);
 
-    if (!target) return c.json({ error: "Person not found." }, 404);
+    if (!target || target.deletedAt || target.suspendedAt) return c.json({ error: "Person not found." }, 404);
     if (target.id === session.userId) return c.json({ error: "You cannot add yourself." }, 400);
+    if (await isBlockedEitherWay(db, session.userId, target.id)) {
+      return c.json({ error: "You can't add this person.", code: "blocked" }, 403);
+    }
 
     const [existing] = await db
       .select()
@@ -2293,5 +2427,5 @@ export function createApp(config: AppConfig) {
     });
   });
 
-  return Object.assign(app, { services: { payments, ticketing, sandbox } });
+  return Object.assign(app, { services: { payments, ticketing, sandbox, accounts: accountService, mailer } });
 }

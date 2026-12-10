@@ -13,6 +13,7 @@ import { EventPosterArt } from "@/components/ui/FestitaMark";
 import { KeyboardSheetAvoider } from "@/components/ui/keyboard";
 import { ChatRowView } from "@/components/chat/ChatBubbles";
 import { MessageActionsSheet, NativeChatComposer } from "@/components/chat/ChatControls";
+import { useMobileSafety } from "@/components/safety/MobileSafety";
 
 const C = festitaColors.light;
 
@@ -32,6 +33,7 @@ export default function EventChatScreen() {
   });
   const event = data?.event;
   const chat = useMobileEventChat(event);
+  const safety = useMobileSafety({ onBlocked: () => void chat.refetch() });
 
   const [replyTo, setReplyTo] = React.useState<ChatMessageDto | null>(null);
   const [actionsFor, setActionsFor] = React.useState<ChatMessageDto | null>(null);
@@ -185,7 +187,20 @@ export default function EventChatScreen() {
           if (replyTo?.id === m.id) setReplyTo(null);
           void chat.remove(m);
         }}
+        onReport={
+          actionsFor && actionsFor.author?.id !== user?.id
+            ? (m) => safety.report({ type: "event_chat_message", id: m.id, person: m.author })
+            : undefined
+        }
+        onBlock={
+          actionsFor?.author && actionsFor.author.id !== user?.id
+            ? (m) => {
+                if (m.author) safety.block(m.author);
+              }
+            : undefined
+        }
       />
+      {safety.element}
     </View>
   );
 }
