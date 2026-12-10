@@ -1276,6 +1276,7 @@ export async function getEventDetailBySlug(
     startsAt: evt.startsAt.toISOString(),
     endsAt: evt.endsAt ? evt.endsAt.toISOString() : null,
     timezone: evt.timezone,
+    updatedAt: evt.updatedAt.toISOString(),
     venueName: canSeeExactAddress ? evt.venueName : evt.neighborhood,
     neighborhood: evt.neighborhood,
     address: canSeeExactAddress ? evt.address : null,

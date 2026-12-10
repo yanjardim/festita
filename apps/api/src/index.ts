@@ -43,6 +43,18 @@ const ticketSweep = setInterval(() => {
 }, 30_000);
 ticketSweep.unref();
 
+// Product analytics keeps raw events for 400 days; purge on boot and then daily.
+const purgeAnalytics = () =>
+  app.services.analytics
+    .purgeExpired()
+    .then(({ events }) => {
+      if (events > 0) console.log(`[festita-api] Purged ${events} expired analytics events`);
+    })
+    .catch((err) => console.error("[festita-api] analytics purge failed", err));
+void purgeAnalytics();
+const analyticsPurge = setInterval(purgeAnalytics, 24 * 60 * 60 * 1000);
+analyticsPurge.unref();
+
 const server = serve(
   {
     fetch: app.fetch,
@@ -56,6 +68,7 @@ const server = serve(
 
 const shutdown = async () => {
   clearInterval(ticketSweep);
+  clearInterval(analyticsPurge);
   server.close();
   await dbBundle.close();
   process.exit(0);

@@ -16,7 +16,7 @@ export interface RateLimitRule {
   windowMs: number;
 }
 
-export const RATE_LIMIT_NAMES = ["global", "auth", "uploads", "content", "geo", "signals"] as const;
+export const RATE_LIMIT_NAMES = ["global", "auth", "uploads", "content", "geo", "signals", "og", "analytics"] as const;
 export type RateLimitName = (typeof RATE_LIMIT_NAMES)[number];
 export type RateLimitRules = Record<RateLimitName, RateLimitRule>;
 
@@ -33,6 +33,14 @@ export const DEFAULT_RATE_LIMITS: RateLimitRules = {
   geo: { max: 120, windowMs: 60_000 },
   /** Recommendation signal batches. */
   signals: { max: 120, windowMs: 60_000 },
+  /**
+   * Link-preview images (rendered on a cache miss, so CPU-bound). Fetched by link-preview
+   * crawlers and by phones building WhatsApp previews, and normally absorbed by the CDN, so
+   * generous per IP; it only has to stop one client from forcing renders in a loop.
+   */
+  og: { max: 120, windowMs: 60_000 },
+  /** Product analytics batches (clients flush every few seconds and on page hide). */
+  analytics: { max: 60, windowMs: 60_000 },
 };
 
 interface WindowEntry {
@@ -238,5 +246,15 @@ export function festitaRateLimitPolicies(rules: RateLimitRules): RateLimitPolicy
     // Geocoding never needs the session, so key it by IP instead of paying for a lookup per keystroke.
     { name: "geo", rule: rules.geo, methods: ["GET"], match: (path) => path.startsWith("/api/v1/geo/"), keyBy: "ip" },
     { name: "signals", rule: rules.signals, methods: ["POST"], match: (path) => path === "/api/v1/signals" },
+    // Crawlers never send a session, so key by IP and skip the session lookup.
+    { name: "og", rule: rules.og, methods: ["GET"], match: (path) => path.startsWith("/api/v1/og/"), keyBy: "ip" },
+    // Anonymous and cheap to send, so keyed by IP: a session must not buy a bigger budget.
+    {
+      name: "analytics",
+      rule: rules.analytics,
+      methods: ["POST"],
+      match: (path) => path === "/api/v1/analytics/events",
+      keyBy: "ip",
+    },
   ];
 }

@@ -54,10 +54,12 @@ import {
   type EventFormValues,
   type EventVisibility,
   type GeoPlaceDto,
+  parseAnalyticsSource,
 } from "@festita/shared";
 import { festitaColors, festitaCoverPresets, festitaRadii } from "@festita/design-tokens";
 import { formatFriendlyDateTime, formatTime24, normalizeLocale, useTranslation } from "@festita/i18n";
 import { mobileApi, useMobileAuth } from "@/lib/auth";
+import { track } from "@/lib/analytics";
 import { Button } from "@/components/ui/button";
 import { Input, TicketCard } from "@/components/ui/card";
 import { KeyboardFormScrollView } from "@/components/ui/keyboard";
@@ -212,7 +214,10 @@ export default function CreateEventScreen() {
   const { user } = useMobileAuth();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { communityId: routeCommunityId } = useLocalSearchParams<{ communityId?: string }>();
+  const { communityId: routeCommunityId, source: routeSource } = useLocalSearchParams<{
+    communityId?: string;
+    source?: string;
+  }>();
   const keyboardOpen = useKeyboardOpen();
   const messages = useEventFormMessages();
   const schema = React.useMemo(() => createEventFormSchema(messages), [messages]);
@@ -272,6 +277,22 @@ export default function CreateEventScreen() {
       }
     },
   });
+
+  // Each time the form is opened (the tab stays mounted, so on focus), once signed in.
+  // `source` is consumed so a later tap on the tab isn't credited to the same prompt.
+  // Read through a ref: clearing the param must not re-run the effect and count twice.
+  const signedIn = Boolean(user);
+  const routeSourceRef = React.useRef(routeSource);
+  routeSourceRef.current = routeSource;
+  useFocusEffect(
+    React.useCallback(() => {
+      if (!signedIn) return;
+      const raw = routeSourceRef.current;
+      const source = parseAnalyticsSource(raw);
+      track("event_create_started", source ? { source } : undefined);
+      if (raw !== undefined) router.setParams({ source: undefined });
+    }, [signedIn, router]),
+  );
 
   // Assign a fresh random backdrop when entering the Create tab with an untouched form.
   useFocusEffect(

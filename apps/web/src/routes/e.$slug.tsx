@@ -14,7 +14,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
 } from "lucide-react";
-import type { EventCardDto, EventDetailDto } from "@festita/shared";
+import { buildEventViewedProps, getHostCtaVisibility, type EventCardDto, type EventDetailDto } from "@festita/shared";
 import {
   DEFAULT_LOCALE,
   festitaI18n,
@@ -26,9 +26,14 @@ import {
   useTranslation,
 } from "@festita/i18n";
 import { getApiClient } from "@/lib/api";
-import { buildBreadcrumbJsonLd, buildEventJsonLd, buildSeoHead, truncateMeta } from "@/lib/seo";
+import { buildSeoHead } from "@/lib/seo";
+import { buildEventPageHead } from "@/lib/event-seo";
 import { findSeoCategoryById } from "@/lib/seo-catalog";
 import { trackWebEventSignal } from "@/lib/signals";
+import { useAuth } from "@/lib/auth";
+import { track } from "@/lib/analytics";
+import { dismissHostCta, getBrowserStorage, readHostCtaDismissedAt } from "@/lib/host-cta";
+import { HostCtaFooterPrompt, HostCtaRsvpPrompt } from "@/components/HostCtaPrompt";
 import { EventPosterArt } from "@/components/EventPosterArt";
 import { TicketRsvpDock } from "@/components/TicketRsvpDock";
 import { EventHub } from "@/components/EventHub";
@@ -86,37 +91,7 @@ export const Route = createFileRoute("/e/$slug")({
         omitCanonical: true,
       });
     }
-    const isPrivate = evt.visibility !== "public";
-    const catEntry = findSeoCategoryById(evt.category);
-    const when = formatDateRange(evt.startsAt, evt.endsAt, DEFAULT_LOCALE);
-    const title = `${evt.title} em ${evt.neighborhood} — Festita`;
-    const confirmedLabel = festitaI18n.t("common.goingCount", {
-      count: evt.goingCount,
-      lng: DEFAULT_LOCALE,
-    });
-    const fallbackDesc = `${when} em ${evt.neighborhood} (${confirmedLabel}). Veja detalhes e confirme presença no Festita.`;
-    const description = evt.description?.trim()
-      ? truncateMeta(`${evt.description.trim()} · ${when}, ${evt.neighborhood}.`, 160)
-      : fallbackDesc;
-
-    const breadcrumbItems = [
-      { name: "Explorar", path: "/discover" },
-      ...(catEntry ? [{ name: catEntry.labelPt, path: `/eventos/${catEntry.slug}` }] : []),
-      { name: evt.title, path: `/e/${evt.slug}` },
-    ];
-
-    return buildSeoHead({
-      title,
-      description,
-      canonicalUrl: `/e/${evt.slug}`,
-      image: evt.coverUrl,
-      imageAlt: evt.title,
-      noindex: isPrivate,
-      nofollow: isPrivate,
-      jsonLd: isPrivate
-        ? undefined
-        : [buildEventJsonLd(evt), buildBreadcrumbJsonLd(breadcrumbItems)],
-    });
+    return buildEventPageHead(evt);
   },
   component: EventDetailPage,
 });
@@ -202,11 +177,30 @@ function EventDetailPage() {
   const queryClient = useQueryClient();
   const [guestEmail, setGuestEmail] = React.useState("");
   const [scrolledPastPoster, setScrolledPastPoster] = React.useState(false);
+  const { user, loading: authLoading } = useAuth();
+  // "Host your own plan" prompt: shown after this visitor saves an RSVP, hidden for 30 days once dismissed.
+  const [justRsvped, setJustRsvped] = React.useState(false);
+  const [hostCtaDismissal, setHostCtaDismissal] = React.useState<{
+    ready: boolean;
+    at: number | null;
+  }>({ ready: false, at: null });
 
   React.useEffect(() => {
     const saved = window.localStorage.getItem(`festita_guest_email_${slug}`);
     if (saved) setGuestEmail(saved);
+    setJustRsvped(false);
   }, [slug]);
+
+  React.useEffect(() => {
+    // Read after hydration so a dismissed prompt never flashes in the server-rendered page.
+    setHostCtaDismissal({ ready: true, at: readHostCtaDismissedAt(getBrowserStorage()) });
+  }, []);
+
+  const handleHostCtaDismiss = React.useCallback(() => {
+    const now = Date.now();
+    dismissHostCta(getBrowserStorage(), now);
+    setHostCtaDismissal({ ready: true, at: now });
+  }, []);
 
   React.useEffect(() => {
     const onScroll = () => {
@@ -243,6 +237,14 @@ function EventDetailPage() {
       event.promotion?.campaignId,
     );
   }, [event?.id]);
+
+  // Once per event per visit, after auth settles so host/guest are known (the guest funnel's middle step).
+  const viewedEventIdRef = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (!event || authLoading || viewedEventIdRef.current === event.id) return;
+    viewedEventIdRef.current = event.id;
+    track("event_viewed", buildEventViewedProps(event, user?.id ?? null));
+  }, [event, authLoading, user?.id]);
 
   const handleRefresh = React.useCallback(() => {
     void refetch();
@@ -327,6 +329,16 @@ function EventDetailPage() {
     ? t("eventDetail.approxArea", { neighborhood: event.neighborhood })
     : `${event.venueName}, ${event.neighborhood}`;
   const loadMapLabel = locale === "en" ? "Load interactive map" : "Abrir mapa interativo";
+
+  const hostCta =
+    hostCtaDismissal.ready && !authLoading
+      ? getHostCtaVisibility({
+          event,
+          viewerId: user?.id ?? null,
+          justRsvped,
+          dismissedAt: hostCtaDismissal.at,
+        })
+      : { rsvpConfirmation: false, footer: false };
 
   return (
     <div className="bg-[var(--background)] pb-12">
@@ -713,10 +725,20 @@ function EventDetailPage() {
                   guestEmail={guestEmail}
                   onGuestEmailSaved={handleGuestEmailSaved}
                   onEventUpdated={handleEventUpdated}
+                  onRsvpSaved={(status) => setJustRsvped(status !== "cant_go")}
+                  afterTicket={
+                    hostCta.rsvpConfirmation ? (
+                      <HostCtaRsvpPrompt onDismiss={handleHostCtaDismiss} />
+                    ) : null
+                  }
                 />
               </div>
             </aside>
           </div>
+
+          {hostCta.footer && (
+            <HostCtaFooterPrompt onDismiss={handleHostCtaDismiss} className="mt-10" />
+          )}
       </div>
     </div>
   );

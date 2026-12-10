@@ -82,7 +82,7 @@ export function Header() {
 
         <div className="flex items-center gap-2">
           <Button asChild size="sm" className="hidden h-9 rounded-full px-4 md:inline-flex">
-            <Link to="/create">
+            <Link to="/create" search={{ source: "header" }}>
               <Plus className="h-4 w-4" />
               <span>{t("common.createEvent")}</span>
             </Link>

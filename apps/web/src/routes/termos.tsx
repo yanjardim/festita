@@ -1,4 +1,6 @@
+import type * as React from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { getContactEmails, type ContactEmails } from "@/lib/contact";
 import { buildBreadcrumbJsonLd, buildSeoHead } from "@/lib/seo";
 
 const TITLE = "Termos de Uso — Festita";
@@ -17,10 +19,31 @@ export const Route = createFileRoute("/termos")({
         { name: "Termos", path: "/termos" },
       ]),
     }),
+  loader: () => getContactEmails(),
   component: TermsPage,
 });
 
-const SECTIONS: Array<{ id: string; title: string; body: string[] }> = [
+
+function Mail({ email }: { email: string }) {
+  return (
+    <a href={`mailto:${email}`} className="font-semibold text-[var(--primary)] hover:underline">
+      {email}
+    </a>
+  );
+}
+
+function ContactPageLink() {
+  return (
+    <Link to="/contato" className="font-semibold text-[var(--primary)] hover:underline">
+      Ajuda e contato
+    </Link>
+  );
+}
+
+function buildSections(
+  emails: ContactEmails,
+): Array<{ id: string; title: string; body: React.ReactNode[] }> {
+  return [
   {
     id: "aceite",
     title: "Ao usar o Festita, você concorda com isto",
@@ -76,7 +99,16 @@ const SECTIONS: Array<{ id: string; title: string; body: string[] }> = [
     id: "cancelamentos",
     title: "Cancelamentos e alterações",
     body: [
-      "Quem organiza pode alterar ou cancelar um evento. Nesse caso, a página passa a indicar o cancelamento ou a nova informação, e quem confirmou presença é avisado. Eventos gratuitos não geram cobrança; combinados financeiros entre quem organiza e quem participa ficam fora do Festita e sob responsabilidade das partes.",
+      "Quem organiza pode alterar ou cancelar um evento. Nesse caso, a página passa a indicar o cancelamento ou a nova informação, e quem confirmou presença é avisado. Eventos gratuitos não geram cobrança. Fora dos ingressos vendidos pelo Festita, combinados financeiros entre quem organiza e quem participa ficam fora do Festita e sob responsabilidade das partes.",
+    ],
+  },
+  {
+    id: "ingressos",
+    title: "Ingressos pagos",
+    body: [
+      "Quem organiza pode vender ingressos pelo Festita depois de cadastrar uma conta de recebimento no nosso provedor de pagamentos. O pagamento é feito por cartão (à vista ou parcelado, com juros do parcelamento pagos por quem compra) ou Pix, e o valor vai direto para quem organiza pelo provedor, já descontadas a taxa do Festita e a taxa de processamento. O Festita não guarda o dinheiro de quem organiza nem os dados completos do seu cartão.",
+      "Cada evento pago mostra a sua política de reembolso antes da compra: sem reembolso, reembolso até 7 dias antes ou reembolso até 48 horas antes do evento. Dentro do prazo, cancelar o ingresso devolve 100% do valor pago. Se quem organiza cancelar ou excluir o evento, ou se o Festita remover o evento por violar estes Termos, todos os ingressos são reembolsados integralmente. Os reembolsos voltam pelo mesmo meio de pagamento, no prazo do provedor.",
+      "Quem organiza é responsável por realizar o evento como anunciado. Em caso de problema com um ingresso, fale com a gente pela página de contato.",
     ],
   },
   {
@@ -107,9 +139,23 @@ const SECTIONS: Array<{ id: string; title: string; body: string[] }> = [
       "Podemos atualizar estes Termos; quando a mudança for relevante, avisamos no aplicativo. Continuar usando o Festita depois disso significa que você aceita a nova versão. Estes Termos seguem as leis do Brasil.",
     ],
   },
-];
+  {
+    id: "contato",
+    title: "Fale com a gente",
+    body: [
+      <>
+        Dúvidas sobre estes Termos, um evento, um ingresso ou a sua conta? Escreva para{" "}
+        <Mail email={emails.support} />. Pedidos sobre seus dados pessoais vão para o encarregado de
+        dados, em <Mail email={emails.privacy} />. Todos os canais e as respostas mais rápidas estão
+        em <ContactPageLink />.
+      </>,
+    ],
+  },
+  ];
+}
 
 function TermsPage() {
+  const sections = buildSections(Route.useLoaderData());
   return (
     <div className="bg-[var(--background)]">
       <section className="festita-stage">
@@ -135,14 +181,14 @@ function TermsPage() {
       </section>
 
       <article className="mx-auto w-full max-w-[860px] px-4 py-12 sm:px-6 lg:py-16">
-        {SECTIONS.map((section) => (
+        {sections.map((section) => (
           <section key={section.id} id={section.id} className="mb-10 scroll-mt-24">
             <h2 className="font-display text-2xl font-extrabold tracking-tight text-[var(--foreground)]">
               {section.title}
             </h2>
             <div className="mt-3 space-y-3 text-base leading-relaxed text-[var(--muted-foreground)]">
-              {section.body.map((paragraph) => (
-                <p key={paragraph}>{paragraph}</p>
+              {section.body.map((paragraph, index) => (
+                <p key={index}>{paragraph}</p>
               ))}
             </div>
           </section>

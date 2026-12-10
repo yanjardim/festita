@@ -1,4 +1,6 @@
+import type * as React from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { getContactEmails, type ContactEmails } from "@/lib/contact";
 import { buildBreadcrumbJsonLd, buildSeoHead } from "@/lib/seo";
 
 const TITLE = "Política de Privacidade — Festita";
@@ -7,6 +9,7 @@ const DESCRIPTION =
 const UPDATED = "8 de dezembro de 2026";
 
 export const Route = createFileRoute("/privacidade")({
+  loader: () => getContactEmails(),
   head: () =>
     buildSeoHead({
       title: TITLE,
@@ -20,7 +23,27 @@ export const Route = createFileRoute("/privacidade")({
   component: PrivacyPage,
 });
 
-const SECTIONS: Array<{ id: string; title: string; body: string[] }> = [
+
+function Mail({ email }: { email: string }) {
+  return (
+    <a href={`mailto:${email}`} className="font-semibold text-[var(--primary)] hover:underline">
+      {email}
+    </a>
+  );
+}
+
+function ContactPageLink() {
+  return (
+    <Link to="/contato" className="font-semibold text-[var(--primary)] hover:underline">
+      Ajuda e contato
+    </Link>
+  );
+}
+
+function buildSections(
+  emails: ContactEmails,
+): Array<{ id: string; title: string; body: React.ReactNode[] }> {
+  return [
   {
     id: "resumo",
     title: "O essencial, sem rodeio",
@@ -69,6 +92,13 @@ const SECTIONS: Array<{ id: string; title: string; body: string[] }> = [
     ],
   },
   {
+    id: "estatisticas",
+    title: "Estatísticas de uso, sem rastreadores",
+    body: [
+      "Medimos o uso do Festita com estatísticas próprias, sem cookies e sem rastreadores de publicidade. Cada visita é contada com um código anônimo que muda todos os dias e não identifica você. Nenhum nome, e-mail ou IP fica guardado junto com essas estatísticas, e respeitamos os sinais Do Not Track e Global Privacy Control do seu navegador.",
+    ],
+  },
+  {
     id: "compartilhamento",
     title: "Com quem compartilhamos",
     body: [
@@ -81,7 +111,25 @@ const SECTIONS: Array<{ id: string; title: string; body: string[] }> = [
     title: "Seus direitos (LGPD)",
     body: [
       "Pela Lei Geral de Proteção de Dados (Lei nº 13.709/2018) você pode, a qualquer momento: confirmar que tratamos seus dados, acessá-los, corrigi-los, pedir a anonimização, o bloqueio ou a eliminação de dados desnecessários, solicitar a portabilidade, saber com quem compartilhamos e revogar consentimentos.",
-      "Parte disso você resolve direto no perfil, editando ou excluindo suas informações. Para os demais pedidos, fale com a equipe do Festita pelo canal de suporte indicado no aplicativo e responderemos dentro dos prazos da lei.",
+      "Parte disso você resolve direto no perfil, editando ou excluindo suas informações.",
+      <>
+        Para os demais pedidos, escreva para o encarregado de dados do Festita em{" "}
+        <Mail email={emails.privacy} />, a partir do e-mail da sua conta ou do e-mail que você usou
+        para confirmar presença. Respondemos em até 15 dias. Se achar que não resolvemos, você também
+        pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).
+      </>,
+    ],
+  },
+  {
+    id: "encarregado",
+    title: "Encarregado de dados e contato",
+    body: [
+      <>
+        O encarregado pelo tratamento de dados pessoais do Festita (DPO) atende pelo e-mail{" "}
+        <Mail email={emails.privacy} />. Para dúvidas sobre o app, presença, ingressos ou a sua conta,
+        escreva para <Mail email={emails.support} />. Todos os canais e as respostas mais rápidas
+        estão em <ContactPageLink />.
+      </>,
     ],
   },
   {
@@ -109,9 +157,11 @@ const SECTIONS: Array<{ id: string; title: string; body: string[] }> = [
       "Se mudarmos algo relevante, avisamos no aplicativo e atualizamos a data abaixo. Dúvidas? Veja também os Termos de Uso.",
     ],
   },
-];
+  ];
+}
 
 function PrivacyPage() {
+  const sections = buildSections(Route.useLoaderData());
   return (
     <div className="bg-[var(--background)]">
       <section className="festita-stage">
@@ -137,14 +187,14 @@ function PrivacyPage() {
       </section>
 
       <article className="mx-auto w-full max-w-[860px] px-4 py-12 sm:px-6 lg:py-16">
-        {SECTIONS.map((section) => (
+        {sections.map((section) => (
           <section key={section.id} id={section.id} className="mb-10 scroll-mt-24">
             <h2 className="font-display text-2xl font-extrabold tracking-tight text-[var(--foreground)]">
               {section.title}
             </h2>
             <div className="mt-3 space-y-3 text-base leading-relaxed text-[var(--muted-foreground)]">
-              {section.body.map((paragraph) => (
-                <p key={paragraph}>{paragraph}</p>
+              {section.body.map((paragraph, index) => (
+                <p key={index}>{paragraph}</p>
               ))}
             </div>
           </section>

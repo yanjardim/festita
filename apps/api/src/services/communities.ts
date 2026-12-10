@@ -992,6 +992,8 @@ export async function joinCommunity(
   rawSlug: string,
   userId: string,
   sseHub: EventRealtimeHub,
+  /** Called once when this call made the user a member. */
+  onJoined?: () => Promise<void>,
 ): Promise<{ status: "joined" | "requested"; community: CommunityDetailDto }> {
   const resolved = await resolveCommunityBySlug(db, rawSlug);
   if (!resolved) throw new CommunityError("Community not found.", "not_found", 404);
@@ -1014,10 +1016,12 @@ export async function joinCommunity(
   }
 
   if (community.visibility === "public") {
-    await db
+    const inserted = await db
       .insert(communityMembers)
       .values({ communityId: community.id, userId, role: "member" })
-      .onConflictDoNothing();
+      .onConflictDoNothing()
+      .returning();
+    if (inserted.length > 0) await onJoined?.();
     await db
       .delete(communityJoinRequests)
       .where(and(eq(communityJoinRequests.communityId, community.id), eq(communityJoinRequests.userId, userId)));
@@ -1230,6 +1234,8 @@ export async function respondToJoinRequest(
   actorUserId: string,
   action: "approve" | "decline",
   sseHub: EventRealtimeHub,
+  /** Called once when an approval made the requester a member. */
+  onJoined?: () => Promise<void>,
 ): Promise<void> {
   const resolved = await resolveCommunityBySlug(db, rawSlug);
   if (!resolved) throw new CommunityError("Community not found.", "not_found", 404);
@@ -1258,10 +1264,12 @@ export async function respondToJoinRequest(
       .update(communityJoinRequests)
       .set({ status: "approved", reviewedBy: actorUserId, reviewedAt: new Date() })
       .where(eq(communityJoinRequests.id, reqRow.id));
-    await db
+    const inserted = await db
       .insert(communityMembers)
       .values({ communityId: community.id, userId: reqRow.userId, role: "member" })
-      .onConflictDoNothing();
+      .onConflictDoNothing()
+      .returning();
+    if (inserted.length > 0) await onJoined?.();
     await createNotification(db, {
       userId: reqRow.userId,
       type: "community_join_approved",
@@ -1642,6 +1650,8 @@ export async function redeemCommunityInviteLink(
   token: string,
   userId: string,
   sseHub: EventRealtimeHub,
+  /** Called once when this call made the user a member. */
+  onJoined?: () => Promise<void>,
 ): Promise<CommunityDetailDto> {
   const [link] = await db
     .select()
@@ -1694,6 +1704,7 @@ export async function redeemCommunityInviteLink(
         ),
       );
     sseHub.publishCommunity(community.slug, "member_updated");
+    await onJoined?.();
   }
 
   const detail = await getCommunityDetailBySlug(db, community.slug, userId);
@@ -1791,6 +1802,8 @@ export async function respondToCommunityDirectInvite(
   userId: string,
   action: "accept" | "decline",
   sseHub: EventRealtimeHub,
+  /** Called once when accepting made the user a member. */
+  onJoined?: () => Promise<void>,
 ): Promise<{ ok: boolean; communitySlug: string }> {
   const [invite] = await db
     .select()
@@ -1826,15 +1839,17 @@ export async function respondToCommunityDirectInvite(
     .update(communityInvites)
     .set({ status: "accepted", respondedAt: new Date() })
     .where(eq(communityInvites.id, invite.id));
-  await db
+  const inserted = await db
     .insert(communityMembers)
     .values({ communityId: community.id, userId, role: "member" })
-    .onConflictDoNothing();
+    .onConflictDoNothing()
+    .returning();
   await db
     .delete(communityJoinRequests)
     .where(and(eq(communityJoinRequests.communityId, community.id), eq(communityJoinRequests.userId, userId)));
 
   sseHub.publishCommunity(community.slug, "member_updated");
+  if (inserted.length > 0) await onJoined?.();
   return { ok: true, communitySlug: community.slug };
 }
 

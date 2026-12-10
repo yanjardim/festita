@@ -1,4 +1,5 @@
 import { safetyPtBR } from "./safety.pt-BR";
+import { metricsPtBR } from "./metrics.pt-BR";
 
 export const ptBR = {
   common: {
@@ -168,6 +169,15 @@ export const ptBR = {
   footer: {
     copyright: "© {{year}} Festita. Todos os direitos reservados.",
     hostAnEvent: "Criar um evento",
+  },
+
+  hostCta: {
+    rsvpTitle: "Sua vez de juntar a galera?",
+    rsvpBody: "Crie um plano em 30 segundos e mande um link só. Quem recebe confirma em dois toques.",
+    footerText: "Tem um plano em mente? Crie o seu em 30 segundos e mande um link só.",
+    cta: "Criar meu plano",
+    dismiss: "Agora não",
+    dismissLabel: "Esconder este convite por 30 dias",
   },
 
   landing: {
@@ -640,6 +650,8 @@ export const ptBR = {
     signedOutToast: "Você saiu da conta",
     nameRequired: "Informe seu nome de exibição.",
     photoAccessAvatarSub: "Permita acesso à galeria para atualizar sua foto de perfil.",
+    helpContactTitle: "Ajuda e contato",
+    helpContactSub: "Dúvidas, privacidade e denúncias",
   },
 
   auth: {
@@ -1344,6 +1356,7 @@ export const ptBR = {
   },
 
   safety: safetyPtBR,
+  metrics: metricsPtBR,
 } as const;
 
 type DeepString<T> = {

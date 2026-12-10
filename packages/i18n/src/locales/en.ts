@@ -1,5 +1,6 @@
 import type { TranslationResources } from "./pt-BR";
 import { safetyEn } from "./safety.en";
+import { metricsEn } from "./metrics.en";
 
 export const en: TranslationResources = {
   common: {
@@ -169,6 +170,15 @@ export const en: TranslationResources = {
   footer: {
     copyright: "© {{year}} Festita. All rights reserved.",
     hostAnEvent: "Host an event",
+  },
+
+  hostCta: {
+    rsvpTitle: "Your turn to get everyone together?",
+    rsvpBody: "Make a plan in 30 seconds and drop one link. Friends say I'm in with two taps.",
+    footerText: "Got a plan in mind? Make yours in 30 seconds and drop one link.",
+    cta: "Make my plan",
+    dismiss: "Not now",
+    dismissLabel: "Hide this for 30 days",
   },
 
   landing: {
@@ -641,6 +651,8 @@ export const en: TranslationResources = {
     signedOutToast: "Signed out",
     nameRequired: "Enter your display name.",
     photoAccessAvatarSub: "Allow photo library access to update your profile picture.",
+    helpContactTitle: "Help & contact",
+    helpContactSub: "Questions, privacy and reports",
   },
 
   auth: {
@@ -1345,4 +1357,5 @@ export const en: TranslationResources = {
   },
 
   safety: safetyEn,
+  metrics: metricsEn,
 };

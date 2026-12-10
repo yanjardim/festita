@@ -42,6 +42,8 @@ services:
       RATE_LIMIT_CONTENT: ${RATE_LIMIT_CONTENT:-}
       RATE_LIMIT_GEO: ${RATE_LIMIT_GEO:-}
       RATE_LIMIT_SIGNALS: ${RATE_LIMIT_SIGNALS:-}
+      RATE_LIMIT_OG: ${RATE_LIMIT_OG:-}
+      RATE_LIMIT_ANALYTICS: ${RATE_LIMIT_ANALYTICS:-}
       NOMINATIM_URL: ${NOMINATIM_URL:-https://nominatim.openstreetmap.org}
       PHOTON_URL: ${PHOTON_URL:-https://photon.komoot.io}
       GEOCODING_CONTACT: ${GEOCODING_CONTACT:-https://festita.com}
@@ -58,6 +60,8 @@ services:
       dockerfile: apps/web/Dockerfile
       args:
         VITE_PUBLIC_API_URL: ${PUBLIC_API_URL:?Set PUBLIC_API_URL to the public API URL, e.g. https://api.festita.com}
+        VITE_PUBLIC_SUPPORT_EMAIL: ${PUBLIC_SUPPORT_EMAIL:-suporte@festita.com}
+        VITE_PUBLIC_PRIVACY_EMAIL: ${PUBLIC_PRIVACY_EMAIL:-privacidade@festita.com}
     restart: unless-stopped
     depends_on:
       - api
@@ -67,6 +71,9 @@ services:
       HOST: 0.0.0.0
       API_INTERNAL_URL: http://api:4000
       VITE_PUBLIC_API_URL: ${PUBLIC_API_URL:?Set PUBLIC_API_URL to the public API URL, e.g. https://api.festita.com}
+      # Shown on /contato, the privacy policy and the terms. Same values as the build args above.
+      PUBLIC_SUPPORT_EMAIL: ${PUBLIC_SUPPORT_EMAIL:-suporte@festita.com}
+      PUBLIC_PRIVACY_EMAIL: ${PUBLIC_PRIVACY_EMAIL:-privacidade@festita.com}
     ports:
       - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:3000"
 

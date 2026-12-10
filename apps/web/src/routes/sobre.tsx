@@ -199,6 +199,10 @@ function AboutPage() {
             <Link to="/termos" className="font-semibold text-[var(--primary)] hover:underline">
               Termos de Uso
             </Link>
+            . Ficou alguma dúvida?{" "}
+            <Link to="/contato" className="font-semibold text-[var(--primary)] hover:underline">
+              Fale com a gente
+            </Link>
             .
           </p>
         </div>

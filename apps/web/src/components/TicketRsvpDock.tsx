@@ -15,6 +15,7 @@ import {
   buildOutlookCalendarUrl,
   type EventDetailDto,
   type FriendshipDto,
+  type RsvpStatus,
 } from "@festita/shared";
 import { useTranslation } from "@festita/i18n";
 import { TicketCard, TicketDivider } from "./ui/card";
@@ -36,6 +37,7 @@ import {
 } from "./ui/dropdown-menu";
 import { getApiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { track } from "@/lib/analytics";
 import { UserAvatar } from "./UserAvatar";
 import { PaidAdmission } from "./payments/PaidAdmission";
 
@@ -44,6 +46,10 @@ export interface TicketRsvpDockProps {
   guestEmail: string;
   onGuestEmailSaved: (email: string) => void;
   onEventUpdated: (event: EventDetailDto) => void;
+  /** Called after an RSVP is saved, with the status the server recorded. */
+  onRsvpSaved?: (status: RsvpStatus) => void;
+  /** Rendered right under the RSVP ticket (e.g. the "host your own plan" prompt). */
+  afterTicket?: React.ReactNode;
 }
 
 export function TicketRsvpDock({
@@ -51,6 +57,8 @@ export function TicketRsvpDock({
   guestEmail,
   onGuestEmailSaved,
   onEventUpdated,
+  onRsvpSaved,
+  afterTicket,
 }: TicketRsvpDockProps) {
   const { t } = useTranslation();
   const { user, toast } = useAuth();
@@ -140,6 +148,7 @@ export function TicketRsvpDock({
       }
       onEventUpdated(res.event);
       setGuestModalOpen(false);
+      onRsvpSaved?.(res.rsvp.status);
       if (res.rsvp.status === "waitlisted") {
         toast(
           t("attendance.toastWaitlist", { position: res.rsvp.waitlistPosition ?? 1 }),
@@ -160,6 +169,7 @@ export function TicketRsvpDock({
   };
 
   const handleCopyLink = async () => {
+    track("event_shared", { channel: "copy" });
     try {
       await navigator.clipboard.writeText(shareUrl);
       toast(t("eventDetail.linkCopiedToast"), "success");
@@ -378,17 +388,31 @@ export function TicketRsvpDock({
             </DropdownMenuTrigger>
             <DropdownMenuContent className="w-60">
               <DropdownMenuItem asChild>
-                <a href={googleCalUrl} target="_blank" rel="noreferrer">
+                <a
+                  href={googleCalUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={() => track("calendar_added", { channel: "google" })}
+                >
                   {t("eventDetail.googleCalendar")}
                 </a>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
-                <a href={icsUrl} download={`${event.slug}.ics`}>
+                <a
+                  href={icsUrl}
+                  download={`${event.slug}.ics`}
+                  onClick={() => track("calendar_added", { channel: "ics" })}
+                >
                   {t("eventDetail.appleOutlookIcs")}
                 </a>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
-                <a href={outlookCalUrl} target="_blank" rel="noreferrer">
+                <a
+                  href={outlookCalUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={() => track("calendar_added", { channel: "outlook" })}
+                >
                   {t("eventDetail.outlookWeb")}
                 </a>
               </DropdownMenuItem>
@@ -400,7 +424,15 @@ export function TicketRsvpDock({
               <Copy className="h-4 w-4" />
               {t("eventDetail.copyLink")}
             </Button>
-            <Button variant="secondary" onClick={() => setShareOpen(true)} className="w-full">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                // The dialog leads with the QR code; copy and WhatsApp inside it are tracked on their own.
+                track("event_shared", { channel: "qr" });
+                setShareOpen(true);
+              }}
+              className="w-full"
+            >
               <QrCode className="h-4 w-4" />
               {t("eventDetail.shareAndQr")}
             </Button>
@@ -421,6 +453,8 @@ export function TicketRsvpDock({
           )}
         </div>
       </TicketCard>
+
+      {afterTicket}
 
       {/* Guest List Summary */}
       <div className="rounded-[var(--radius-poster)] border border-[var(--border)] bg-[var(--card)] p-4">
@@ -545,6 +579,7 @@ export function TicketRsvpDock({
               target="_blank"
               rel="noreferrer"
               className="w-full"
+              onClick={() => track("event_shared", { channel: "whatsapp" })}
             >
               <Button type="button" variant="going" className="w-full">
                 <Share2 className="h-4 w-4" />

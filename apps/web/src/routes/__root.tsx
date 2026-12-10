@@ -16,6 +16,7 @@ import appCss from "@/styles/app.css?url";
 import { Header } from "@/components/Header";
 import { MobileBottomNav, isFullScreenChatPath } from "@/components/MobileBottomNav";
 import { FestitaLogo } from "@/components/FestitaLogo";
+import { AnalyticsPageViews } from "@/components/AnalyticsPageViews";
 import { getBrowserPublicApiUrl, getPublicApiUrl } from "@/lib/api";
 import { MediaOriginProvider, deriveMediaOriginFromRequest } from "@/lib/media";
 import { AuthProvider, SESSION_COOKIE_NAMES, hasSessionCookieInHeader } from "@/lib/auth";
@@ -147,6 +148,7 @@ const FOOTER_LABELS: Record<
     eventsWeekend: string;
     company: string;
     about: string;
+    contact: string;
     privacy: string;
     terms: string;
   }
@@ -158,6 +160,7 @@ const FOOTER_LABELS: Record<
     eventsWeekend: "Eventos no fim de semana",
     company: "Festita",
     about: "Sobre",
+    contact: "Ajuda e contato",
     privacy: "Privacidade",
     terms: "Termos de uso",
   },
@@ -168,6 +171,7 @@ const FOOTER_LABELS: Record<
     eventsWeekend: "Events this weekend",
     company: "Festita",
     about: "About",
+    contact: "Help & contact",
     privacy: "Privacy",
     terms: "Terms of use",
   },
@@ -248,6 +252,11 @@ function Footer() {
                 </Link>
               </li>
               <li>
+                <Link to="/contato" className={FOOTER_LINK}>
+                  {labels.contact}
+                </Link>
+              </li>
+              <li>
                 <Link to="/privacidade" className={FOOTER_LINK}>
                   {labels.privacy}
                 </Link>
@@ -302,6 +311,7 @@ function RootDocument({ queryClient }: { queryClient: QueryClient }) {
             </WebI18nProvider>
           </QueryClientProvider>
         </MediaOriginProvider>
+        <AnalyticsPageViews />
         <Scripts />
       </body>
     </html>

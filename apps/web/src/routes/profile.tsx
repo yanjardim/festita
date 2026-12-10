@@ -27,6 +27,7 @@ import {
 } from "@festita/shared";
 import { formatShortDate, formatTime24, normalizeLocale, useTranslation } from "@festita/i18n";
 import { getApiClient } from "@/lib/api";
+import { track } from "@/lib/analytics";
 import { useAuth } from "@/lib/auth";
 import { useAppLocale } from "@/lib/i18n";
 import { useTheme } from "@/lib/theme";
@@ -782,6 +783,7 @@ function ProfilePage() {
                 {scheduleQuery.data?.webcalUrl && (
                   <a
                     href={scheduleQuery.data.webcalUrl}
+                    onClick={() => track("calendar_added", { channel: "webcal" })}
                     className="flex items-center justify-between gap-4 p-4 transition-colors hover:bg-[var(--background)]"
                   >
                     <div className="flex items-center gap-3">

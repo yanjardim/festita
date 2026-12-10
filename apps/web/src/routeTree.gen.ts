@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CalendarRouteImport } from './routes/calendar'
 import { Route as ComunidadesRouteImport } from './routes/comunidades'
+import { Route as ContatoRouteImport } from './routes/contato'
 import { Route as CreateRouteImport } from './routes/create'
 import { Route as DiscoverRouteImport } from './routes/discover'
 import { Route as FriendsRouteImport } from './routes/friends'
@@ -27,6 +28,7 @@ import { Route as TermosRouteImport } from './routes/termos'
 import { Route as TicketsRouteImport } from './routes/tickets'
 import { Route as VerificarEmailRouteImport } from './routes/verificar-email'
 import { Route as AdminDenunciasRouteImport } from './routes/admin.denuncias'
+import { Route as AdminMetricasRouteImport } from './routes/admin.metricas'
 import { Route as CSlugRouteImport } from './routes/c.$slug'
 import { Route as CNewRouteImport } from './routes/c.new'
 import { Route as ESlugRouteImport } from './routes/e.$slug'
@@ -56,6 +58,11 @@ const CalendarRoute = CalendarRouteImport.update({
 const ComunidadesRoute = ComunidadesRouteImport.update({
   id: '/comunidades',
   path: '/comunidades',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ContatoRoute = ContatoRouteImport.update({
+  id: '/contato',
+  path: '/contato',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CreateRoute = CreateRouteImport.update({
@@ -128,6 +135,11 @@ const AdminDenunciasRoute = AdminDenunciasRouteImport.update({
   path: '/admin/denuncias',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminMetricasRoute = AdminMetricasRouteImport.update({
+  id: '/admin/metricas',
+  path: '/admin/metricas',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CSlugRoute = CSlugRouteImport.update({
   id: '/c/$slug',
   path: '/c/$slug',
@@ -184,6 +196,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/calendar': typeof CalendarRoute
   '/comunidades': typeof ComunidadesRoute
+  '/contato': typeof ContatoRoute
   '/create': typeof CreateRoute
   '/discover': typeof DiscoverRoute
   '/friends': typeof FriendsRoute
@@ -198,6 +211,7 @@ export interface FileRoutesByFullPath {
   '/tickets': typeof TicketsRoute
   '/verificar-email': typeof VerificarEmailRoute
   '/admin/denuncias': typeof AdminDenunciasRoute
+  '/admin/metricas': typeof AdminMetricasRoute
   '/c/$slug': typeof CSlugRoute
   '/c/new': typeof CNewRoute
   '/e/$slug': typeof ESlugRoute
@@ -214,6 +228,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/calendar': typeof CalendarRoute
   '/comunidades': typeof ComunidadesRoute
+  '/contato': typeof ContatoRoute
   '/create': typeof CreateRoute
   '/discover': typeof DiscoverRoute
   '/friends': typeof FriendsRoute
@@ -228,6 +243,7 @@ export interface FileRoutesByTo {
   '/tickets': typeof TicketsRoute
   '/verificar-email': typeof VerificarEmailRoute
   '/admin/denuncias': typeof AdminDenunciasRoute
+  '/admin/metricas': typeof AdminMetricasRoute
   '/c/$slug': typeof CSlugRoute
   '/c/new': typeof CNewRoute
   '/e/$slug': typeof ESlugRoute
@@ -245,6 +261,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/calendar': typeof CalendarRoute
   '/comunidades': typeof ComunidadesRoute
+  '/contato': typeof ContatoRoute
   '/create': typeof CreateRoute
   '/discover': typeof DiscoverRoute
   '/friends': typeof FriendsRoute
@@ -259,6 +276,7 @@ export interface FileRoutesById {
   '/tickets': typeof TicketsRoute
   '/verificar-email': typeof VerificarEmailRoute
   '/admin/denuncias': typeof AdminDenunciasRoute
+  '/admin/metricas': typeof AdminMetricasRoute
   '/c/$slug': typeof CSlugRoute
   '/c/new': typeof CNewRoute
   '/e/$slug': typeof ESlugRoute
@@ -277,6 +295,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/calendar'
     | '/comunidades'
+    | '/contato'
     | '/create'
     | '/discover'
     | '/friends'
@@ -291,6 +310,7 @@ export interface FileRouteTypes {
     | '/tickets'
     | '/verificar-email'
     | '/admin/denuncias'
+    | '/admin/metricas'
     | '/c/$slug'
     | '/c/new'
     | '/e/$slug'
@@ -307,6 +327,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/calendar'
     | '/comunidades'
+    | '/contato'
     | '/create'
     | '/discover'
     | '/friends'
@@ -321,6 +342,7 @@ export interface FileRouteTypes {
     | '/tickets'
     | '/verificar-email'
     | '/admin/denuncias'
+    | '/admin/metricas'
     | '/c/$slug'
     | '/c/new'
     | '/e/$slug'
@@ -337,6 +359,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/calendar'
     | '/comunidades'
+    | '/contato'
     | '/create'
     | '/discover'
     | '/friends'
@@ -351,6 +374,7 @@ export interface FileRouteTypes {
     | '/tickets'
     | '/verificar-email'
     | '/admin/denuncias'
+    | '/admin/metricas'
     | '/c/$slug'
     | '/c/new'
     | '/e/$slug'
@@ -368,6 +392,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   CalendarRoute: typeof CalendarRoute
   ComunidadesRoute: typeof ComunidadesRoute
+  ContatoRoute: typeof ContatoRoute
   CreateRoute: typeof CreateRoute
   DiscoverRoute: typeof DiscoverRoute
   FriendsRoute: typeof FriendsRoute
@@ -382,6 +407,7 @@ export interface RootRouteChildren {
   TicketsRoute: typeof TicketsRoute
   VerificarEmailRoute: typeof VerificarEmailRoute
   AdminDenunciasRoute: typeof AdminDenunciasRoute
+  AdminMetricasRoute: typeof AdminMetricasRoute
   CSlugRoute: typeof CSlugRoute
   CNewRoute: typeof CNewRoute
   ESlugRoute: typeof ESlugRoute
@@ -422,6 +448,13 @@ declare module '@tanstack/react-router' {
       path: '/comunidades'
       fullPath: '/comunidades'
       preLoaderRoute: typeof ComunidadesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/contato': {
+      id: '/contato'
+      path: '/contato'
+      fullPath: '/contato'
+      preLoaderRoute: typeof ContatoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/create': {
@@ -522,6 +555,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminDenunciasRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/metricas': {
+      id: '/admin/metricas'
+      path: '/admin/metricas'
+      fullPath: '/admin/metricas'
+      preLoaderRoute: typeof AdminMetricasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/c/$slug': {
       id: '/c/$slug'
       path: '/c/$slug'
@@ -600,6 +640,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   CalendarRoute: CalendarRoute,
   ComunidadesRoute: ComunidadesRoute,
+  ContatoRoute: ContatoRoute,
   CreateRoute: CreateRoute,
   DiscoverRoute: DiscoverRoute,
   FriendsRoute: FriendsRoute,
@@ -614,6 +655,7 @@ const rootRouteChildren: RootRouteChildren = {
   TicketsRoute: TicketsRoute,
   VerificarEmailRoute: VerificarEmailRoute,
   AdminDenunciasRoute: AdminDenunciasRoute,
+  AdminMetricasRoute: AdminMetricasRoute,
   CSlugRoute: CSlugRoute,
   CNewRoute: CNewRoute,
   ESlugRoute: ESlugRoute,
